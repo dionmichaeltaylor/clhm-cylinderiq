@@ -21,8 +21,8 @@ const safeId=(x,re)=>typeof x==='string'&&re.test(x);
 const LIST=`query MatchJob($board:ID!,$columns:[ItemsPageByColumnValuesQuery!]!){items_page_by_column_values(board_id:$board,limit:10,columns:$columns){cursor items{id name state url board{id} column_values{id type text value}}}}`;
 const UPLOAD=`mutation AttachInspection($item:ID!,$column:String!,$file:File!){add_file_to_column(item_id:$item,column_id:$column,file:$file){id name}}`;
 
-export function settings(env){
- const config={lookupOnly:env.CYLINDERIQ_MODE==='lookup',contextBoards:parseMondayContext(env),production:env.ENABLE_PRODUCTION_REPORTS==='true',outlookReport:outlookReportConfig(env),gmail:gmailPilotConfig(env),advisoryEnv:{PILOT_ENABLE_AI:env.PILOT_ENABLE_AI,PILOT_AI_MODEL:env.PILOT_AI_MODEL,OPENAI_API_KEY:env.OPENAI_API_KEY},tenant:env.ENTRA_TENANT_ID,client:env.ENTRA_API_CLIENT_ID,mobile:env.ENTRA_MOBILE_CLIENT_ID,
+export function settings(env, { mondayOAuth, staffAccess } = {}){
+ const config={mondayOAuth,staffAccess,lookupOnly:env.CYLINDERIQ_MODE==='lookup',contextBoards:parseMondayContext(env),production:env.ENABLE_PRODUCTION_REPORTS==='true',outlookReport:outlookReportConfig(env),gmail:gmailPilotConfig(env),advisoryEnv:{PILOT_ENABLE_AI:env.PILOT_ENABLE_AI,PILOT_AI_MODEL:env.PILOT_AI_MODEL,OPENAI_API_KEY:env.OPENAI_API_KEY},tenant:env.ENTRA_TENANT_ID,client:env.ENTRA_API_CLIENT_ID,mobile:env.ENTRA_MOBILE_CLIENT_ID,
   principals:(env.PILOT_USER_OBJECT_IDS||'').split(',').map(x=>x.trim()).filter(Boolean),
   clientSecret:env.ENTRA_API_CLIENT_SECRET, monday:env.MONDAY_API_TOKEN,
   historyPath:env.PILOT_HISTORY_INDEX_PATH, mondayOrigin:env.MONDAY_WORKSPACE_ORIGIN, board:env.MONDAY_PILOT_BOARD_ID,job:env.MONDAY_PILOT_E2,boardPicker:env.PILOT_ALLOW_BOARD_JOB_PICKER==='true',
@@ -33,8 +33,10 @@ export function settings(env){
     !config.principals.length||!config.principals.every(x=>safeId(x,UUID))||
     !safeId(config.board,ID)||!safeId(config.job,E2)||
     ![config.e2Column,config.fileColumn].every(x=>safeId(x,COL))||
-    !config.monday||!/^\d{4}-\d{2}$/.test(config.version??''))throw fail(503,'Pilot configuration is incomplete.');
+    (!config.monday&&!config.mondayOAuth)||!/^\d{4}-\d{2}$/.test(config.version??''))throw fail(503,'Pilot configuration is incomplete.');
  if(config.lookupOnly&&(config.production||config.gmail||config.sendEnabled||config.outlookReport||config.clientSecret||config.advisoryEnv.PILOT_ENABLE_AI==='true'))throw fail(503,'Write and external advisory providers must be disabled for read-only mode.');
+ if(config.mondayOAuth&&(!config.lookupOnly||config.monday||!['begin','callback','accessToken'].every(k=>typeof config.mondayOAuth[k]==='function')))throw fail(503,'OAuth requires read-only mode with no static token.');
+ if(config.staffAccess&&(!config.lookupOnly||!['role','roster','setEnabled'].every(k=>typeof config.staffAccess[k]==='function')))throw fail(503,'Invalid staff access configuration.');
  if(config.lookupOnly&&(!config.contextBoards.length||!/^https:\/\/[a-z0-9-]+\.monday\.com$/.test(config.mondayOrigin??'')))throw fail(503,'Approved lookup boards and workspace are required.');
  if(config.production&&!config.outlookReport)throw fail(503,'Production requires the dedicated Outlook report mailbox.');
  if(config.gmail&&config.sendEnabled)throw fail(503,'Choose one pilot email provider. Disable the other sender.');
@@ -83,7 +85,7 @@ export function service(config, request=fetch){
   let header,claims;try{header=JSON.parse(Buffer.from(a,'base64url'));claims=JSON.parse(Buffer.from(b,'base64url'))}catch{throw fail(401,'Invalid sign-in.')}
   const now=Math.floor(Date.now()/1000);
   if(header.alg!=='RS256'||typeof header.kid!=='string'||claims.iss!==base+'/v2.0'||claims.aud!==config.client||
-      claims.tid!==config.tenant||claims.azp!==config.mobile||!config.principals.includes(claims.oid)||
+      claims.tid!==config.tenant||claims.azp!==config.mobile||!safeId(claims.oid,UUID)||(!config.staffAccess&&!config.principals.includes(claims.oid))||
       !String(claims.scp??'').split(' ').includes('access_as_user')||!Number.isFinite(claims.exp)||claims.exp<=now||
       !Number.isFinite(claims.nbf)||claims.nbf>now+30)throw fail(403,'This work identity is not approved for the pilot.');
   if(Date.now()-jwkCache.at>300_000||!jwkCache.keys.some(k=>k.kid===header.kid)){
@@ -91,7 +93,9 @@ export function service(config, request=fetch){
   }
   const jwk=jwkCache.keys.find(k=>k.kid===header.kid&&k.kty==='RSA'&&(!k.use||k.use==='sig'));
   if(!jwk||!verify('RSA-SHA256',Buffer.from(a+'.'+b),createPublicKey({key:jwk,format:'jwk'}),Buffer.from(c,'base64url')))throw fail(401,'Sign-in could not be verified.');
-  return {jwt:m[1],oid:claims.oid};
+  const role=config.staffAccess?await config.staffAccess.role(claims.oid):'member';
+  if(!['owner','member'].includes(role))throw fail(403,'This work identity is not approved for CylinderIQ.');
+  return {jwt:m[1],oid:claims.oid.toLowerCase(),role};
  }
  const mdHeaders={Authorization:config.monday,'API-Version':config.version};
  const lookupContext=mondayContext(config,(query,variables)=>checked('https://api.monday.com/v2',{method:'POST',
@@ -277,10 +281,45 @@ export function service(config, request=fetch){
   for await(const chunk of req){n+=chunk.length;if(n>max)throw fail(413,'Attachment too large.');chunks.push(chunk)}
   return Buffer.concat(chunks);
  }
+ async function oauthContext(e2,subject){
+  const getToken=async rejected=>{
+   try{return await config.mondayOAuth.accessToken(subject,rejected)}
+   catch(e){if(e.code==='monday_reauthorize')throw fail(428,'Connect your Monday account to continue.');throw e}
+  };
+  if(!safeId(e2,E2))throw fail(400,'Enter a valid E2 job number.');
+  let token=await getToken();
+  return mondayContext(config,async(query,variables)=>{
+   const send=()=>doFetch('https://api.monday.com/v2',{method:'POST',headers:{Authorization:'Bearer '+token,
+    'API-Version':config.version,'Content-Type':'application/json'},body:JSON.stringify({query,variables})});
+   let r=await send();
+   if(r.status===401){token=await getToken(token);r=await send();}
+   if(!r.ok)throw fail(502,'Monday could not verify the requested job.');
+   return r.json();
+  })(e2);
+ }
  async function handle(req,res){
   res.setHeader('Content-Type','application/json');res.setHeader('Cache-Control','no-store');
   const reply=(c,b)=>{res.statusCode=c;res.end(JSON.stringify(b))};
   try{
+   if(config.mondayOAuth&&req.method==='GET'&&req.url.split('?')[0]==='/v1/monday/oauth/callback'){
+    const query=new URL(req.url,'https://localhost').searchParams;
+    await config.mondayOAuth.callback(query);
+    res.setHeader('Referrer-Policy','no-referrer');
+    res.setHeader('Location','cylinderiq-clhm-auth://oauth/monday-complete');
+    res.statusCode=303;return res.end();
+   }
+   if(req.method==='POST'&&req.url==='/v1/monday/oauth/start'&&config.mondayOAuth){
+    const who=await auth(req.headers.authorization);
+    return reply(200,{url:await config.mondayOAuth.begin(who.oid)});
+   }
+   if(req.method==='POST'&&config.staffAccess&&['/v1/staff/access/list','/v1/staff/access/set'].includes(req.url)){
+    const who=await auth(req.headers.authorization);
+    if(who.role!=='owner')throw fail(403,'Only the CylinderIQ owner can manage staff access.');
+    if(req.url.endsWith('/list'))return reply(200,{staff:await config.staffAccess.roster()});
+    let data;try{data=JSON.parse(await readBytes(req,4096))}catch(e){if(e.status)throw e;throw fail(400,'Invalid request.')}
+    if(!safeId(data?.oid,UUID)||typeof data.enabled!=='boolean')throw fail(400,'Choose an employee and access setting.');
+    return reply(200,{staff:await config.staffAccess.setEnabled(data.oid,data.enabled)});
+   }
    if(req.url==='/health'&&req.method==='GET')return reply(200,{status:'ready'});
    if(req.method!=='POST'||!['/v1/job/lookup','/v1/delivery/test','/v1/roster/read','/v1/roster/update','/v1/history/read','/v1/advisory','/v1/delivery/report','/v1/job/context'].includes(req.url))return reply(404,{error:'Not found'});
    if(config.lookupOnly&&req.url!=='/v1/job/context')return reply(404,{error:'Not found'});
@@ -298,7 +337,7 @@ export function service(config, request=fetch){
    const payload=await readBytes(req,3_000_000);
    let input;try{input=JSON.parse(payload)}catch{throw fail(400,'Invalid JSON.')}
    if(!input||Array.isArray(input)||typeof input!=='object')throw fail(400,'Invalid request.');
-   if(req.url==='/v1/job/context')return reply(200,await lookupContext(input.e2));
+   if(req.url==='/v1/job/context')return reply(200,await (config.mondayOAuth?oauthContext(input.e2,who.oid):lookupContext(input.e2)));
    if(req.url==='/v1/job/lookup'){const j=await job(input.e2);return reply(200,{e2:input.e2,id:j.id,title:j.title})}
    if(req.url==='/v1/advisory')return reply(200,await advisory(input));
    if(req.url==='/v1/history/read')return reply(200,await lookupHistory(input));

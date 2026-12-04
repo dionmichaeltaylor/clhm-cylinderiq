@@ -251,6 +251,7 @@ private struct DeliveryConfig: Decodable {
     let e2: String
     let productionEnabled: Bool?
     let mondayLookupEnabled: Bool?
+    let staffAccessEnabled: Bool?
 
     static var bundled: Self? {
         guard let url = Bundle.main.url(forResource: "DeliveryPilot", withExtension: "json"),
@@ -322,6 +323,14 @@ private struct DeliveryRoster: Decodable {
     let version: String
 }
 
+private struct StaffAccessRow: Decodable, Identifiable {
+    let oid: UUID
+    let name: String
+    let role: String
+    let enabled: Bool
+    var id: UUID { oid }
+}
+
 @MainActor private final class DeliveryPilot: NSObject, ObservableObject, ASWebAuthenticationPresentationContextProviding {
     @Published var busy = false
     @Published var note = ""
@@ -329,6 +338,9 @@ private struct DeliveryRoster: Decodable {
     @Published var email = "Not run"
     @Published var reference = ""
     @Published var roster: DeliveryRoster?
+    @Published var staffAccessRows: [StaffAccessRow] = []
+    @Published var staffAccessNote = ""
+    private var ownerToken: String?
     @Published var matchedJob: PilotJob?
     @Published var jobInput = ""
     @Published var jobNote = ""
@@ -524,19 +536,83 @@ private struct DeliveryRoster: Decodable {
         }
     }
 
+    func manageStaffAccess(_ change: StaffAccessRow? = nil) async {
+        guard let config, config.staffAccessEnabled == true, !busy else { return }
+        busy = true
+        staffAccessNote = change == nil ? "Checking owner access…" : "Saving access…"
+        defer { busy = false; browser = nil }
+        do {
+            let bearer: String
+            if let cached = ownerToken { bearer = cached } else { bearer = try await authorize(config) }
+            let url = config.origin.appendingPathComponent("v1").appendingPathComponent("staff")
+                .appendingPathComponent("access").appendingPathComponent(change == nil ? "list" : "set")
+            var request = URLRequest(url: url, timeoutInterval: 20)
+            request.httpMethod = "POST"
+            request.setValue("Bearer " + bearer, forHTTPHeaderField: "Authorization")
+            if let change {
+                struct Change: Encodable { let oid: UUID; let enabled: Bool }
+                request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                request.httpBody = try JSONEncoder().encode(Change(oid: change.oid, enabled: !change.enabled))
+            }
+            let (data,response) = try await http.data(for: request)
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Failure() }
+            struct Staff: Decodable { let staff: [StaffAccessRow] }
+            staffAccessRows = try JSONDecoder().decode(Staff.self, from: data).staff
+            ownerToken = bearer
+            staffAccessNote = change == nil ? "Only verified CLHM staff appear here." : "Access updated."
+        } catch {
+            ownerToken = nil
+            staffAccessRows = []
+            staffAccessNote = "Access could not be verified. Sign in as the CylinderIQ owner and reload."
+        }
+    }
+
+    private func connectMonday(_ config: DeliveryConfig, workToken: String) async throws {
+        let endpoint = config.origin.appendingPathComponent("v1").appendingPathComponent("monday")
+            .appendingPathComponent("oauth").appendingPathComponent("start")
+        var request = URLRequest(url: endpoint, timeoutInterval: 20)
+        request.httpMethod = "POST"
+        request.setValue("Bearer " + workToken, forHTTPHeaderField: "Authorization")
+        let (data, response) = try await http.data(for: request)
+        struct Start: Decodable { let url: URL }
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Failure() }
+        let url = try JSONDecoder().decode(Start.self, from: data).url
+        guard url.scheme == "https", url.host == "auth.monday.com", url.port == nil,
+              url.user == nil, url.password == nil, url.path == "/oauth2/authorize" else { throw Failure() }
+        defer { browser = nil }
+        let callback: URL = try await withCheckedThrowingContinuation { continuation in
+            let session = ASWebAuthenticationSession(url: url, callbackURLScheme: "cylinderiq-clhm-auth") { callback, error in
+                if let callback { continuation.resume(returning: callback) }
+                else { continuation.resume(throwing: error ?? Failure()) }
+            }
+            session.presentationContextProvider = self
+            browser = session
+            if !session.start() { continuation.resume(throwing: Failure()) }
+        }
+        // This URL only wakes the app. The authenticated retry, not this URL,
+        // decides if the staff member has a valid Monday grant.
+        guard callback.scheme == "cylinderiq-clhm-auth", callback.host == "oauth",
+              callback.path == "/monday-complete", callback.query == nil, callback.fragment == nil else { throw Failure() }
+    }
+
     func readMondayJobContext(_ e2: String) async throws -> [MondayJobReadout] {
         guard let config, config.mondayLookupEnabled == true,
               e2.range(of: #"^[0-9]{5}(-[0-9]{2})?$"#, options: .regularExpression) != nil else { throw Failure() }
-        var bearer = testToken
-        if bearer == nil { bearer = try await authorize(config) }
+        let bearer: String
+        if let cached = testToken { bearer = cached } else { bearer = try await authorize(config) }
         defer { browser = nil }
-        guard let bearer, !Task.isCancelled else { throw Failure() }
+        try Task.checkCancellation()
         var request = URLRequest(url:config.origin.appendingPathComponent("v1").appendingPathComponent("job").appendingPathComponent("context"),timeoutInterval:45)
         request.httpMethod = "POST"
         request.setValue("application/json",forHTTPHeaderField:"Content-Type")
         request.setValue("Bearer " + bearer,forHTTPHeaderField:"Authorization")
         request.httpBody = try JSONEncoder().encode(["e2":e2])
-        let (data,response) = try await http.data(for:request)
+        var (data,response) = try await http.data(for:request)
+        if (response as? HTTPURLResponse)?.statusCode == 428 {
+            try await connectMonday(config, workToken: bearer)
+            try Task.checkCancellation()
+            (data,response) = try await http.data(for:request)
+        }
         struct Reply: Decodable { let query: String; let records: [MondayJobReadout] }
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { testToken = nil; throw Failure() }
         let decoded = try JSONDecoder().decode(Reply.self, from:data)
@@ -642,6 +718,28 @@ private struct DeliveryPilotView: View {
     var body: some View {
         NavigationStack {
             Form {
+                if pilot.config?.staffAccessEnabled == true {
+                    Section("CylinderIQ staff access") {
+                        Button("Manage staff access") { Task { await pilot.manageStaffAccess() } }
+                            .disabled(pilot.busy)
+                        ForEach(pilot.staffAccessRows) { person in
+                            HStack {
+                                Text(person.name)
+                                Spacer()
+                                if person.role == "owner" {
+                                    Text("Owner").foregroundStyle(.secondary)
+                                } else {
+                                    Button(person.enabled ? "Remove access" : "Grant access") {
+                                        Task { await pilot.manageStaffAccess(person) }
+                                    }.disabled(pilot.busy)
+                                }
+                            }
+                        }
+                        if !pilot.staffAccessNote.isEmpty {
+                            Text(pilot.staffAccessNote).foregroundStyle(.secondary)
+                        }
+                    }
+                }
                 Section("Delivery pilot") {
                     Text("Inspection PDFs are saved in Reports. The connection test is separate and sends only a labelled sample to approved internal recipients.")
                     Button("Preview without sending") { pilot.simulate() }.disabled(pilot.busy)
