@@ -32,6 +32,12 @@ jobs:
           /tmp/cylinderiq-voice
       - name: Build unsigned universal device app
         run: bash ios/scripts/build-demo.sh
+      - name: Verify branded universal package
+        run: |
+          app=build/device/CylinderIQ.app
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$app/Info.plist")" = "Carol Lake Inspects"
+          test -f "$app/Assets.car"
+          unzip -t build/CylinderIQ-unsigned.ipa
       - name: Save unsigned artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
