@@ -1,4 +1,4 @@
-name: Build CylinderIQ iOS demo
+name: Build CylinderIQ iOS demo (camera and workflow pilot)
 on:
   workflow_dispatch:
   push:
