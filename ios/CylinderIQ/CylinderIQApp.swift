@@ -54,6 +54,7 @@ private struct InspectionLaunch: View {
     @StateObject private var pilot = DeliveryPilot()
     @State private var booting = true
     @State private var preview = false
+    @State private var shopTest = false
     @State private var sceneNeedsRecheck = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
@@ -70,6 +71,10 @@ private struct InspectionLaunch: View {
                 DivisionWorkspace(division: division, account: account.oid, owner: account.role == "owner",
                                   pilot: pilot, onExit: { pilot.leaveDivision() })
                     .id(account.oid.uuidString + ":" + division.id)
+            } else if shopTest {
+                DivisionWorkspace(division: .clhm, account: nil, owner: false, pilot: pilot,
+                                  localShop: true, onExit: { shopTest = false })
+                    .id("clhm-local-shop-test")
             } else if preview {
                 DivisionWorkspace(division: .clhm, account: nil, owner: false, pilot: pilot,
                                   onExit: { preview = false })
@@ -161,6 +166,17 @@ private struct InspectionLaunch: View {
                     VStack(alignment: .leading, spacing: 12) {
                         Label("Work sign-in isn’t connected in this build.", systemImage: "lock")
                             .foregroundStyle(.white.opacity(0.75))
+                        Button {
+                            shopTest = true
+                        } label: {
+                            Label("Open CLHM Shop Test", systemImage: "wrench.and.screwdriver")
+                                .frame(maxWidth: .infinity, minHeight: 41)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(InspectionDivision.clhm.accent)
+                        .foregroundStyle(.black)
+                        Text("Full local workflow with fictional jobs. No Monday, email, or work sign-in needed.")
+                            .font(.footnote).foregroundStyle(.white.opacity(0.78))
                         Button("Explore sample inspection") { preview = true }
                             .buttonStyle(.bordered)
                             .tint(InspectionDivision.clhm.accent)
@@ -283,6 +299,7 @@ private struct DivisionWorkspace: View {
     let division: InspectionDivision
     let account: UUID?
     let owner: Bool
+    let localShop: Bool
     @ObservedObject var pilot: DeliveryPilot
     let onExit: () -> Void
     @State private var sheet: Sheet?
@@ -296,13 +313,20 @@ private struct DivisionWorkspace: View {
     private let webProfile: UUID?
     private var isPreview: Bool { account == nil }
 
-    init(division: InspectionDivision, account: UUID?, owner: Bool, pilot: DeliveryPilot, onExit: @escaping () -> Void) {
+    init(division: InspectionDivision, account: UUID?, owner: Bool, pilot: DeliveryPilot,
+         localShop: Bool = false, onExit: @escaping () -> Void) {
         self.division = division
         self.account = account
         self.owner = owner
         self.pilot = pilot
         self.onExit = onExit
-        if let account {
+        self.localShop = localShop
+        if localShop {
+            self.webProfile = UUID(uuid: (0x25,0xd6,0x83,0x8c,0x81,0x11,0x46,0x36,0xb0,0x35,0x44,0xf3,0x87,0x06,0xd4,0x92))
+            let root = URL.applicationSupportDirectory.appending(path: "InspectionWorkspaces", directoryHint: .isDirectory)
+                .appending(path: "StandaloneShopTest", directoryHint: .isDirectory)
+            _reportStore = StateObject(wrappedValue: ReportArchiveStore(baseDirectory: root))
+        } else if let account {
             let organization = pilot.config?.tenant.uuidString.lowercased() ?? "unconfigured"
             let profileName = "carol-lake-inspects:v1:" + organization + ":" + account.uuidString.lowercased() + ":" + division.rawValue
             var hash = Array(SHA256.hash(data: Data(profileName.utf8)).prefix(16))
@@ -330,7 +354,7 @@ private struct DivisionWorkspace: View {
             if division == .clhm {
                 CylinderWorkbench(requestedJob: $requestedJob, reopenedInspection: $reopenedInspection,
                                    selectedMondayJob: $selectedMondayJob, archiveStore: reportStore,
-                                   webProfile: webProfile, sampleOnly: isPreview, onExport: { pdf, report in
+                                   webProfile: webProfile, sampleOnly: isPreview, localShop: localShop, onExport: { pdf, report in
                     guard !exportingPDF else { return }
                     pdfExport = WorkbenchPDFExport(document: SavedReportExportDocument(pdf: pdf),
                                                    filename: report.exportFilename)
@@ -427,11 +451,11 @@ private struct DivisionWorkspace: View {
                 Button(action: onExit) {
                     Image(systemName: "chevron.backward").frame(minWidth: 44, minHeight: 44)
                 }.accessibilityLabel(isPreview ? "Close sample preview" : "Choose another company")
-                Text(isPreview ? "Sample inspection" : division.name)
+                Text(localShop ? "CLHM Shop Test" : isPreview ? "Sample inspection" : division.name)
                     .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
                     .lineLimit(1).minimumScaleFactor(0.75)
                 Spacer(minLength: 0)
-                if isPreview {
+                if isPreview && !localShop {
                     Button { sheet = .delivery } label: {
                         Image(systemName: "tray.and.arrow.up").frame(minWidth: 44, minHeight: 44)
                     }.accessibilityLabel("Preview report delivery")
@@ -456,7 +480,7 @@ private struct DivisionWorkspace: View {
                 }
             }
             if isPreview {
-                Label("Sample data only. No customer reports or live connections.", systemImage: "eye")
+                Label(localShop ? "Offline test workspace. Nothing sends or syncs." : "Sample data only. No customer reports or live connections.", systemImage: "eye")
                     .font(.caption).foregroundStyle(.white.opacity(0.78)).padding(.bottom, 8)
             }
         }
@@ -474,10 +498,12 @@ private struct CylinderWorkbench: UIViewRepresentable {
     let archiveStore: ReportArchiveStore
     let webProfile: UUID?
     let sampleOnly: Bool
+    let localShop: Bool
     let onExport: (Data, ArchivedReport) -> Void
     let onExportFailure: () -> Void
     func makeCoordinator() -> Coordinator {
-        Coordinator(archiveStore: archiveStore, sampleOnly: sampleOnly, onExport: onExport, onExportFailure: onExportFailure)
+        Coordinator(archiveStore: archiveStore, sampleOnly: sampleOnly, localShop: localShop,
+                    onExport: onExport, onExportFailure: onExportFailure)
     }
 
     func makeUIView(context: Context) -> WKWebView {
@@ -490,6 +516,11 @@ private struct CylinderWorkbench: UIViewRepresentable {
         bridge.add(context.coordinator, name: "printCylinderIQ")
         bridge.add(context.coordinator, name: "archiveCylinderIQ")
         bridge.add(context.coordinator, name: "checkpointCylinderIQ")
+        if localShop {
+            bridge.add(context.coordinator, name: "openShopReport")
+            bridge.addUserScript(WKUserScript(source: "Object.defineProperty(window, 'localShopTest', { value: true })",
+                                              injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
         bridge.addUserScript(WKUserScript(source: """
             window.print = function() {
                 const report = document.getElementById('print');
@@ -549,6 +580,7 @@ private struct CylinderWorkbench: UIViewRepresentable {
         view.configuration.userContentController.removeScriptMessageHandler(forName: "printCylinderIQ")
         view.configuration.userContentController.removeScriptMessageHandler(forName: "archiveCylinderIQ")
         view.configuration.userContentController.removeScriptMessageHandler(forName: "checkpointCylinderIQ")
+        view.configuration.userContentController.removeScriptMessageHandler(forName: "openShopReport")
         view.stopLoading()
         view.uiDelegate = nil
         view.navigationDelegate = nil
@@ -560,14 +592,20 @@ private struct CylinderWorkbench: UIViewRepresentable {
         weak var reportWebView: WKWebView?
         private let archiveStore: ReportArchiveStore
         private let sampleOnly: Bool
+        private let localShop: Bool
+
+        private func isReservedTestJob(_ job: String) -> Bool {
+            job.range(of: #"^91[0-9]{3}-[0-9]{2}$"#, options: .regularExpression) != nil
+        }
 
         private let onExport: (Data, ArchivedReport) -> Void
         private let onExportFailure: () -> Void
 
-        init(archiveStore: ReportArchiveStore, sampleOnly: Bool,
+        init(archiveStore: ReportArchiveStore, sampleOnly: Bool, localShop: Bool,
              onExport: @escaping (Data, ArchivedReport) -> Void, onExportFailure: @escaping () -> Void) {
             self.archiveStore = archiveStore
             self.sampleOnly = sampleOnly
+            self.localShop = localShop
             self.onExport = onExport
             self.onExportFailure = onExportFailure
         }
@@ -604,13 +642,13 @@ private struct CylinderWorkbench: UIViewRepresentable {
                   key == source + ":" + kindName + ":" + String(revision),
                   job.range(of: #"^[0-9]{5}(-[0-9]{2})?$"#, options: .regularExpression) != nil else { finish(false); return }
             let sample = job == "00000" || job.hasPrefix("00000-")
-            guard !sampleOnly || sample else { finish(false); return }
+            guard localShop ? isReservedTestJob(job) : (!sampleOnly || sample) else { finish(false); return }
             let export = payload["exportToFiles"] as? Bool == true
             let hash = SHA256.hash(data: Data(html.utf8)).map { String(format: "%02x", $0) }.joined()
             let meta = ArchivedReport.Metadata(job:job,kind:kind,revision:revision,
                 arrival:payload["arrival"] as? String,cylinderType:payload["cylinderType"] as? String,
                 unit:payload["unit"] as? String,customer:payload["customer"] as? String,serial:payload["serial"] as? String,
-                sourceID:source,snapshotDigest:hash,isSample:payload["isSample"] as? Bool ?? false)
+                sourceID:source,snapshotDigest:hash,isSample:localShop || (payload["isSample"] as? Bool ?? false))
             do {
                 if let existing = try archiveStore.existingReport(matching: meta) {
                     finish(true)
@@ -621,11 +659,12 @@ private struct CylinderWorkbench: UIViewRepresentable {
             let formatter = UIMarkupTextPrintFormatter(markupText: """
                 <!doctype html><html><head><meta charset="utf-8"><style>
                 body{font:10pt -apple-system;color:#14242b}h1,h2{color:#0a5d4c}
+                .testNotice{border:1px solid #795713;color:#593e0e;padding:8pt;font-weight:bold}
                 h2{font-size:14pt;page-break-after:avoid}table{width:100%;border-collapse:collapse}
                 td{width:50%;padding:4pt;border-bottom:1px solid #ddd}tr{page-break-inside:avoid}
                 figure{page-break-inside:avoid}img{max-width:250pt;max-height:170pt}
                 .reportBreak{page-break-before:always}
-                </style></head><body>\(html)</body></html>
+                </style></head><body>\(localShop ? "<div class='testNotice'>CLHM SHOP TEST · NOT A PRODUCTION OR RELEASE RECORD</div>" : "")\(html)</body></html>
                 """)
             let pages = PDFPages()
             pages.addPrintFormatter(formatter, startingAtPageAt: 0)
@@ -650,7 +689,7 @@ private struct CylinderWorkbench: UIViewRepresentable {
                let revision = payload["revision"] as? Int, let sample = payload["isSample"] as? Bool,
                let action = payload["action"] as? String, key == source + ":" + String(revision),
                job.range(of: #"^[0-9]{5}(-[0-9]{2})?$"#, options: .regularExpression) != nil,
-               !sampleOnly || (sample && (job == "00000" || job.hasPrefix("00000-"))) {
+               (localShop ? (sample && isReservedTestJob(job)) : (!sampleOnly || (sample && (job == "00000" || job.hasPrefix("00000-"))))) {
                 do {
                     if action == "save", let draft = payload["snapshot"] as? String {
                         try archiveStore.writeAssemblyDraft(draft, job: job, sourceID: source,
@@ -676,6 +715,20 @@ private struct CylinderWorkbench: UIViewRepresentable {
             }
             if message.name == "checkpointCylinderIQ", let payload = message.body as? [String: Any], let view = reportWebView {
                 checkpointAssembly(payload, view: view)
+                return
+            }
+            if localShop, message.name == "openShopReport", let p = message.body as? [String: Any],
+               let job = p["job"] as? String, isReservedTestJob(job), let source = p["sourceID"] as? String,
+               let view = reportWebView {
+                let report = archiveStore.reports.first { $0.metadata.job == job && $0.metadata.sourceID == source && $0.metadata.isSample }
+                if let report, let snapshot = archiveStore.latestEditableInspection(for: report) {
+                    view.callAsyncJavaScript("window.reopenCylinderInspection(snapshot, assembly)",
+                                             arguments: ["snapshot": snapshot, "assembly": p["assembly"] as? Bool == true],
+                                             in: nil, in: .page, completionHandler: nil)
+                } else {
+                    view.callAsyncJavaScript("window.shopReportUnavailable()", arguments: [:],
+                                             in: nil, in: .page, completionHandler: nil)
+                }
                 return
             }
             guard !sampleOnly, message.name == "printCylinderIQ", let html = message.body as? String,

@@ -1,4 +1,4 @@
-name: Build Carol Lake Inspects - field drafts and optional advisory
+name: Build Carol Lake Inspects - standalone CLHM shop test
 on:
   workflow_dispatch:
   push:

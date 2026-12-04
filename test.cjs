@@ -257,3 +257,53 @@ run("window.assemblyCheckpointResult(checkpoint.key,true)");
 assert.equal(run('data.assembly'),null);
 assert.equal(run('currentInspection().record.values.job'),'00000-01');
 console.log('PASS: pause drafts are anchored to a saved inspection, fail safely, reopen on the last stage, and discard independently.');
+const testNodes={},testDisk={},testArchives=[],testDrafts=[],testOpens=[];
+const docShop={getElementById:id=>testNodes[id]??={innerHTML:'',focus(){}},addEventListener(){},querySelector:()=>null};
+const built=html.match(/<script>([\s\S]+)<\/script>/)[1];
+function launchShop(){
+ const ctx=vm.createContext({document:docShop,localStorage:{getItem:k=>testDisk[k]??null,setItem:(k,v)=>testDisk[k]=v,removeItem:k=>delete testDisk[k]},
+  window:{localShopTest:true,confirm:()=>true,print(){},webkit:{messageHandlers:{
+   archiveCylinderIQ:{postMessage:p=>testArchives.push(p)},checkpointCylinderIQ:{postMessage:p=>testDrafts.push(p)},
+   openShopReport:{postMessage:p=>testOpens.push(p)}}}}});
+ const run=s=>vm.runInContext(s,ctx);run(built);return run;
+}
+let shop=launchShop();
+assert.match(testNodes.main.innerHTML,/Shop job queue/);
+assert.match(testNodes.main.innerHTML,/TEST 91001-01/);
+shop("act('shopIntake')");
+for(const [k,v] of Object.entries({customer:'Fictional mine',unit:'TEST-33',serial:'SIM-33',brand:'Test press',cyl:'Hoist',received:'2026-12-04',carrier:'Test carrier'}))testNodes['shop-'+k]={value:v};
+shop("act('shopAdd');act('shopOpen:91003-01')");
+assert.equal(shop('data.values.customer'),'Fictional mine');
+assert.equal(shop('data.values.job'),'91003-01');
+shop("data.values.receiveNote='Practice receiving notes';go(1);act('shopPark')");
+assert.match(testNodes.main.innerHTML,/draft saved on this device/);
+shop=launchShop();
+shop("act('shopOpen:91003-01')");
+assert.equal(shop('data.values.receiveNote'),'Practice receiving notes');
+assert.equal(shop('index'),1);
+shop("window.startCylinderFromMonday({job:'59024',customer:'Live'})");
+assert.equal(shop('data.values.job'),'91003-01');
+shop("act('shopPark');act('shopOpen:91001-01');act('review');act('submit')");
+assert.equal(testArchives.length,0);
+shop("data.values.tubeY='140.05';data.photos['8-3']='Practice photo';data.parts[0]='1';act('submit')");
+const tdis=testArchives.at(-1);assert.equal(tdis.job,'91001-01');assert.equal(tdis.isSample,true);
+assert.match(tdis.html,/TRAINING SAMPLE/);
+shop("window.archiveCylinderIQResult("+JSON.stringify(tdis.key)+",true);act('shopPartsHold');act('assembly')");
+assert.equal(shop("shopRow('91001-01').stage"),'parts');
+assert.match(testNodes.main.innerHTML,/Clear the local parts hold/);
+assert.equal(shop('data.assembly'),undefined);
+shop("act('shopClearParts');act('assembly');act('sampleAsm');act('pauseAsm')");
+const paused=testDrafts.at(-1);
+shop("window.assemblyCheckpointResult("+JSON.stringify(paused.key)+",true);act('shopOpen:91001-01')");
+assert.equal(shop("shopRow('91001-01').stage"),'assembly');
+assert.deepEqual([testOpens.at(-1).job,testOpens.at(-1).assembly],['91001-01',true]);
+shop("window.reopenCylinderInspection("+JSON.stringify(paused.snapshot)+",true);act('submitAsm')");
+const tpack=testArchives.at(-1),tasm=testArchives.at(-2);
+assert.equal(tpack.kind,'package');
+assert.equal(tasm.kind,'assembly');
+assert.equal(tpack.sourceID,tdis.sourceID);
+assert.equal(tpack.job,tdis.job);
+shop("window.archiveCylinderIQResult("+JSON.stringify(tpack.key)+",true);window.archiveCylinderIQResult("+JSON.stringify(tasm.key)+",true)");
+assert.equal(shop("shopRow('91001-01').stage"),'complete');
+assert.equal(shop("shopRow('91003-01').stage"),'disassembly');
+console.log('PASS: standalone intake, offline restart and parked jobs, staged parts hold, linked report/reopen, and final package for the same fictional job.');
