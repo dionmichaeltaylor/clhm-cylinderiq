@@ -41,6 +41,7 @@ struct CylinderWorkbench: UIViewRepresentable {
         config.applicationNameForUserAgent = "CylinderIQ-Demo"
         let bridge = config.userContentController
         bridge.add(context.coordinator, name: "printCylinderIQ")
+        bridge.add(context.coordinator, name: "shareCylinderIQ")
         bridge.addUserScript(WKUserScript(source: """
             window.print = function() {
                 const report = document.getElementById('print');
@@ -57,6 +58,7 @@ struct CylinderWorkbench: UIViewRepresentable {
         view.backgroundColor = UIColor(red: 0.063, green: 0.106, blue: 0.133, alpha: 1)
         if let page = Bundle.main.url(forResource: "index", withExtension: "html") {
             context.coordinator.bundleRoot = page.deletingLastPathComponent().standardizedFileURL
+            context.coordinator.reportWebView = view
             view.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent())
         } else {
             view.loadHTMLString("<h1>Prototype resources are missing</h1>", baseURL: nil)
@@ -74,6 +76,7 @@ struct CylinderWorkbench: UIViewRepresentable {
     }
     static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
         view.configuration.userContentController.removeScriptMessageHandler(forName: "printCylinderIQ")
+        view.configuration.userContentController.removeScriptMessageHandler(forName: "shareCylinderIQ")
         view.stopLoading()
         view.uiDelegate = nil
         view.navigationDelegate = nil
@@ -82,6 +85,44 @@ struct CylinderWorkbench: UIViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, DataScannerViewControllerDelegate {
         var bundleRoot: URL?
         weak var scannerWebView: WKWebView?
+        weak var reportWebView: WKWebView?
+
+        private class PDFPages: UIPrintPageRenderer {
+            override var paperRect: CGRect { CGRect(x: 0, y: 0, width: 612, height: 792) }
+            override var printableRect: CGRect { paperRect.insetBy(dx: 36, dy: 36) }
+        }
+
+        private func sharePDF(_ formatter: UIPrintFormatter) {
+            guard let webView = reportWebView, let vc = webView.window?.rootViewController else { return }
+            let pages = PDFPages()
+            pages.addPrintFormatter(formatter, startingAtPageAt: 0)
+            let count = pages.numberOfPages
+            guard (1...60).contains(count) else { return }
+            pages.prepare(forDrawingPages: NSRange(location: 0, length: count))
+            let pdf = UIGraphicsPDFRenderer(bounds: pages.paperRect).pdfData { context in
+                for i in 0..<count {
+                    context.beginPage()
+                    pages.drawPage(at: i, in: pages.paperRect)
+                }
+            }
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+            let url = folder.appendingPathComponent("CylinderIQ-DEMO-report.pdf")
+            do {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try pdf.write(to: url, options: [.atomic, .completeFileProtection])
+            } catch {
+                try? FileManager.default.removeItem(at: folder)
+                let alert = UIAlertController(title: "Couldn’t prepare PDF", message: "Try Print report instead.", preferredStyle: .alert)
+                alert.addAction(UIAlertAction(title: "OK", style: .default))
+                vc.present(alert, animated: true)
+                return
+            }
+            let share = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+            share.popoverPresentationController?.sourceView = webView
+            share.popoverPresentationController?.sourceRect = CGRect(x: webView.bounds.midX, y: webView.bounds.midY, width: 1, height: 1)
+            share.completionWithItemsHandler = { _, _, _, _ in try? FileManager.default.removeItem(at: folder) }
+            vc.present(share, animated: true)
+        }
 
         func presentScanner(from webView: WKWebView) {
             guard let presenter = webView.window?.rootViewController,
@@ -122,7 +163,7 @@ struct CylinderWorkbench: UIViewRepresentable {
         }
 
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-            guard message.name == "printCylinderIQ", message.frameInfo.isMainFrame,
+            guard ["printCylinderIQ", "shareCylinderIQ"].contains(message.name), message.frameInfo.isMainFrame,
                   message.frameInfo.request.url?.isFileURL == true,
                   let html = message.body as? String, html.utf8.count < 4_000_000 else { return }
             let printer = UIPrintInteractionController.shared
@@ -130,12 +171,14 @@ struct CylinderWorkbench: UIViewRepresentable {
             info.jobName = "CylinderIQ — Demo report"
             info.outputType = .general
             printer.printInfo = info
-            printer.printFormatter = UIMarkupTextPrintFormatter(markupText: """
+            let formatter = UIMarkupTextPrintFormatter(markupText: """
                 <html><head><meta charset="utf-8"><style>
                 body{font:11pt -apple-system;color:#14232b}h1,h2{color:#0a5d4c}table{width:100%;border-collapse:collapse}
                 td{padding:4pt;border-bottom:1px solid #ddd}.reportBreak{page-break-before:always}
                 </style></head><body>\(html)</body></html>
                 """)
+            if message.name == "shareCylinderIQ" { sharePDF(formatter); return }
+            printer.printFormatter = formatter
             printer.present(animated: true)
         }
 
