@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { createPublicKey, verify } from 'node:crypto';
+import { createPublicKey, randomUUID, verify } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { mkdir, open, readFile, rename, writeFile } from 'node:fs/promises';
 import { join, isAbsolute } from 'node:path';
@@ -9,6 +9,9 @@ const ID=/^[1-9]\d{0,19}$/;
 const E2=/^\d{5}(?:-\d{2})?$/;
 const COL=/^[a-zA-Z0-9_]+$/;
 const MAX_PDF=2_000_000;
+const STAFF=/^[a-z0-9._%+-]+@clmw\.ca$/;
+const DEFAULT_STAFF=['dtaylor@clmw.ca','rbortanog@clmw.ca','klee@clmw.ca','mwalsh@clmw.ca'];
+const list=x=>[...new Set((x??'').split(',').map(v=>v.trim().toLowerCase()).filter(Boolean))];
 const fail=(status,message)=>Object.assign(new Error(message),{status});
 const safeId=(x,re)=>typeof x==='string'&&re.test(x);
 const LIST=`query MatchJob($board:ID!,$columns:[ItemsPageByColumnValuesQuery!]!){items_page_by_column_values(board_id:$board,limit:10,columns:$columns){cursor items{id name state url board{id} column_values{id type text value}}}}`;
@@ -20,7 +23,7 @@ export function settings(env){
   clientSecret:env.ENTRA_API_CLIENT_SECRET, monday:env.MONDAY_API_TOKEN,
   board:env.MONDAY_PILOT_BOARD_ID,job:env.MONDAY_PILOT_E2,
   e2Column:env.MONDAY_E2_COLUMN_ID,fileColumn:env.MONDAY_FILES_COLUMN_ID,
-  mailTo:[...new Set((env.PILOT_MAIL_RECIPIENTS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean))], version:env.MONDAY_API_VERSION,
+  mailTo:list(env.PILOT_MAIL_RECIPIENTS??DEFAULT_STAFF.join(',')), verifiedExtraStaff:list(env.PILOT_VERIFIED_EXTRA_STAFF), rosterAdmins:list(env.PILOT_ROSTER_ADMIN_OBJECT_IDS), version:env.MONDAY_API_VERSION,
   enforceRoster:true, journal:env.PILOT_RECEIPT_DIR, sendEnabled:env.ENABLE_INTERNAL_TEST_MAIL==='true', sender:env.SERVICE_MAILBOX, mailClient:env.MAIL_APP_CLIENT_ID, mailSecret:env.MAIL_APP_CLIENT_SECRET};
  if(![config.tenant,config.client,config.mobile].every(x=>safeId(x,UUID))||
     !config.principals.length||!config.principals.every(x=>safeId(x,UUID))||
@@ -28,13 +31,39 @@ export function settings(env){
     ![config.e2Column,config.fileColumn].every(x=>safeId(x,COL))||
     !config.monday||!/^\d{4}-\d{2}$/.test(config.version??''))throw fail(503,'Pilot configuration is incomplete.');
  if(!isAbsolute(config.journal??''))throw fail(503,'Configure a persistent absolute receipt directory.');
+ if(!config.rosterAdmins.every(x=>safeId(x,UUID)&&config.principals.includes(x))||!config.verifiedExtraStaff.every(x=>STAFF.test(x)))throw fail(503,'Roster configuration is invalid.');
  return config;
 }
 export function service(config, request=fetch){
  const active=new Set(),draftReceipts=new Map();
- const verifiedRoster=new Set(['dtaylor@clmw.ca','rbortanog@clmw.ca','klee@clmw.ca','mwalsh@clmw.ca']);
- const pilotRecipients=Array.isArray(config.mailTo)&&config.mailTo.length>=1&&config.mailTo.length<=8&&config.mailTo.every(e=>/^[a-z0-9._%+-]+@clmw\.ca$/i.test(e)&&(!config.enforceRoster||verifiedRoster.has(e)))?config.mailTo:[];
+ const verifiedRoster=new Set(config.enforceRoster?[...DEFAULT_STAFF,...(config.verifiedExtraStaff??[])]:config.mailTo??[]);
+ const validRoster=(values)=>Array.isArray(values)&&values.length>=1&&values.length<=8&&new Set(values).size===values.length&&values.every(e=>typeof e==='string'&&STAFF.test(e)&&verifiedRoster.has(e));
+ const pilotRecipients=validRoster(config.mailTo)?config.mailTo:[];
  const toRecipients=pilotRecipients.map(address=>({emailAddress:{address}}));
+ let rosterQueue=Promise.resolve();
+ async function currentRoster(){
+  let roster;
+  try{roster=JSON.parse(await readFile(join(config.journal,'staff-roster.json'),'utf8'))}
+  catch(e){if(!config.journal||e.code==='ENOENT')return {selected:pilotRecipients,version:'initial'};throw e}
+  if(!validRoster(roster.selected)||!UUID.test(roster.version))throw fail(503,'The approved recipient list could not be verified.');
+  return roster;
+ }
+ async function manageRoster(input,user,change){
+  if(!config.journal||!config.rosterAdmins?.includes(user.oid))throw fail(403,'Only a CLHM roster administrator may change delivery recipients.');
+  if(!change)return {...await currentRoster(),allowed:[...verifiedRoster].sort()};
+  const update=rosterQueue.then(async()=>{
+   const previous=await currentRoster();
+   if(previous.version!==input.version)throw fail(409,'The roster changed. Refresh and try again.');
+   if(!validRoster(input.selected))throw fail(400,'Select one to eight approved CLHM employees.');
+   const next={selected:[...input.selected],version:randomUUID()};
+   const temp=join(config.journal,'staff-'+next.version+'.tmp');
+   await mkdir(config.journal,{recursive:true,mode:0o700});
+   await writeFile(temp,JSON.stringify(next),{flag:'wx',mode:0o600});
+   await rename(temp,join(config.journal,'staff-roster.json'));
+   return {...next,allowed:[...verifiedRoster].sort()};
+  });
+  rosterQueue=update.catch(()=>{});return update;
+ }
  let jwkCache={at:0,keys:[]};
  const base=`https://login.microsoftonline.com/${config.tenant}`;
  const doFetch=(u,opts={})=>request(u,{...opts,redirect:'error',signal:AbortSignal.timeout(15_000)});
@@ -127,9 +156,9 @@ export function service(config, request=fetch){
   }finally{active.delete(key)}
  }
 
- async function sendInternalTest(input,user){
+ async function sendInternalTest(input,user,addresses=pilotRecipients){
   if(!config.sendEnabled||!safeId(config.mailClient,UUID)||config.mailClient===config.client||!config.mailSecret||
-     !/^[a-z0-9._%+-]+@clmw\.ca$/i.test(config.sender??'')||!pilotRecipients.length)throw fail(503,'App-mailbox test sending is disabled.');
+     !/^[a-z0-9._%+-]+@clmw\.ca$/i.test(config.sender??'')||!validRoster(addresses))throw fail(503,'App-mailbox test sending is disabled.');
   if(input.confirmation!=='SEND INTERNAL TEST'||input.e2!==config.job||!UUID.test(input.receiptId??''))throw fail(400,'Confirm the exact internal test email.');
   const key='send:'+user.oid+':'+input.receiptId.toLowerCase();
   if(draftReceipts.has(key))return draftReceipts.get(key);
@@ -144,10 +173,10 @@ export function service(config, request=fetch){
    const response=await doFetch('https://graph.microsoft.com/v1.0/users/'+encodeURIComponent(config.sender)+'/sendMail',{
     method:'POST',headers:{Authorization:'Bearer '+authorization.access_token,'Content-Type':'application/json'},
     body:JSON.stringify({saveToSentItems:true,message:{subject:`TEST — CylinderIQ ${input.e2} · ${input.receiptId.slice(0,8)}`,
-      toRecipients,body:{contentType:'Text',content:`Internal app-email test for E2 ${input.e2} (${dest.title}). Fictional report only.`},
+      toRecipients:addresses.map(address=>({emailAddress:{address}})),body:{contentType:'Text',content:`Internal app-email test for E2 ${input.e2} (${dest.title}). Fictional report only.`},
       attachments:[{'@odata.type':'#microsoft.graph.fileAttachment',name:'TEST-CylinderIQ-'+input.e2+'.pdf',contentType:'application/pdf',contentBytes:pdf.toString('base64')}]}})});
    if(response.status!==202)throw fail(502,'Send was not confirmed. Check the app mailbox Sent Items before any retry.');
-   const receipt={status:'accepted-by-outlook',recipientCount:pilotRecipients.length,receiptId:input.receiptId};
+   const receipt={status:'accepted-by-outlook',recipientCount:addresses.length,receiptId:input.receiptId};
    if(draftReceipts.size>=250)draftReceipts.delete(draftReceipts.keys().next().value);
    draftReceipts.set(key,receipt);return receipt;
   }finally{active.delete(key)}
@@ -179,8 +208,9 @@ export function service(config, request=fetch){
  }
  async function submitTest(input,user){
   if(!config.journal||input.confirmation!=='RUN INTERNAL TEST'||input.e2!==config.job||!UUID.test(input.receiptId??''))throw fail(400,'Confirm the named internal test job.');
+  const {selected}=await currentRoster();
   if(!config.sendEnabled||!safeId(config.mailClient,UUID)||config.mailClient===config.client||!config.mailSecret||
-     !/^[a-z0-9._%+-]+@clmw\.ca$/i.test(config.sender??'')||!pilotRecipients.length)throw fail(503,'Internal delivery is not configured.');
+     !/^[a-z0-9._%+-]+@clmw\.ca$/i.test(config.sender??'')||!validRoster(selected))throw fail(503,'Internal delivery is not configured.');
   // Require an exact verified destination before attempting either write.
   await job(input.e2);
   const receiptId=input.receiptId.toLowerCase();
@@ -188,7 +218,7 @@ export function service(config, request=fetch){
   const key=input.e2+'-'+receiptId;
   const [monday,email]=await Promise.all([
     once(key+'-monday',()=>fileTest({...common,confirmation:'FILE TEST ONLY'})),
-    once(key+'-email',()=>sendInternalTest({...common,confirmation:'SEND INTERNAL TEST'},user))
+    once(key+'-email',()=>sendInternalTest({...common,confirmation:'SEND INTERNAL TEST'},user,selected))
   ]);
   return {receiptId,monday,email};
  }
@@ -197,17 +227,18 @@ export function service(config, request=fetch){
   const reply=(c,b)=>{res.statusCode=c;res.end(JSON.stringify(b))};
   try{
    if(req.url==='/health'&&req.method==='GET')return reply(200,{status:'ready'});
-   if(req.method!=='POST'||!['/v1/job/lookup','/v1/delivery/test'].includes(req.url))return reply(404,{error:'Not found'});
+   if(req.method!=='POST'||!['/v1/job/lookup','/v1/delivery/test','/v1/roster/read','/v1/roster/update'].includes(req.url))return reply(404,{error:'Not found'});
    const who=await auth(req.headers.authorization);
    if(!String(req.headers['content-type']).startsWith('application/json'))throw fail(415,'JSON required.');
    let chunks=[],n=0;for await(const b of req){n+=b.length;if(n>3_000_000)throw fail(413,'Pilot payload too large.');chunks.push(b)}
    let input;try{input=JSON.parse(Buffer.concat(chunks))}catch{throw fail(400,'Invalid JSON.')}
    if(!input||Array.isArray(input)||typeof input!=='object')throw fail(400,'Invalid request.');
    if(req.url==='/v1/job/lookup'){const j=await job(input.e2);return reply(200,{id:j.id,title:j.title})}
+   if(req.url.startsWith('/v1/roster/'))return reply(200,await manageRoster(input,who,req.url.endsWith('/update')));
    return reply(200,await submitTest(input,who));
   }catch(e){return reply(e.status??502,{error:e.status?e.message:'The integration could not verify this operation.'})}
  }
- return {handle,job,fileTest,draftMail,sendInternalTest,submitTest,auth};
+ return {handle,job,fileTest,draftMail,sendInternalTest,submitTest,manageRoster,auth};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const app=service(settings(process.env));
