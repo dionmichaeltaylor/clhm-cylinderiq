@@ -1,10 +1,11 @@
 import http from 'node:http';
-import { createPublicKey, randomUUID, verify } from 'node:crypto';
+import { createHash, createPublicKey, randomUUID, verify } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { mkdir, open, readFile, rename, writeFile } from 'node:fs/promises';
 import { join, isAbsolute } from 'node:path';
 import { createAdvisory } from './advisory.mjs';
 import { gmailPilotConfig, sendGmailPilotTest, fixturePdf } from './gmail-pilot.mjs';
+import { outlookReportConfig, sendOutlookReport, MAX_OUTLOOK_REPORT_PDF_BYTES } from './outlook-report.mjs';
 
 const UUID=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const ID=/^[1-9]\d{0,19}$/;
@@ -20,7 +21,7 @@ const LIST=`query MatchJob($board:ID!,$columns:[ItemsPageByColumnValuesQuery!]!)
 const UPLOAD=`mutation AttachInspection($item:ID!,$column:String!,$file:File!){add_file_to_column(item_id:$item,column_id:$column,file:$file){id name}}`;
 
 export function settings(env){
- const config={gmail:gmailPilotConfig(env),advisoryEnv:{PILOT_ENABLE_AI:env.PILOT_ENABLE_AI,PILOT_AI_MODEL:env.PILOT_AI_MODEL,OPENAI_API_KEY:env.OPENAI_API_KEY},tenant:env.ENTRA_TENANT_ID,client:env.ENTRA_API_CLIENT_ID,mobile:env.ENTRA_MOBILE_CLIENT_ID,
+ const config={production:env.ENABLE_PRODUCTION_REPORTS==='true',outlookReport:outlookReportConfig(env),gmail:gmailPilotConfig(env),advisoryEnv:{PILOT_ENABLE_AI:env.PILOT_ENABLE_AI,PILOT_AI_MODEL:env.PILOT_AI_MODEL,OPENAI_API_KEY:env.OPENAI_API_KEY},tenant:env.ENTRA_TENANT_ID,client:env.ENTRA_API_CLIENT_ID,mobile:env.ENTRA_MOBILE_CLIENT_ID,
   principals:(env.PILOT_USER_OBJECT_IDS||'').split(',').map(x=>x.trim()).filter(Boolean),
   clientSecret:env.ENTRA_API_CLIENT_SECRET, monday:env.MONDAY_API_TOKEN,
   historyPath:env.PILOT_HISTORY_INDEX_PATH, mondayOrigin:env.MONDAY_WORKSPACE_ORIGIN, board:env.MONDAY_PILOT_BOARD_ID,job:env.MONDAY_PILOT_E2,boardPicker:env.PILOT_ALLOW_BOARD_JOB_PICKER==='true',
@@ -32,6 +33,7 @@ export function settings(env){
     !safeId(config.board,ID)||!safeId(config.job,E2)||
     ![config.e2Column,config.fileColumn].every(x=>safeId(x,COL))||
     !config.monday||!/^\d{4}-\d{2}$/.test(config.version??''))throw fail(503,'Pilot configuration is incomplete.');
+ if(config.production&&!config.outlookReport)throw fail(503,'Production requires the dedicated Outlook report mailbox.');
  if(config.gmail&&config.sendEnabled)throw fail(503,'Choose one pilot email provider. Disable the other sender.');
  if(!isAbsolute(config.journal??''))throw fail(503,'Configure a persistent absolute receipt directory.');
  if(!config.rosterAdmins.every(x=>safeId(x,UUID)&&config.principals.includes(x))||!config.verifiedExtraStaff.every(x=>STAFF.test(x)))throw fail(503,'Roster configuration is invalid.');
@@ -132,10 +134,14 @@ export function service(config, request=fetch){
   if(input.confirmation!=='FILE TEST ONLY'||!eligibleJob(input.e2)||!['disassembly','assembly','package'].includes(input.kind)||!UUID.test(input.receiptId??''))throw fail(400,'Confirm the named test job and report type.');
   const pdf=getPdf(input.pdfBase64);
   const name=`TEST-CylinderIQ-${input.e2}-${input.kind}-${input.receiptId.toLowerCase()}.pdf`;
+  return attachPdf(input.e2,pdf,name);
+ }
+ async function attachPdf(e2,pdf,name,expectedItem){
   if(active.has(name))throw fail(409,'This report is already in progress; do not retry yet.');
   active.add(name);
   try{
-   const dest=await job(input.e2);
+   const dest=await job(e2);
+   if(expectedItem&&expectedItem!==dest.id)throw fail(409,'The matched job changed.');
    const existing=dest.files.find(f=>f.name===name);
    if(existing)return {status:'already-filed',assetId:existing.assetId,fileName:name};
    const multipart=new FormData();
@@ -146,8 +152,8 @@ export function service(config, request=fetch){
    const r=await checked('https://api.monday.com/v2/file',{method:'POST',headers:mdHeaders,body:multipart});
    const assetId=r.data?.add_file_to_column?.id;
    if(!assetId||r.errors?.length)throw fail(502,'Upload not confirmed. Check Monday before retrying.');
-   const next=await job(input.e2);
-   if(!next.files.some(f=>String(f.assetId)===String(assetId)&&f.name===name))throw fail(502,'Upload receipt not confirmed in Files. Check Monday before retrying.');
+   const next=await job(e2);
+   if(next.id!==dest.id||!next.files.some(f=>String(f.assetId)===String(assetId)&&f.name===name))throw fail(502,'Upload receipt not confirmed in Files. Check Monday before retrying.');
    return {status:'filed',assetId,fileName:name};
   }finally{active.delete(name)}
  }
@@ -236,16 +242,54 @@ export function service(config, request=fetch){
   ]);
   return {receiptId,monday,email};
  }
+ async function submitProduction({e2,kind,revision,receiptId,matchedItem,pdf}){
+  if(!config.production||!config.outlookReport||!config.journal)throw fail(503,'Live report delivery is not connected.');
+  if(!eligibleJob(e2)||/^00000(?:-|$)/.test(e2)||!['disassembly','assembly','package'].includes(kind)||
+     !Number.isSafeInteger(revision)||revision<1||revision>999||!safeId(receiptId,UUID)||!safeId(matchedItem,ID))
+    throw fail(400,'Verify the exact active E2 and report revision first.');
+  if(!Buffer.isBuffer(pdf)||pdf.length>MAX_OUTLOOK_REPORT_PDF_BYTES||pdf.subarray(0,5).toString()!=='%PDF-'||
+     !pdf.subarray(-4096).includes(Buffer.from('%%EOF')))throw fail(400,'The report PDF is invalid or exceeds the configured limit.');
+  const match=await job(e2);
+  if(match.id!==matchedItem)throw fail(409,'The matching internal Monday item changed. Verify it again.');
+  const {selected}=await currentRoster();
+  if(!validRoster(selected))throw fail(503,'Approved internal recipients are not configured.');
+  receiptId=receiptId.toLowerCase();
+  const key=config.board+'-'+e2+'-live-'+receiptId;
+  const name='CylinderIQ-'+e2+'-'+kind+'-rev'+revision+'-'+receiptId+'.pdf';
+  const pdfHash=createHash('sha256').update(pdf).digest('hex');
+  const identity=await once(key+'-identity',async()=>({itemId:match.id,kind,revision,pdfHash}));
+  if(identity.pdfHash!==pdfHash||identity.itemId!==match.id||identity.kind!==kind||identity.revision!==revision)
+    throw fail(409,'Receipt is pending verification or already belongs to a different report.');
+  const [monday,email]=await Promise.all([
+   once(key+'-monday',()=>attachPdf(e2,pdf,name,match.id)),
+   once(key+'-email',()=>sendOutlookReport(config.outlookReport,{e2,receiptId,kind,revision,pdf,recipients:selected,verifiedExtraStaff:config.verifiedExtraStaff},request))
+  ]);
+  return {receiptId,monday,email};
+ }
+ async function readBytes(req,max){
+  const chunks=[];let n=0;
+  for await(const chunk of req){n+=chunk.length;if(n>max)throw fail(413,'Attachment too large.');chunks.push(chunk)}
+  return Buffer.concat(chunks);
+ }
  async function handle(req,res){
   res.setHeader('Content-Type','application/json');res.setHeader('Cache-Control','no-store');
   const reply=(c,b)=>{res.statusCode=c;res.end(JSON.stringify(b))};
   try{
    if(req.url==='/health'&&req.method==='GET')return reply(200,{status:'ready'});
-   if(req.method!=='POST'||!['/v1/job/lookup','/v1/delivery/test','/v1/roster/read','/v1/roster/update','/v1/history/read','/v1/advisory'].includes(req.url))return reply(404,{error:'Not found'});
+   if(req.method!=='POST'||!['/v1/job/lookup','/v1/delivery/test','/v1/roster/read','/v1/roster/update','/v1/history/read','/v1/advisory','/v1/delivery/report'].includes(req.url))return reply(404,{error:'Not found'});
    const who=await auth(req.headers.authorization);
+   if(req.url==='/v1/delivery/report'){
+    if(!config.production)throw fail(503,'Live report delivery is not connected.');
+    if(req.headers['content-type']!=='application/pdf'||req.headers['x-cylinderiq-confirmation']!=='SEND INTERNAL REPORT')throw fail(415,'An explicitly confirmed inspection PDF is required.');
+    if(Number(req.headers['content-length'])>MAX_OUTLOOK_REPORT_PDF_BYTES)throw fail(413,'Attachment too large.');
+    const pdf=await readBytes(req,MAX_OUTLOOK_REPORT_PDF_BYTES);
+    return reply(200,await submitProduction({e2:req.headers['x-cylinderiq-e2'],kind:req.headers['x-cylinderiq-kind'],
+      revision:Number(req.headers['x-cylinderiq-revision']),matchedItem:req.headers['x-cylinderiq-matched-item'],
+      receiptId:req.headers['x-cylinderiq-receipt'],pdf}));
+   }
    if(!String(req.headers['content-type']).startsWith('application/json'))throw fail(415,'JSON required.');
-   let chunks=[],n=0;for await(const b of req){n+=b.length;if(n>3_000_000)throw fail(413,'Pilot payload too large.');chunks.push(b)}
-   let input;try{input=JSON.parse(Buffer.concat(chunks))}catch{throw fail(400,'Invalid JSON.')}
+   const payload=await readBytes(req,3_000_000);
+   let input;try{input=JSON.parse(payload)}catch{throw fail(400,'Invalid JSON.')}
    if(!input||Array.isArray(input)||typeof input!=='object')throw fail(400,'Invalid request.');
    if(req.url==='/v1/job/lookup'){const j=await job(input.e2);return reply(200,{e2:input.e2,id:j.id,title:j.title})}
    if(req.url==='/v1/advisory')return reply(200,await advisory(input));
@@ -254,7 +298,7 @@ export function service(config, request=fetch){
    return reply(200,await submitTest(input,who));
   }catch(e){return reply(e.status??502,{error:e.status?e.message:'The integration could not verify this operation.'})}
  }
- return {handle,job,fileTest,draftMail,sendInternalTest,submitTest,manageRoster,lookupHistory,auth};
+ return {handle,job,fileTest,draftMail,sendInternalTest,submitTest,submitProduction,manageRoster,lookupHistory,auth};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const app=service(settings(process.env));

@@ -45,7 +45,7 @@ struct CylinderIQApp: App {
                 .sheet(item: $sheet) { active in
                     switch active {
                     case .delivery: DeliveryPilotView()
-                    case .reportLibrary: ReportLibraryView(store: reportStore)
+                    case .reportLibrary: ReportLibraryView(store: reportStore, canDeliver: DeliveryConfig.bundled?.productionEnabled == true)
                     case .voice:
                         JobVoiceLookupView(records: reportStore.reports.filter { !$0.metadata.isSample }.map { report in
                             let m = report.metadata
@@ -104,7 +104,7 @@ struct CylinderWorkbench: UIViewRepresentable {
         DispatchQueue.main.async {
             guard requestedJob == e2 else { return }
             requestedJob = nil
-            view.callAsyncJavaScript("window.openCylinderJob(e2)", arguments: ["e2": e2], in: nil, contentWorld: .page, completionHandler: nil)
+            view.callAsyncJavaScript("window.openCylinderJob(e2)", arguments: ["e2": e2], in: nil, in: .page, completionHandler: nil)
         }
     }
     static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
@@ -136,7 +136,7 @@ struct CylinderWorkbench: UIViewRepresentable {
             guard let key = payload["key"] as? String, key.utf8.count <= 180 else { return }
             func finish(_ saved: Bool) {
                 view.callAsyncJavaScript("window.archiveCylinderIQResult(key, saved)", arguments: ["key":key,"saved":saved],
-                                         in: nil, contentWorld: .page, completionHandler: nil)
+                                         in: nil, in: .page, completionHandler: nil)
             }
             guard let html = payload["html"] as? String, !html.isEmpty, html.utf8.count < 16_000_000,
                   let kindName = payload["kind"] as? String, let kind = ArchivedReport.Kind(rawValue: kindName),
@@ -215,6 +215,7 @@ private struct DeliveryConfig: Decodable {
     let mobile: UUID
     let api: UUID
     let e2: String
+    let productionEnabled: Bool?
 
     static var bundled: Self? {
         guard let url = Bundle.main.url(forResource: "DeliveryPilot", withExtension: "json"),
@@ -488,6 +489,51 @@ private struct DeliveryRoster: Decodable {
         }
     }
 
+    func deliverSavedReport(_ report: ArchivedReport, url: URL) async {
+        guard let config, config.productionEnabled == true, !report.metadata.isSample, !busy else { return }
+        let m = report.metadata
+        let key = "production-receipt-v1|" + config.origin.absoluteString + "|" + report.id
+        let receipt = UserDefaults.standard.string(forKey: key) ?? UUID().uuidString.lowercased()
+        UserDefaults.standard.set(receipt, forKey: key)
+        reference = receipt
+        busy = true; monday = "Checking"; email = "Checking"
+        note = "Sign in to verify the report’s exact job…"
+        defer { busy = false; browser = nil }
+        do {
+            let bearer = try await authorize(config)
+            var lookup = URLRequest(url: config.origin.appendingPathComponent("v1").appendingPathComponent("job").appendingPathComponent("lookup"), timeoutInterval: 30)
+            lookup.httpMethod = "POST"
+            lookup.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            lookup.setValue("Bearer " + bearer, forHTTPHeaderField: "Authorization")
+            lookup.httpBody = try JSONEncoder().encode(["e2":m.job])
+            let (matchData,matchResponse) = try await http.data(for: lookup)
+            guard (matchResponse as? HTTPURLResponse)?.statusCode == 200 else { throw Failure() }
+            let job = try JSONDecoder().decode(PilotJob.self, from: matchData)
+            guard job.e2 == m.job else { throw Failure() }
+            note = "Submitting the archived PDF to the verified internal job…"
+            var request = URLRequest(url: config.origin.appendingPathComponent("v1").appendingPathComponent("delivery").appendingPathComponent("report"), timeoutInterval: 120)
+            request.httpMethod = "POST"
+            request.setValue("application/pdf", forHTTPHeaderField: "Content-Type")
+            request.setValue("Bearer " + bearer, forHTTPHeaderField: "Authorization")
+            request.setValue("SEND INTERNAL REPORT", forHTTPHeaderField: "X-CylinderIQ-Confirmation")
+            request.setValue(m.job, forHTTPHeaderField: "X-CylinderIQ-E2")
+            request.setValue(job.id, forHTTPHeaderField: "X-CylinderIQ-Matched-Item")
+            request.setValue(m.kind.rawValue, forHTTPHeaderField: "X-CylinderIQ-Kind")
+            request.setValue(String(m.revision), forHTTPHeaderField: "X-CylinderIQ-Revision")
+            request.setValue(receipt, forHTTPHeaderField: "X-CylinderIQ-Receipt")
+            let (responseData,response) = try await http.upload(for: request, fromFile: url)
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Failure() }
+            let status = try JSONDecoder().decode(DeliveryReceipt.self, from: responseData)
+            guard status.receiptId == receipt else { throw Failure() }
+            monday = ["filed":"Verified in Files", "already-filed":"Already in Files"][status.monday.status] ?? "Verify before retrying"
+            email = status.email.status == "accepted-by-outlook" ? "Accepted by Outlook; check the inbox" : "Verify before retrying"
+            note = "Re-checking uses the same report receipt, not another send."
+        } catch {
+            monday = "Not verified"; email = "Not verified"
+            note = "Could not verify this delivery. Your local PDF remains saved. Check both destinations before retrying."
+        }
+    }
+
     func simulate() {
         reference = "PREVIEW"
         monday = "Simulated file receipt"
@@ -663,5 +709,40 @@ private struct AdvisoryView: View {
         }
         .navigationTitle("Inspection assistant")
         .navigationBarBackButtonHidden(pilot.busy)
+    }
+}
+
+
+@MainActor
+struct ArchivedReportDeliveryView: View {
+    let report: ArchivedReport
+    let url: URL
+    @StateObject private var delivery = DeliveryPilot()
+    @State private var confirm = false
+    var body: some View {
+        Form {
+            Section(report.jobLabel) {
+                Text(report.metadata.kind.title + " · Revision " + String(report.metadata.revision))
+                Text("Files this exact archived PDF on the matching internal Monday job and emails the approved CLHM staff list. It does not send to customers.")
+            }
+            Section("Delivery receipts") {
+                LabeledContent("Monday", value: delivery.monday)
+                LabeledContent("Internal email", value: delivery.email)
+                if !delivery.note.isEmpty { Text(delivery.note).font(.footnote) }
+                if !delivery.reference.isEmpty { Text(delivery.reference).font(.caption).textSelection(.enabled) }
+            }
+            Button("File and email internally") { confirm = true }
+                .disabled(delivery.busy || report.byteCount > 12 * 1024 * 1024)
+            if report.byteCount > 12 * 1024 * 1024 {
+                Text("This PDF exceeds the online delivery limit. The local copy is unchanged.")
+            }
+        }
+        .navigationTitle("Deliver report")
+        .navigationBarBackButtonHidden(delivery.busy)
+        .interactiveDismissDisabled(delivery.busy)
+        .confirmationDialog("File and email this report internally?", isPresented: $confirm) {
+            Button("Confirm delivery") { Task { await delivery.deliverSavedReport(report, url: url) } }
+            Button("Cancel", role: .cancel) {}
+        }
     }
 }

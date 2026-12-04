@@ -16,7 +16,7 @@ if [[ -n "${CYLINDERIQ_PILOT_CONFIG:-}" ]]; then
     const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
     if(u.protocol!=="https:"||u.pathname!=="/"||u.username||u.password||u.search||u.hash||
        !uuid.test(c.tenant)||!uuid.test(c.mobile)||!uuid.test(c.api)||!/^\d{5}(-\d{2})?$/.test(c.e2))process.exit(1);
-    const {tenant,mobile,api,e2}=c;process.stdout.write(JSON.stringify({origin:u.origin,tenant,mobile,api,e2}));
+    const {tenant,mobile,api,e2}=c;process.stdout.write(JSON.stringify({origin:u.origin,tenant,mobile,api,e2,productionEnabled:c.productionEnabled===true}));
   ' "$CYLINDERIQ_PILOT_CONFIG" > "$app/DeliveryPilot.json"
   /usr/libexec/PlistBuddy -c 'Add :CFBundleURLTypes array'     -c 'Add :CFBundleURLTypes:0 dict' -c 'Add :CFBundleURLTypes:0:CFBundleURLSchemes array'     -c 'Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string cylinderiq-clhm-auth' "$app/Info.plist"
 fi

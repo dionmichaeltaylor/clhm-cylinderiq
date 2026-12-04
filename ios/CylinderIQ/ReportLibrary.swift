@@ -258,6 +258,7 @@ final class ReportArchiveStore: ObservableObject {
 @MainActor
 struct ReportLibraryView: View {
     @ObservedObject var store: ReportArchiveStore
+    var canDeliver: Bool = false
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
 
@@ -297,7 +298,7 @@ struct ReportLibraryView: View {
                     Section {
                         ForEach(filtered) { report in
                             NavigationLink {
-                                ArchivedReportView(report: report, store: store)
+                                ArchivedReportView(report: report, store: store, canDeliver: canDeliver)
                             } label: {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Label(report.jobLabel, systemImage: report.metadata.kind.symbol)
@@ -338,6 +339,7 @@ struct ReportLibraryView: View {
 private struct ArchivedReportView: View {
     let report: ArchivedReport
     @ObservedObject var store: ReportArchiveStore
+    let canDeliver: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -362,6 +364,10 @@ private struct ArchivedReportView: View {
             .padding()
             Divider()
             if let url = store.pdfURL(for: report) {
+                if canDeliver && !report.metadata.isSample {
+                    NavigationLink("File and email internally") { ArchivedReportDeliveryView(report: report, url: url) }
+                        .padding(.horizontal).padding(.bottom, 8)
+                }
                 SavedPDFView(url: url)
                     .id(url)
                     .accessibilityLabel("Saved report PDF")

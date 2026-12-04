@@ -97,3 +97,14 @@ try{
  await assert.rejects(service({...historyConfig,mondayOrigin:'https://example.com'},historyProvider).lookupHistory(args),e=>e.status===503);
  console.log('PASS: history requires a verified exact serial, prior Files PDF and tenant link.');
 }finally{await rm(historyDir,{recursive:true,force:true})}
+
+const reportDir=await mkdtemp(join(tmpdir(),'cylinderiq-report-test-'));
+try {
+ const report={e2:'12345',matchedItem:'543',kind:'disassembly',revision:1,receiptId:'c1000000-0000-4000-8000-100000000001',pdf:Buffer.from('%PDF-1.4\nTest only\n%%EOF\n')};
+ const options={...cfg,job:'12345',journal:reportDir,outlookReport:{sender:'inspections@clmw.ca'},production:true};
+ await assert.rejects(service({...options,production:false},forPicker).submitProduction(report),e=>e.status===503);
+ await assert.rejects(service(options,forPicker).submitProduction({...report,e2:'00000'}),e=>e.status===400);
+ await assert.rejects(service(options,forPicker).submitProduction({...report,matchedItem:'100'}),e=>e.status===409);
+ await assert.rejects(service(options,forPicker).submitProduction({...report,pdf:Buffer.alloc(4)}),e=>e.status===400);
+ console.log('PASS: production disabled by default, rejects fixture job, changed item, and invalid PDF.');
+} finally { await rm(reportDir,{recursive:true,force:true}) }
