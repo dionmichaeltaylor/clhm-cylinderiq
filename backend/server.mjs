@@ -5,6 +5,7 @@ import { mkdir, open, readFile, rename, writeFile } from 'node:fs/promises';
 import { join, isAbsolute } from 'node:path';
 import { createAdvisory } from './advisory.mjs';
 import { gmailPilotConfig, sendGmailPilotTest, fixturePdf } from './gmail-pilot.mjs';
+import { mondayContext, parseMondayContext } from './monday-job-context.mjs';
 import { outlookReportConfig, sendOutlookReport, MAX_OUTLOOK_REPORT_PDF_BYTES } from './outlook-report.mjs';
 
 const UUID=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -21,7 +22,7 @@ const LIST=`query MatchJob($board:ID!,$columns:[ItemsPageByColumnValuesQuery!]!)
 const UPLOAD=`mutation AttachInspection($item:ID!,$column:String!,$file:File!){add_file_to_column(item_id:$item,column_id:$column,file:$file){id name}}`;
 
 export function settings(env){
- const config={production:env.ENABLE_PRODUCTION_REPORTS==='true',outlookReport:outlookReportConfig(env),gmail:gmailPilotConfig(env),advisoryEnv:{PILOT_ENABLE_AI:env.PILOT_ENABLE_AI,PILOT_AI_MODEL:env.PILOT_AI_MODEL,OPENAI_API_KEY:env.OPENAI_API_KEY},tenant:env.ENTRA_TENANT_ID,client:env.ENTRA_API_CLIENT_ID,mobile:env.ENTRA_MOBILE_CLIENT_ID,
+ const config={contextBoards:parseMondayContext(env),production:env.ENABLE_PRODUCTION_REPORTS==='true',outlookReport:outlookReportConfig(env),gmail:gmailPilotConfig(env),advisoryEnv:{PILOT_ENABLE_AI:env.PILOT_ENABLE_AI,PILOT_AI_MODEL:env.PILOT_AI_MODEL,OPENAI_API_KEY:env.OPENAI_API_KEY},tenant:env.ENTRA_TENANT_ID,client:env.ENTRA_API_CLIENT_ID,mobile:env.ENTRA_MOBILE_CLIENT_ID,
   principals:(env.PILOT_USER_OBJECT_IDS||'').split(',').map(x=>x.trim()).filter(Boolean),
   clientSecret:env.ENTRA_API_CLIENT_SECRET, monday:env.MONDAY_API_TOKEN,
   historyPath:env.PILOT_HISTORY_INDEX_PATH, mondayOrigin:env.MONDAY_WORKSPACE_ORIGIN, board:env.MONDAY_PILOT_BOARD_ID,job:env.MONDAY_PILOT_E2,boardPicker:env.PILOT_ALLOW_BOARD_JOB_PICKER==='true',
@@ -91,6 +92,9 @@ export function service(config, request=fetch){
   return {jwt:m[1],oid:claims.oid};
  }
  const mdHeaders={Authorization:config.monday,'API-Version':config.version};
+ const lookupContext=mondayContext(config,(query,variables)=>checked('https://api.monday.com/v2',{method:'POST',
+   headers:{...mdHeaders,'Content-Type':'application/json'},body:JSON.stringify({query,variables})}));
+
  const eligibleJob=e2=>safeId(e2,E2)&&(e2===config.job||config.boardPicker===true);
  async function job(e2, historyOnly=false){
   if(!(historyOnly?safeId(e2,E2):eligibleJob(e2)))throw fail(404,'This E2 job is not enabled for the pilot.');
@@ -276,7 +280,7 @@ export function service(config, request=fetch){
   const reply=(c,b)=>{res.statusCode=c;res.end(JSON.stringify(b))};
   try{
    if(req.url==='/health'&&req.method==='GET')return reply(200,{status:'ready'});
-   if(req.method!=='POST'||!['/v1/job/lookup','/v1/delivery/test','/v1/roster/read','/v1/roster/update','/v1/history/read','/v1/advisory','/v1/delivery/report'].includes(req.url))return reply(404,{error:'Not found'});
+   if(req.method!=='POST'||!['/v1/job/lookup','/v1/delivery/test','/v1/roster/read','/v1/roster/update','/v1/history/read','/v1/advisory','/v1/delivery/report','/v1/job/context'].includes(req.url))return reply(404,{error:'Not found'});
    const who=await auth(req.headers.authorization);
    if(req.url==='/v1/delivery/report'){
     if(!config.production)throw fail(503,'Live report delivery is not connected.');
@@ -291,6 +295,7 @@ export function service(config, request=fetch){
    const payload=await readBytes(req,3_000_000);
    let input;try{input=JSON.parse(payload)}catch{throw fail(400,'Invalid JSON.')}
    if(!input||Array.isArray(input)||typeof input!=='object')throw fail(400,'Invalid request.');
+   if(req.url==='/v1/job/context')return reply(200,await lookupContext(input.e2));
    if(req.url==='/v1/job/lookup'){const j=await job(input.e2);return reply(200,{e2:input.e2,id:j.id,title:j.title})}
    if(req.url==='/v1/advisory')return reply(200,await advisory(input));
    if(req.url==='/v1/history/read')return reply(200,await lookupHistory(input));

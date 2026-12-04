@@ -14,6 +14,7 @@ struct CylinderIQApp: App {
     @State private var requestedJob: String?
     @State private var reopenedInspection: String?
     @StateObject private var reportStore = ReportArchiveStore.shared
+    @StateObject private var jobDirectory = DeliveryPilot()
     private let navy = Color(red: 0.063, green: 0.106, blue: 0.133)
 
     var body: some Scene {
@@ -57,7 +58,9 @@ struct CylinderIQApp: App {
                         }, onOpenJob: { job in
                             sheet = nil
                             requestedJob = job
-                        })
+                        }, onMondayLookup: jobDirectory.config?.mondayLookupEnabled == true ? { job in
+                            try await jobDirectory.readMondayJobContext(job)
+                        } : nil)
                     }
                 }
         }
@@ -230,6 +233,7 @@ private struct DeliveryConfig: Decodable {
     let api: UUID
     let e2: String
     let productionEnabled: Bool?
+    let mondayLookupEnabled: Bool?
 
     static var bundled: Self? {
         guard let url = Bundle.main.url(forResource: "DeliveryPilot", withExtension: "json"),
@@ -501,6 +505,28 @@ private struct DeliveryRoster: Decodable {
             testToken = nil
             adviceMessage = "Online advisory unavailable. The local inspection review is still available."
         }
+    }
+
+    func readMondayJobContext(_ e2: String) async throws -> [MondayJobReadout] {
+        guard let config, config.mondayLookupEnabled == true,
+              e2.range(of: #"^[0-9]{5}(-[0-9]{2})?$"#, options: .regularExpression) != nil else { throw Failure() }
+        var bearer = testToken
+        if bearer == nil { bearer = try await authorize(config) }
+        defer { browser = nil }
+        guard let bearer, !Task.isCancelled else { throw Failure() }
+        var request = URLRequest(url:config.origin.appendingPathComponent("v1").appendingPathComponent("job").appendingPathComponent("context"),timeoutInterval:45)
+        request.httpMethod = "POST"
+        request.setValue("application/json",forHTTPHeaderField:"Content-Type")
+        request.setValue("Bearer " + bearer,forHTTPHeaderField:"Authorization")
+        request.httpBody = try JSONEncoder().encode(["e2":e2])
+        let (data,response) = try await http.data(for:request)
+        struct Reply: Decodable { let query: String; let records: [MondayJobReadout] }
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { testToken = nil; throw Failure() }
+        let decoded = try JSONDecoder().decode(Reply.self, from:data)
+        guard decoded.query == e2, decoded.records.count<=24,
+              decoded.records.allSatisfy({ $0.source.scheme == "https" && $0.source.host?.hasSuffix(".monday.com") == true }) else { throw Failure() }
+        testToken = bearer
+        return decoded.records
     }
 
     func deliverSavedReport(_ report: ArchivedReport, url: URL) async {

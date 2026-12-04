@@ -25,6 +25,24 @@ struct JobVoiceRecord: Identifiable {
     }
 }
 
+struct MondayJobReadout: Decodable, Identifiable {
+    let id: String
+    let jobNumber: String
+    let title: String
+    let arrivalDate: String?
+    let cylinderType: String?
+    let cylinderSource: String?
+    let unit: String?
+    let serial: String?
+    let customer: String?
+    let status: String?
+    let source: URL
+
+    var voiceRecord: JobVoiceRecord {
+        JobVoiceRecord(id:id, jobNumber:jobNumber, arrivalDate:arrivalDate,
+                       cylinderType:cylinderType, unit:unit, serial:serial, customer:customer)
+    }
+}
 enum JobVoiceQuery {
     private enum Fact: CaseIterable {
         case arrival, cylinder, unit, serial, customer
@@ -190,7 +208,7 @@ enum JobVoiceQuery {
     private static func requestedFacts(_ question: String) -> [Fact] {
         let patterns: [(Fact, String)] = [
             (.arrival, #"\b(arriv\w*|received|reception|intake|drop(?:ped)?\s*off|come\s*in|came\s*in|receiv\w*\s+date)\b"#),
-            (.cylinder, #"\b(cylinder|type|kind of cylinder)\b"#),
+            (.cylinder, #"\b(cylinders?|type|kind of cylinder)\b"#),
             (.unit, #"\b(unit|equipment(?:\s+number)?)\b"#),
             (.serial, #"\b(serial|s/n|pin number)\b"#),
             (.customer, #"\b(customer|client|owner|who (?:sent|owns))\b"#)
@@ -237,6 +255,11 @@ private final class JobVoiceLookupController: ObservableObject {
         if readAloud { speakAnswer() }
     }
 
+    func presentMondayAnswer(_ text: String, readAloud: Bool) {
+        stopCapture()
+        answer = text
+        if readAloud { speakAnswer() }
+    }
     func speakAnswer() {
         guard !answer.isEmpty else { return }
         stopCapture()
@@ -409,14 +432,21 @@ private final class JobVoiceLookupController: ObservableObject {
 struct JobVoiceLookupView: View {
     let records: [JobVoiceRecord]
     private let onOpenJob: ((String) -> Void)?
+    private let onMondayLookup: ((String) async throws -> [MondayJobReadout])?
 
-    init(records: [JobVoiceRecord], onOpenJob: ((String) -> Void)? = nil) {
+    init(records: [JobVoiceRecord], onOpenJob: ((String) -> Void)? = nil,
+         onMondayLookup: ((String) async throws -> [MondayJobReadout])? = nil) {
         self.records = records
         self.onOpenJob = onOpenJob
+        self.onMondayLookup = onMondayLookup
     }
     @StateObject private var controller = JobVoiceLookupController()
     @State private var selectedID: String?
     @State private var readAloud = false
+    @State private var useMonday = true
+    @State private var mondayCards: [MondayJobReadout] = []
+    @State private var queryTask: Task<Void,Never>?
+    @State private var mondayAnswer = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
 
@@ -434,7 +464,7 @@ struct JobVoiceLookupView: View {
                             }
                         }
                     }
-                    Text("Answers come from saved reports on this device, not live Monday or JobBOSS.")
+                    Text(onMondayLookup == nil ? "Monday is not connected in this build. Ask can still search reports on this device." : "Choose Monday for current job details or turn it off to search only on this device.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 Section("Ask a question") {
@@ -453,11 +483,10 @@ struct JobVoiceLookupView: View {
                         Text(controller.feedback).foregroundStyle(.secondary).font(.footnote)
                             .accessibilityLabel(controller.feedback)
                     }
+                    if onMondayLookup != nil { Toggle("Look up the E2 in Monday", isOn: $useMonday) }
                     Toggle("Read answers aloud", isOn: $readAloud)
-                    Button("Ask") {
-                        controller.ask(records: records, selectedID: selectedID, readAloud: readAloud)
-                    }
-                    .disabled(controller.checkingPermission || controller.recording || controller.question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Button(queryTask != nil ? "Checking Monday…" : "Ask") { ask() }
+                    .disabled(queryTask != nil || controller.checkingPermission || controller.recording || controller.question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
                 if let onOpenJob, let job = JobVoiceQuery.actionJobNumber(controller.question, from: records, selectedID: selectedID),
                    !controller.recording && !controller.checkingPermission {
@@ -474,8 +503,28 @@ struct JobVoiceLookupView: View {
                         }
                     }
                 }
+                if !mondayCards.isEmpty {
+                    Section("Matching Monday records") {
+                        ForEach(mondayCards) { card in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(card.title).font(.headline)
+                                Text("E2 " + card.jobNumber)
+                                if let arrival = card.arrivalDate { Text("Received: " + arrival) }
+                                if let type = card.cylinderType {
+                                    Text("Cylinder: " + type + (card.cylinderSource == "Monday item title" ? " (item title)" : ""))
+                                }
+                                if let unit = card.unit { Text("Unit: " + unit) }
+                                if let status = card.status { Text("Status: " + status) }
+                                if card.source.scheme == "https", card.source.host?.hasSuffix(".monday.com") == true {
+                                    Link("Open Monday item", destination:card.source)
+                                }
+                            }
+                            .padding(.vertical, 3)
+                        }
+                    }
+                }
                 if !controller.answer.isEmpty {
-                    Section("Answer from saved reports") {
+                    Section(mondayAnswer ? "Answer from Monday" : "Answer from saved reports") {
                         Text(controller.answer).textSelection(.enabled)
                         Button { controller.speakAnswer() } label: { Label("Speak answer", systemImage: "speaker.wave.2") }
                         Button { controller.stopSpeaking() } label: { Label("Stop speaking", systemImage: "speaker.slash") }
@@ -493,9 +542,49 @@ struct JobVoiceLookupView: View {
                 }
             }
         }
-        .onDisappear { controller.stop() }
+        .onDisappear { queryTask?.cancel(); controller.stop() }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .background { controller.stop() }
+            if phase == .background { queryTask?.cancel(); controller.stop() }
+        }
+    }
+
+    private func ask() {
+        mondayCards = []
+        guard useMonday, let lookup = onMondayLookup,
+              let job = JobVoiceQuery.actionJobNumber(controller.question, from: records, selectedID: selectedID) else {
+            mondayAnswer = false
+            controller.ask(records:records, selectedID:selectedID, readAloud:readAloud)
+            return
+        }
+        mondayAnswer = true
+        let original = controller.question
+        let aloud = readAloud
+        queryTask = Task {
+            defer { queryTask = nil }
+            do {
+                let cards = try await lookup(job)
+                guard !Task.isCancelled else { return }
+                mondayCards = cards
+                if cards.isEmpty {
+                    controller.presentMondayAnswer("No matching job was verified on the approved Monday boards.",readAloud:aloud)
+                } else if cards.count == 1, let c = cards.first {
+                    let short = original.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+                    let q = [job, "job " + job, "e2 " + job, "order " + job].contains(short) ? "Tell me about job " + job : original
+                    var answer = JobVoiceQuery.answer(q,from:[c.voiceRecord],selectedID:c.id)
+                    if c.cylinderSource == "Monday item title", q.lowercased().contains("cylinder") {
+                        answer += " The cylinder description comes from the Monday item title."
+                    }
+                    answer = answer.replacingOccurrences(of:"saved report",with:"Monday item")
+                    controller.presentMondayAnswer(answer,readAloud:aloud)
+                } else {
+                    let labels = cards.prefix(5).map { $0.jobNumber + ", " + ($0.cylinderType ?? "cylinder type not recorded") }
+                    controller.presentMondayAnswer("Monday has " + String(cards.count) + " matching records: " + labels.joined(separator:"; ") + ". Check the individual records for their details.",readAloud:aloud)
+                }
+            } catch {
+                if !Task.isCancelled {
+                    controller.presentMondayAnswer("Monday lookup couldn’t be verified. Switch to saved reports to check what’s on this device.",readAloud:aloud)
+                }
+            }
         }
     }
 

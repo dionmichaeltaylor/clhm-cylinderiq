@@ -1,4 +1,4 @@
-name: Build CylinderIQ iPhone and iPad (editable report library, voice lookup, and guarded delivery)
+name: Build CylinderIQ iPhone and iPad (report library, voice lookup, and guarded delivery)
 on:
   workflow_dispatch:
   push:
@@ -23,6 +23,7 @@ jobs:
           node backend/advisory.test.mjs
           node backend/gmail-pilot.test.mjs
           node backend/outlook-report.test.mjs
+          node backend/monday-job-context.test.mjs
       - name: Verify offline voice lookup rules
         run: |
           swiftc ios/CylinderIQ/JobVoiceLookup.swift ios/tests/JobVoiceLookupFixtures.swift -o /tmp/cylinderiq-voice
