@@ -3,6 +3,8 @@ import { createPublicKey, randomUUID, verify } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { mkdir, open, readFile, rename, writeFile } from 'node:fs/promises';
 import { join, isAbsolute } from 'node:path';
+import { createAdvisory } from './advisory.mjs';
+import { gmailPilotConfig, sendGmailPilotTest, fixturePdf } from './gmail-pilot.mjs';
 
 const UUID=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const ID=/^[1-9]\d{0,19}$/;
@@ -18,10 +20,10 @@ const LIST=`query MatchJob($board:ID!,$columns:[ItemsPageByColumnValuesQuery!]!)
 const UPLOAD=`mutation AttachInspection($item:ID!,$column:String!,$file:File!){add_file_to_column(item_id:$item,column_id:$column,file:$file){id name}}`;
 
 export function settings(env){
- const config={tenant:env.ENTRA_TENANT_ID,client:env.ENTRA_API_CLIENT_ID,mobile:env.ENTRA_MOBILE_CLIENT_ID,
+ const config={gmail:gmailPilotConfig(env),advisoryEnv:{PILOT_ENABLE_AI:env.PILOT_ENABLE_AI,PILOT_AI_MODEL:env.PILOT_AI_MODEL,OPENAI_API_KEY:env.OPENAI_API_KEY},tenant:env.ENTRA_TENANT_ID,client:env.ENTRA_API_CLIENT_ID,mobile:env.ENTRA_MOBILE_CLIENT_ID,
   principals:(env.PILOT_USER_OBJECT_IDS||'').split(',').map(x=>x.trim()).filter(Boolean),
   clientSecret:env.ENTRA_API_CLIENT_SECRET, monday:env.MONDAY_API_TOKEN,
-  board:env.MONDAY_PILOT_BOARD_ID,job:env.MONDAY_PILOT_E2,boardPicker:env.PILOT_ALLOW_BOARD_JOB_PICKER==='true',
+  historyPath:env.PILOT_HISTORY_INDEX_PATH, mondayOrigin:env.MONDAY_WORKSPACE_ORIGIN, board:env.MONDAY_PILOT_BOARD_ID,job:env.MONDAY_PILOT_E2,boardPicker:env.PILOT_ALLOW_BOARD_JOB_PICKER==='true',
   e2Column:env.MONDAY_E2_COLUMN_ID,fileColumn:env.MONDAY_FILES_COLUMN_ID,
   mailTo:list(env.PILOT_MAIL_RECIPIENTS??DEFAULT_STAFF.join(',')), verifiedExtraStaff:list(env.PILOT_VERIFIED_EXTRA_STAFF), rosterAdmins:list(env.PILOT_ROSTER_ADMIN_OBJECT_IDS), version:env.MONDAY_API_VERSION,
   enforceRoster:true, journal:env.PILOT_RECEIPT_DIR, sendEnabled:env.ENABLE_INTERNAL_TEST_MAIL==='true', sender:env.SERVICE_MAILBOX, mailClient:env.MAIL_APP_CLIENT_ID, mailSecret:env.MAIL_APP_CLIENT_SECRET};
@@ -30,12 +32,13 @@ export function settings(env){
     !safeId(config.board,ID)||!safeId(config.job,E2)||
     ![config.e2Column,config.fileColumn].every(x=>safeId(x,COL))||
     !config.monday||!/^\d{4}-\d{2}$/.test(config.version??''))throw fail(503,'Pilot configuration is incomplete.');
+ if(config.gmail&&config.sendEnabled)throw fail(503,'Choose one pilot email provider. Disable the other sender.');
  if(!isAbsolute(config.journal??''))throw fail(503,'Configure a persistent absolute receipt directory.');
  if(!config.rosterAdmins.every(x=>safeId(x,UUID)&&config.principals.includes(x))||!config.verifiedExtraStaff.every(x=>STAFF.test(x)))throw fail(503,'Roster configuration is invalid.');
  return config;
 }
 export function service(config, request=fetch){
- const active=new Set(),draftReceipts=new Map();
+ const active=new Set(),draftReceipts=new Map(),advisory=createAdvisory(config.advisoryEnv??{},request);
  const verifiedRoster=new Set(config.enforceRoster?[...DEFAULT_STAFF,...(config.verifiedExtraStaff??[])]:config.mailTo??[]);
  const validRoster=(values)=>Array.isArray(values)&&values.length>=1&&values.length<=8&&new Set(values).size===values.length&&values.every(e=>typeof e==='string'&&STAFF.test(e)&&verifiedRoster.has(e));
  const pilotRecipients=validRoster(config.mailTo)?config.mailTo:[];
@@ -87,8 +90,8 @@ export function service(config, request=fetch){
  }
  const mdHeaders={Authorization:config.monday,'API-Version':config.version};
  const eligibleJob=e2=>safeId(e2,E2)&&(e2===config.job||config.boardPicker===true);
- async function job(e2){
-  if(!eligibleJob(e2))throw fail(404,'This E2 job is not enabled for the pilot.');
+ async function job(e2, historyOnly=false){
+  if(!(historyOnly?safeId(e2,E2):eligibleJob(e2)))throw fail(404,'This E2 job is not enabled for the pilot.');
   const r=await checked('https://api.monday.com/v2',{method:'POST',headers:{...mdHeaders,'Content-Type':'application/json'},
    body:JSON.stringify({query:LIST,variables:{board:config.board,columns:[{column_id:config.e2Column,column_values:[e2]}]}})});
   if(r.errors?.length)throw fail(502,'Monday job lookup failed.');
@@ -100,6 +103,24 @@ export function service(config, request=fetch){
   let files;try{files=f.value?JSON.parse(f.value).files??[]:[]}catch{throw fail(409,'The current Files column could not be verified.')}
   if(!Array.isArray(files))throw fail(409,'The current Files column could not be verified.');
   return {id:String(it.id),title:it.name,files};
+ }
+ async function lookupHistory(input){
+  if(!config.historyPath||!isAbsolute(config.historyPath)||!/^https:\/\/[a-z0-9-]+\.monday\.com$/.test(config.mondayOrigin??''))throw fail(503,'Verified GoCanvas history is not configured.');
+  const {e2,previousE2,serial}=input;
+  const clean=x=>typeof x==='string'&&x.length<=56?x.trim().toUpperCase():'';
+  if(!eligibleJob(e2)||!safeId(previousE2,E2)||e2===previousE2||!/^[A-Z0-9][A-Z0-9 ./_-]{1,54}$/.test(clean(serial)))throw fail(400,'Provide the current job, previous job, and verified serial.');
+  const index=JSON.parse(await readFile(config.historyPath,'utf8'));
+  if(!Array.isArray(index)||index.length>10000)throw fail(503,'The verified history index is unavailable.');
+  const rows=index.filter(r=>r?.from==='GoCanvas'&&r?.e2===e2&&r?.previousE2===previousE2&&clean(r.serial)===clean(serial)&&safeId(r.assetId,ID));
+  if(rows.length!==1)throw fail(404,'No unique verified GoCanvas history match.');
+  const [current, prior]=await Promise.all([job(e2),job(previousE2,true)]);
+  const row=rows[0];
+  if(!prior.files.some(f=>String(f.assetId)===row.assetId&&/\.pdf$/i.test(f.name??'')))throw fail(404,'The source inspection PDF was not verified on the previous job.');
+  const allowedFlags=new Set(['rod scoring','gland leakage','wiper damage','bushing wear','tube bore wear','piston wear','chrome damage']);
+  return {e2,previousE2,currentTitle:current.title,previousTitle:prior.title,
+    source:config.mondayOrigin+'/boards/'+config.board+'/pulses/'+prior.id,
+    flags:[...new Set((Array.isArray(row.flags)?row.flags:[]).filter(x=>allowedFlags.has(x)))],
+    disposition:'Prior observations only. Verify on the current cylinder.'};
  }
  function getPdf(input){
   if(typeof input!=='string'||input.length>Math.ceil(MAX_PDF/3)*4||!/^[A-Za-z0-9+/]+={0,2}$/.test(input))throw fail(400,'A pilot PDF is required.');
@@ -182,16 +203,6 @@ export function service(config, request=fetch){
    draftReceipts.set(key,receipt);return receipt;
   }finally{active.delete(key)}
  }
- function fixturePdf(e2, receipt){
-  const label='CYLINDERIQ - INTERNAL DELIVERY TEST ONLY';
-  const body='BT /F1 20 Tf 45 740 Td ('+label+') Tj /F1 12 Tf 0 -32 Td (Routing test for E2 '+e2+'. No equipment inspected.) Tj 0 -24 Td (Receipt '+receipt+') Tj ET';
-  const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>','<< /Length '+body.length+' >>\nstream\n'+body+'\nendstream'];
-  let pdf='%PDF-1.4\n', offsets=[];
-  for(const [i,obj] of objects.entries()){offsets.push(pdf.length);pdf+=(i+1)+' 0 obj\n'+obj+'\nendobj\n'}
-  const xref=pdf.length;
-  pdf+='xref\n0 6\n0000000000 65535 f \n'+offsets.map(x=>String(x).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n';
-  return Buffer.from(pdf).toString('base64');
- }
  async function once(key, operation){
   await mkdir(config.journal,{recursive:true,mode:0o700});
   const dest=join(config.journal,key+'.json'), lock=dest+'.lock';
@@ -210,8 +221,8 @@ export function service(config, request=fetch){
  async function submitTest(input,user){
   if(!config.journal||input.confirmation!=='RUN INTERNAL TEST'||!eligibleJob(input.e2)||!UUID.test(input.receiptId??''))throw fail(400,'Confirm the named internal test job.');
   const {selected}=await currentRoster();
-  if(!config.sendEnabled||!safeId(config.mailClient,UUID)||config.mailClient===config.client||!config.mailSecret||
-     !/^[a-z0-9._%+-]+@clmw\.ca$/i.test(config.sender??'')||!validRoster(selected))throw fail(503,'Internal delivery is not configured.');
+  const workSender=!!(config.sendEnabled&&safeId(config.mailClient,UUID)&&config.mailClient!==config.client&&config.mailSecret&&STAFF.test(config.sender??''));
+  if(!(config.gmail||workSender)||!validRoster(selected))throw fail(503,'Internal delivery is not configured.');
   // Require an exact verified destination before attempting either write.
   await job(input.e2);
   const receiptId=input.receiptId.toLowerCase();
@@ -219,7 +230,7 @@ export function service(config, request=fetch){
   const key=config.board+'-'+input.e2+'-'+receiptId;
   const [monday,email]=await Promise.all([
     once(key+'-monday',()=>fileTest({...common,confirmation:'FILE TEST ONLY'})),
-    once(key+'-email',()=>sendInternalTest({...common,confirmation:'SEND INTERNAL TEST'},user,selected))
+    once(key+'-email',()=>config.gmail?sendGmailPilotTest(config.gmail,{e2:common.e2,receiptId,recipients:selected,verifiedExtraStaff:config.verifiedExtraStaff},request):sendInternalTest({...common,confirmation:'SEND INTERNAL TEST'},user,selected))
   ]);
   return {receiptId,monday,email};
  }
@@ -228,18 +239,20 @@ export function service(config, request=fetch){
   const reply=(c,b)=>{res.statusCode=c;res.end(JSON.stringify(b))};
   try{
    if(req.url==='/health'&&req.method==='GET')return reply(200,{status:'ready'});
-   if(req.method!=='POST'||!['/v1/job/lookup','/v1/delivery/test','/v1/roster/read','/v1/roster/update'].includes(req.url))return reply(404,{error:'Not found'});
+   if(req.method!=='POST'||!['/v1/job/lookup','/v1/delivery/test','/v1/roster/read','/v1/roster/update','/v1/history/read','/v1/advisory'].includes(req.url))return reply(404,{error:'Not found'});
    const who=await auth(req.headers.authorization);
    if(!String(req.headers['content-type']).startsWith('application/json'))throw fail(415,'JSON required.');
    let chunks=[],n=0;for await(const b of req){n+=b.length;if(n>3_000_000)throw fail(413,'Pilot payload too large.');chunks.push(b)}
    let input;try{input=JSON.parse(Buffer.concat(chunks))}catch{throw fail(400,'Invalid JSON.')}
    if(!input||Array.isArray(input)||typeof input!=='object')throw fail(400,'Invalid request.');
    if(req.url==='/v1/job/lookup'){const j=await job(input.e2);return reply(200,{e2:input.e2,id:j.id,title:j.title})}
+   if(req.url==='/v1/advisory')return reply(200,await advisory(input));
+   if(req.url==='/v1/history/read')return reply(200,await lookupHistory(input));
    if(req.url.startsWith('/v1/roster/'))return reply(200,await manageRoster(input,who,req.url.endsWith('/update')));
    return reply(200,await submitTest(input,who));
   }catch(e){return reply(e.status??502,{error:e.status?e.message:'The integration could not verify this operation.'})}
  }
- return {handle,job,fileTest,draftMail,sendInternalTest,submitTest,manageRoster,auth};
+ return {handle,job,fileTest,draftMail,sendInternalTest,submitTest,manageRoster,lookupHistory,auth};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const app=service(settings(process.env));

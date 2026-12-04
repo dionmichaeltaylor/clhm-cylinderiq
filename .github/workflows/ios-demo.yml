@@ -1,4 +1,4 @@
-name: Build CylinderIQ iOS demo (internal delivery, verified jobs, and staff roster)
+name: Build CylinderIQ iOS demo (internal delivery, history, and advisory tools)
 on:
   workflow_dispatch:
   push:
@@ -18,13 +18,16 @@ jobs:
       - name: Verify browser workflow
         run: node test.cjs
       - name: Verify integration pilot guards
-        run: node backend/test.mjs
+        run: |
+          node backend/test.mjs
+          node backend/advisory.test.mjs
+          node backend/gmail-pilot.test.mjs
       - name: Build unsigned universal device app
         run: bash ios/scripts/build-demo.sh
       - name: Save unsigned artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: CylinderIQ-delivery-job-picker-unsigned
+          name: CylinderIQ-integrated-pilot-unsigned
           path: build/CylinderIQ-unsigned.ipa
           if-no-files-found: error
           retention-days: 7

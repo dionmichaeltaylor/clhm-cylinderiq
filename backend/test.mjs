@@ -75,3 +75,25 @@ assert.equal((await service({...cfg,boardPicker:true},forPicker).job(otherE2)).i
 await assert.rejects(service({...cfg,boardPicker:true},forPicker).job('invalid'),e=>e.status===404);
 await assert.rejects(service(cfg,forPicker).job(otherE2),e=>e.status===404);
 console.log('PASS: picker honors verified board, exact E2 and disabled default.');
+
+const historyDir=await mkdtemp(join(tmpdir(),'cylinderiq-history-'));
+try{
+ const {writeFile}=await import('node:fs/promises');
+ const historyPath=join(historyDir,'verified.json');
+ await writeFile(historyPath,JSON.stringify([{from:'GoCanvas',e2:'00000',previousE2:'12345',serial:'DEMO-A9X',assetId:'456',flags:['rod scoring','unreviewed claim']}]));
+ const historyConfig={...cfg,historyPath,mondayOrigin:'https://example-team.monday.com'};
+ const historyProvider=async (url,opt)=>{
+  if(url.includes('monday.com')){
+   const [e2]=JSON.parse(opt.body).variables.columns[0].column_values;
+   const previous=e2==='12345';
+   return Response.json({data:{items_page_by_column_values:{cursor:null,items:[{id:previous?'777':'999',name:'Fictional cylinder',state:'active',board:{id:'100'},column_values:[{id:'e2',text:e2},{id:'files',type:'file',value:JSON.stringify({files:previous?[{assetId:456,name:'Sample-GoCanvas.pdf'}]:[]})}]}]}}});
+  }
+  throw Error('unexpected provider');
+ };
+ const history=service(historyConfig,historyProvider);
+ const args={e2:'00000',previousE2:'12345',serial:'demo-a9x'};
+ assert.deepEqual((await history.lookupHistory(args)).flags,['rod scoring']);
+ await assert.rejects(history.lookupHistory({...args,serial:'not-the-same'}),e=>e.status===404);
+ await assert.rejects(service({...historyConfig,mondayOrigin:'https://example.com'},historyProvider).lookupHistory(args),e=>e.status===503);
+ console.log('PASS: history requires a verified exact serial, prior Files PDF and tenant link.');
+}finally{await rm(historyDir,{recursive:true,force:true})}

@@ -240,6 +240,35 @@ private struct PilotJob: Decodable {
     let title: String
 }
 
+private struct PilotAdvisory: Decodable {
+    let mode: String
+    let noteDraft: String
+    let missing: [String]
+    let scopeDraft: [String]
+}
+private struct AdvisoryOption: Identifiable {
+    let id: String
+    let label: String
+    init(_ id: String, _ label: String) { self.id = id; self.label = label }
+}
+private let advisoryFindings = [
+    AdvisoryOption("rod-scoring","Rod scoring"), AdvisoryOption("chrome-damage","Chrome damage"), AdvisoryOption("gland-leakage","Gland leakage"),
+    AdvisoryOption("wiper-damage","Wiper damage"), AdvisoryOption("tube-bore-wear","Tube bore wear"), AdvisoryOption("piston-wear","Piston wear"),
+    AdvisoryOption("bushing-wear","Bushing wear"), AdvisoryOption("seal-damage","Seal damage"), AdvisoryOption("no-defect-observed","No defect observed")
+]
+private let advisorySections = [
+    AdvisoryOption("identity","Job and cylinder identity"), AdvisoryOption("measurements","Measurements"), AdvisoryOption("photos","Photos"),
+    AdvisoryOption("findings","Confirmed findings"), AdvisoryOption("parts","Parts list"), AdvisoryOption("tech-signoff","Technician sign-off")
+]
+
+private struct PilotHistory: Decodable {
+    let e2: String
+    let previousE2: String
+    let previousTitle: String
+    let source: URL
+    let flags: [String]
+    let disposition: String
+}
 private struct DeliveryRoster: Decodable {
     let selected: [String]
     let allowed: [String]
@@ -256,6 +285,16 @@ private struct DeliveryRoster: Decodable {
     @Published var matchedJob: PilotJob?
     @Published var jobInput = ""
     @Published var jobNote = ""
+    @Published var previousE2 = ""
+    @Published var cylinderSerial = ""
+    @Published var historyNote = ""
+    @Published var history: PilotHistory?
+    @Published var selectedFindings: Set<String> = []
+    @Published var completedSections: Set<String> = []
+    @Published var dictatedNote = ""
+    @Published var localNote = ""
+    @Published var advice: PilotAdvisory?
+    @Published var adviceMessage = ""
     private var testToken: String?
     @Published var selectedStaff: Set<String> = []
     @Published var rosterNote = ""
@@ -359,7 +398,7 @@ private struct DeliveryRoster: Decodable {
     func findJob() async {
         guard let config, validJobInput, !busy else { return }
         let e2 = jobInput.trimmingCharacters(in: .whitespacesAndNewlines)
-        busy = true; matchedJob = nil
+        busy = true; matchedJob = nil; history = nil; historyNote = ""
         jobNote = "Checking the approved Monday board…"
         defer { busy = false; browser = nil }
         do {
@@ -381,6 +420,63 @@ private struct DeliveryRoster: Decodable {
             jobNote = "No approved unique match verified. Nothing was filed or sent."
         }
     }
+    func findHistory() async {
+        guard let config, let job = matchedJob, !busy else { return }
+        let previous = previousE2.trimmingCharacters(in: .whitespacesAndNewlines)
+        let serial = cylinderSerial.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !previous.isEmpty, !serial.isEmpty else { return }
+        busy = true; history = nil; historyNote = "Verifying the historical report…"
+        defer { busy = false; browser = nil }
+        do {
+            let bearer: String
+            if let cached = testToken { bearer = cached } else { bearer = try await authorize(config) }
+            var request = URLRequest(url: config.origin.appendingPathComponent("v1").appendingPathComponent("history").appendingPathComponent("read"), timeoutInterval: 35)
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.setValue("Bearer " + bearer, forHTTPHeaderField: "Authorization")
+            request.httpBody = try JSONEncoder().encode(["e2":job.e2,"previousE2":previous,"serial":serial])
+            let (data, response) = try await http.data(for: request)
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Failure() }
+            let record = try JSONDecoder().decode(PilotHistory.self, from: data)
+            guard record.e2 == job.e2, record.previousE2 == previous,
+                  record.source.scheme == "https", record.source.host?.hasSuffix(".monday.com") == true,
+                  record.source.user == nil, record.source.password == nil else { throw Failure() }
+            history = record; historyNote = record.disposition
+        } catch {
+            testToken = nil
+            historyNote = "No historical match was verified. No information was copied."
+        }
+    }
+    func tidyLocalNote() {
+        let raw = dictatedNote.split(whereSeparator: \.isNewline).map {
+            $0.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        }.filter { !$0.isEmpty }
+        localNote = raw.joined(separator: "\n")
+    }
+
+    func reviewAdvisory() async {
+        guard let config, !busy else { return }
+        let findings = selectedFindings.sorted(), completed = completedSections.sorted()
+        busy = true; advice = nil; adviceMessage = "Preparing suggestions for technician review…"
+        defer { busy = false; browser = nil }
+        do {
+            let bearer: String
+            if let cached = testToken { bearer = cached } else { bearer = try await authorize(config) }
+            var request = URLRequest(url: config.origin.appendingPathComponent("v1").appendingPathComponent("advisory"), timeoutInterval: 35)
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.setValue("Bearer " + bearer, forHTTPHeaderField: "Authorization")
+            request.httpBody = try JSONEncoder().encode(["findings":findings,"completed":completed])
+            let (data,response) = try await http.data(for: request)
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Failure() }
+            advice = try JSONDecoder().decode(PilotAdvisory.self, from: data)
+            adviceMessage = advice?.mode == "ai-assisted" ? "AI-assisted draft. Check against physical evidence." : "Local rules draft. Live AI is off or unavailable."
+        } catch {
+            testToken = nil
+            adviceMessage = "Online advisory unavailable. The local inspection review is still available."
+        }
+    }
+
     func simulate() {
         reference = "PREVIEW"
         monday = "Simulated file receipt"
@@ -411,7 +507,11 @@ private struct DeliveryRoster: Decodable {
             let result = try JSONDecoder().decode(DeliveryReceipt.self, from: data)
             guard result.receiptId == receipt else { throw Failure() }
             monday = ["filed":"Verified in Files", "already-filed":"Already in Files"][result.monday.status] ?? "Not verified. Check Monday."
-            email = result.email.status == "accepted-by-outlook" ? "Accepted by Outlook. Check your inbox." : "Not verified. Check the sender mailbox."
+            switch result.email.status {
+            case "accepted-by-outlook": email = "Accepted by Outlook. Check your inbox."
+            case "accepted-by-gmail": email = "Accepted by Gmail. Check your inbox."
+            default: email = "Not verified. Check the sender mailbox."
+            }
             note = "The same receipt is reused if you check again."
         } catch {
             testToken = nil
@@ -463,6 +563,24 @@ private struct DeliveryPilotView: View {
                         if !pilot.rosterNote.isEmpty { Text(pilot.rosterNote).font(.footnote) }
                     }
                 }
+                if let match = pilot.matchedJob, match.e2 == pilot.jobInput.trimmingCharacters(in: .whitespacesAndNewlines) {
+                    Section("Prior GoCanvas inspection · internal only") {
+                        TextField("Previous E2", text: $pilot.previousE2).keyboardType(.numbersAndPunctuation).disabled(pilot.busy)
+                        TextField("Verified cylinder serial", text: $pilot.cylinderSerial).autocorrectionDisabled().disabled(pilot.busy)
+                            .onChange(of: pilot.cylinderSerial) { _, _ in pilot.history = nil; pilot.historyNote = "" }
+                        Button("Find verified history") { Task { await pilot.findHistory() } }
+                            .disabled(pilot.busy || pilot.previousE2.isEmpty || pilot.cylinderSerial.isEmpty)
+                        if !pilot.historyNote.isEmpty { Text(pilot.historyNote).font(.footnote) }
+                        if let history = pilot.history, history.e2 == match.e2, history.previousE2 == pilot.previousE2.trimmingCharacters(in: .whitespacesAndNewlines) {
+                            Link("Open prior job Documents in Monday", destination: history.source)
+                            ForEach(history.flags, id: \.self) { flag in Text("Previously observed: " + flag) }
+                        }
+                    }
+                }
+                Section("Inspection assistant") {
+                    NavigationLink("Note and readiness assistant") { AdvisoryView(pilot: pilot) }
+                        .disabled(pilot.busy)
+                }
                 Section("Separate delivery receipts") {
                     LabeledContent("Monday Files", value: pilot.monday)
                     LabeledContent("Internal email", value: pilot.email)
@@ -478,5 +596,61 @@ private struct DeliveryPilotView: View {
                 Button("Cancel", role: .cancel) {}
             }
         }
+    }
+}
+
+
+private struct AdvisoryView: View {
+    @ObservedObject var pilot: DeliveryPilot
+    var body: some View {
+        Form {
+            Section("Technician note · on device only") {
+                Text("Type or use the keyboard’s dictation. This note is never sent to the AI service.")
+                    .font(.footnote)
+                TextEditor(text: $pilot.dictatedNote).frame(minHeight: 90)
+                Button("Tidy spacing") { pilot.tidyLocalNote() }
+                if !pilot.localNote.isEmpty { Text(pilot.localNote).textSelection(.enabled) }
+            }
+            Section("Confirmed observations") {
+                ForEach(advisoryFindings) { entry in
+                    Toggle(entry.label, isOn: Binding(get: { pilot.selectedFindings.contains(entry.id) }, set: { enabled in
+                        if enabled {
+                            if entry.id == "no-defect-observed" { pilot.selectedFindings.removeAll() }
+                            else { pilot.selectedFindings.remove("no-defect-observed") }
+                            pilot.selectedFindings.insert(entry.id)
+                        } else {
+                            pilot.selectedFindings.remove(entry.id)
+                        }
+                        pilot.advice = nil
+                    })).disabled(pilot.busy)
+                }
+            }
+            Section("What you’ve completed") {
+                ForEach(advisorySections) { entry in
+                    Toggle(entry.label, isOn: Binding(get: { pilot.completedSections.contains(entry.id) }, set: { enabled in
+                        if enabled { pilot.completedSections.insert(entry.id) } else { pilot.completedSections.remove(entry.id) }
+                        pilot.advice = nil
+                    })).disabled(pilot.busy)
+                }
+                let incomplete = advisorySections.filter { !pilot.completedSections.contains($0.id) }.map { $0.label }
+                if !incomplete.isEmpty { Text("Still to check: " + incomplete.joined(separator: ", ")).font(.footnote) }
+                if pilot.config != nil {
+                    Button("Draft notes and estimator scope") { Task { await pilot.reviewAdvisory() } }.disabled(pilot.busy)
+                } else {
+                    Label("Online advisory is not configured in this build.", systemImage: "lock")
+                }
+                if !pilot.adviceMessage.isEmpty { Text(pilot.adviceMessage).font(.footnote) }
+            }
+            if let a = pilot.advice {
+                Section("Draft for human review only") {
+                    Text(a.noteDraft).textSelection(.enabled)
+                    ForEach(a.scopeDraft, id: \.self) { Text($0) }
+                    ForEach(a.missing, id: \.self) { Text("Still to check: " + $0) }
+                    Text("Never sets torque, test pressure, pass/fail, or release. It does not change the report.").font(.footnote)
+                }
+            }
+        }
+        .navigationTitle("Inspection assistant")
+        .navigationBarBackButtonHidden(pilot.busy)
     }
 }
