@@ -9,6 +9,17 @@ app="$out/device/CylinderIQ.app"
 test -f "$app/index.html"
 test -f "$app/sample-job-tag-qr.svg"
 test -f "$app/CylinderIQ"
+# Optional approved non-secret runtime configuration. Default artifacts have no live destination.
+if [[ -n "${CYLINDERIQ_PILOT_CONFIG:-}" ]]; then
+  node -e '
+    const c=JSON.parse(process.argv[1]);const u=new URL(c.origin);
+    const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+    if(u.protocol!=="https:"||u.pathname!=="/"||u.username||u.password||u.search||u.hash||
+       !uuid.test(c.tenant)||!uuid.test(c.mobile)||!uuid.test(c.api)||!/^\d{5}(-\d{2})?$/.test(c.e2))process.exit(1);
+    const {tenant,mobile,api,e2}=c;process.stdout.write(JSON.stringify({origin:u.origin,tenant,mobile,api,e2}));
+  ' "$CYLINDERIQ_PILOT_CONFIG" > "$app/DeliveryPilot.json"
+  /usr/libexec/PlistBuddy -c 'Add :CFBundleURLTypes array'     -c 'Add :CFBundleURLTypes:0 dict' -c 'Add :CFBundleURLTypes:0:CFBundleURLSchemes array'     -c 'Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string cylinderiq-clhm-auth' "$app/Info.plist"
+fi
 plutil -p "$app/Info.plist"
 mkdir -p "$out/package/Payload"
 ditto "$app" "$out/package/Payload/CylinderIQ.app"
