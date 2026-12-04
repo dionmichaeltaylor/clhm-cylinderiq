@@ -1,4 +1,4 @@
-name: Build Carol Lake Inspects with CLMW launch colors
+name: Build Carol Lake Inspects - Submit PDF and linked assembly
 on:
   workflow_dispatch:
   push:

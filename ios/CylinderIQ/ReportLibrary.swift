@@ -72,6 +72,11 @@ struct ArchivedReport: Codable, Identifiable, Hashable {
     let pageCount: Int
     let byteCount: Int
 
+    var exportFilename: String {
+        let sample = metadata.isSample ? "SAMPLE " : ""
+        return "\(sample)\(jobLabel) - \(metadata.kind.title) - Rev \(metadata.revision)"
+    }
+
     var jobLabel: String {
         metadata.job.isEmpty ? "Unlinked report" : "Job \(metadata.job)"
     }
@@ -117,6 +122,14 @@ final class ReportArchiveStore: ObservableObject {
         self.baseOverride = baseDirectory
         self.files = fileManager
         reload()
+    }
+
+    func existingReport(matching metadata: ArchivedReport.Metadata) throws -> ArchivedReport? {
+        let destination = try directory().appendingPathComponent(identity(for: metadata), isDirectory: true)
+        guard files.fileExists(atPath: destination.path) else { return nil }
+        let existing = try readReport(in: destination)
+        guard existing.metadata == metadata else { throw ArchiveError.duplicateRevision }
+        return existing
     }
 
     @discardableResult
@@ -307,7 +320,7 @@ final class ReportArchiveStore: ObservableObject {
 struct ReportLibraryView: View {
     @ObservedObject var store: ReportArchiveStore
     var canDeliver: Bool = false
-    var onResume: ((String) -> Void)? = nil
+    var onResume: ((String, Bool) -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
 
@@ -323,6 +336,26 @@ struct ReportLibraryView: View {
         }
     }
 
+    private struct JobGroup: Identifiable {
+        let id: String
+        let reports: [ArchivedReport]
+    }
+
+    private var grouped: [JobGroup] {
+        let rows = filtered
+        func key(_ report: ArchivedReport) -> String {
+            [report.metadata.isSample ? "sample" : "work", report.metadata.job,
+             report.metadata.sourceID ?? report.id].joined(separator: "|")
+        }
+        let collections = Dictionary(grouping: rows, by: key)
+        var seen = Set<String>()
+        return rows.compactMap { report in
+            let id = key(report)
+            guard seen.insert(id).inserted, let reports = collections[id] else { return nil }
+            return JobGroup(id: id, reports: reports)
+        }
+    }
+
     var body: some View {
         NavigationStack {
             List {
@@ -333,7 +366,8 @@ struct ReportLibraryView: View {
                         Button("Reload archive") { store.reload() }
                     }
                 }
-                if filtered.isEmpty {
+                let groups = grouped
+                if groups.isEmpty {
                     Section {
                         if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                             ContentUnavailableView("No saved reports", systemImage: "doc.text",
@@ -344,15 +378,17 @@ struct ReportLibraryView: View {
                         }
                     }
                 } else {
-                    Section {
-                        ForEach(filtered) { report in
+                    ForEach(groups) { group in
+                        if let first = group.reports.first {
+                            Section {
+                        ForEach(group.reports) { report in
                             NavigationLink {
                                 ArchivedReportView(report: report, store: store, canDeliver: canDeliver, onResume: onResume)
                             } label: {
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Label(report.jobLabel, systemImage: report.metadata.kind.symbol)
+                                    Label(report.metadata.kind.title, systemImage: report.metadata.kind.symbol)
                                         .font(.headline)
-                                    Text("\(report.metadata.kind.title) • Revision \(report.metadata.revision)")
+                                    Text("Revision \(report.metadata.revision)")
                                         .font(.subheadline)
                                     let descriptor = [report.metadata.cylinderType, report.metadata.unit]
                                         .compactMap { $0 }.joined(separator: " • ")
@@ -366,8 +402,14 @@ struct ReportLibraryView: View {
                                 .padding(.vertical, 4)
                             }
                         }
-                    } footer: {
+                            } header: {
+                                Text(first.jobLabel + (first.metadata.isSample ? " · Sample" : ""))
+                            }
+                        }
+                    }
+                    Section {
                         Text("Saved on this device only. The archive isn’t a backup and doesn’t confirm delivery.")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -389,7 +431,7 @@ private struct ArchivedReportView: View {
     let report: ArchivedReport
     @ObservedObject var store: ReportArchiveStore
     let canDeliver: Bool
-    let onResume: ((String) -> Void)?
+    let onResume: ((String, Bool) -> Void)?
     @State private var resumeError = false
     @State private var isExporting = false
     @State private var exportDocument: SavedReportExportDocument?
@@ -404,11 +446,6 @@ private struct ArchivedReportView: View {
             case .failed: return "The PDF could not be saved. Unlock the device and try again."
             }
         }
-    }
-
-    private var exportFilename: String {
-        let sample = report.metadata.isSample ? "SAMPLE " : ""
-        return "\(sample)\(report.jobLabel) - \(report.metadata.kind.title) - Rev \(report.metadata.revision)"
     }
 
     var body: some View {
@@ -435,8 +472,14 @@ private struct ArchivedReportView: View {
             Divider()
             if let onResume {
                 Button("Reopen latest inspection revision") {
-                    if let snapshot = store.latestEditableInspection(for: report) { onResume(snapshot) }
+                    if let snapshot = store.latestEditableInspection(for: report) { onResume(snapshot, false) }
                     else { resumeError = true }
+                }.padding(.horizontal).padding(.bottom, 4)
+                Button {
+                    if let snapshot = store.latestEditableInspection(for: report) { onResume(snapshot, true) }
+                    else { resumeError = true }
+                } label: {
+                    Label("Open linked assembly", systemImage: "wrench.and.screwdriver")
                 }.padding(.horizontal).padding(.bottom, 8)
             }
             if let url = store.pdfURL(for: report) {
@@ -479,7 +522,7 @@ private struct ArchivedReportView: View {
         .navigationTitle(report.jobLabel)
         .navigationBarTitleDisplayMode(.inline)
         .fileExporter(isPresented: $isExporting, document: exportDocument, contentType: .pdf,
-                      defaultFilename: exportFilename) { result in
+                      defaultFilename: report.exportFilename) { result in
             exportDocument = nil
             switch result {
             case .success: exportStatus = .saved
@@ -497,7 +540,7 @@ private struct ArchivedReportView: View {
     }
 }
 
-private struct SavedReportExportDocument: FileDocument {
+struct SavedReportExportDocument: FileDocument {
     static let readableContentTypes: [UTType] = [.pdf]
     let pdf: Data
 

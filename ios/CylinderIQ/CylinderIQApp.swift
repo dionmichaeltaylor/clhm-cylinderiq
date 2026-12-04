@@ -3,6 +3,17 @@ import UIKit
 import WebKit
 import AuthenticationServices
 import CryptoKit
+import UniformTypeIdentifiers
+
+private struct InspectionResume: Equatable {
+    let snapshot: String
+    let assembly: Bool
+}
+
+private struct WorkbenchPDFExport {
+    let document: SavedReportExportDocument
+    let filename: String
+}
 
 private enum InspectionDivision: String, CaseIterable, Identifiable, Decodable, Hashable {
     case clmw, clhm
@@ -276,7 +287,10 @@ private struct DivisionWorkspace: View {
     let onExit: () -> Void
     @State private var sheet: Sheet?
     @State private var requestedJob: String?
-    @State private var reopenedInspection: String?
+    @State private var reopenedInspection: InspectionResume?
+    @State private var pdfExport: WorkbenchPDFExport?
+    @State private var exportingPDF = false
+    @State private var exportFailed = false
     @State private var selectedMondayJob: MondayJobReadout?
     @StateObject private var reportStore: ReportArchiveStore
     private let webProfile: UUID?
@@ -316,7 +330,12 @@ private struct DivisionWorkspace: View {
             if division == .clhm {
                 CylinderWorkbench(requestedJob: $requestedJob, reopenedInspection: $reopenedInspection,
                                    selectedMondayJob: $selectedMondayJob, archiveStore: reportStore,
-                                   webProfile: webProfile, sampleOnly: isPreview)
+                                   webProfile: webProfile, sampleOnly: isPreview, onExport: { pdf, report in
+                    guard !exportingPDF else { return }
+                    pdfExport = WorkbenchPDFExport(document: SavedReportExportDocument(pdf: pdf),
+                                                   filename: report.exportFilename)
+                    exportingPDF = true
+                }, onExportFailure: { exportFailed = true })
             } else {
                 VStack(spacing: 16) {
                     DivisionLogo(division: division, height: 66).frame(maxWidth: 225)
@@ -361,7 +380,10 @@ private struct DivisionWorkspace: View {
                 }
             case .reports:
                 ReportLibraryView(store: reportStore, canDeliver: false,
-                                  onResume: { snapshot in sheet = nil; reopenedInspection = snapshot })
+                                  onResume: { snapshot, assembly in
+                                      sheet = nil
+                                      reopenedInspection = InspectionResume(snapshot: snapshot, assembly: assembly)
+                                  })
             case .voice:
                 JobVoiceLookupView(records: reportStore.reports.filter { $0.metadata.isSample == isPreview }.map { report in
                     let m = report.metadata
@@ -377,6 +399,19 @@ private struct DivisionWorkspace: View {
                     selectedMondayJob = card
                 })
             }
+        }
+        .fileExporter(isPresented: $exportingPDF, document: pdfExport?.document,
+                      contentType: .pdf, defaultFilename: pdfExport?.filename ?? "Inspection") { result in
+            pdfExport = nil
+            if case .failure = result { exportFailed = true }
+        }
+        .onChange(of: exportingPDF) { _, showing in
+            if !showing { pdfExport = nil }
+        }
+        .alert("Could not save to Files", isPresented: $exportFailed) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("If the report is shown in Reports, its archived copy is still on this device. Try Save PDF to Files again.")
         }
     }
 
@@ -421,14 +456,18 @@ private struct DivisionWorkspace: View {
 }
 
 @MainActor
-struct CylinderWorkbench: UIViewRepresentable {
+private struct CylinderWorkbench: UIViewRepresentable {
     @Binding var requestedJob: String?
-    @Binding var reopenedInspection: String?
+    @Binding var reopenedInspection: InspectionResume?
     @Binding var selectedMondayJob: MondayJobReadout?
     let archiveStore: ReportArchiveStore
     let webProfile: UUID?
     let sampleOnly: Bool
-    func makeCoordinator() -> Coordinator { Coordinator(archiveStore: archiveStore, sampleOnly: sampleOnly) }
+    let onExport: (Data, ArchivedReport) -> Void
+    let onExportFailure: () -> Void
+    func makeCoordinator() -> Coordinator {
+        Coordinator(archiveStore: archiveStore, sampleOnly: sampleOnly, onExport: onExport, onExportFailure: onExportFailure)
+    }
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
@@ -468,7 +507,8 @@ struct CylinderWorkbench: UIViewRepresentable {
             DispatchQueue.main.async {
                 guard reopenedInspection == snapshot else { return }
                 reopenedInspection = nil
-                view.callAsyncJavaScript("window.reopenCylinderInspection(snapshot)", arguments: ["snapshot": snapshot],
+                view.callAsyncJavaScript("window.reopenCylinderInspection(snapshot, assembly)",
+                                         arguments: ["snapshot": snapshot.snapshot, "assembly": snapshot.assembly],
                                          in: nil, in: .page, completionHandler: nil)
             }
             return
@@ -508,9 +548,21 @@ struct CylinderWorkbench: UIViewRepresentable {
         private let archiveStore: ReportArchiveStore
         private let sampleOnly: Bool
 
-        init(archiveStore: ReportArchiveStore, sampleOnly: Bool) {
+        private let onExport: (Data, ArchivedReport) -> Void
+        private let onExportFailure: () -> Void
+
+        init(archiveStore: ReportArchiveStore, sampleOnly: Bool,
+             onExport: @escaping (Data, ArchivedReport) -> Void, onExportFailure: @escaping () -> Void) {
             self.archiveStore = archiveStore
             self.sampleOnly = sampleOnly
+            self.onExport = onExport
+            self.onExportFailure = onExportFailure
+        }
+
+        private func finishPDF(_ report: ArchivedReport, export: Bool) {
+            guard export else { return }
+            do { onExport(try archiveStore.pdfDataForExport(of: report), report) }
+            catch { onExportFailure() }
         }
 
         private class PDFPages: UIPrintPageRenderer {
@@ -540,6 +592,19 @@ struct CylinderWorkbench: UIViewRepresentable {
                   job.range(of: #"^[0-9]{5}(-[0-9]{2})?$"#, options: .regularExpression) != nil else { finish(false); return }
             let sample = job == "00000" || job.hasPrefix("00000-")
             guard !sampleOnly || sample else { finish(false); return }
+            let export = payload["exportToFiles"] as? Bool == true
+            let hash = SHA256.hash(data: Data(html.utf8)).map { String(format: "%02x", $0) }.joined()
+            let meta = ArchivedReport.Metadata(job:job,kind:kind,revision:revision,
+                arrival:payload["arrival"] as? String,cylinderType:payload["cylinderType"] as? String,
+                unit:payload["unit"] as? String,customer:payload["customer"] as? String,serial:payload["serial"] as? String,
+                sourceID:source,snapshotDigest:hash,isSample:payload["isSample"] as? Bool ?? false)
+            do {
+                if let existing = try archiveStore.existingReport(matching: meta) {
+                    finish(true)
+                    finishPDF(existing, export: export)
+                    return
+                }
+            } catch { finish(false); return }
             let formatter = UIMarkupTextPrintFormatter(markupText: """
                 <!doctype html><html><head><meta charset="utf-8"><style>
                 body{font:10pt -apple-system;color:#14242b}h1,h2{color:#0a5d4c}
@@ -557,14 +622,12 @@ struct CylinderWorkbench: UIViewRepresentable {
             let pdf = UIGraphicsPDFRenderer(bounds: pages.paperRect).pdfData { context in
                 for page in 0..<count { context.beginPage(); pages.drawPage(at: page, in: pages.paperRect) }
             }
-            let hash = SHA256.hash(data: Data(html.utf8)).map { String(format: "%02x", $0) }.joined()
-            let meta = ArchivedReport.Metadata(job:job,kind:kind,revision:revision,
-                arrival:payload["arrival"] as? String,cylinderType:payload["cylinderType"] as? String,
-                unit:payload["unit"] as? String,customer:payload["customer"] as? String,serial:payload["serial"] as? String,
-                sourceID:source,snapshotDigest:hash,isSample:payload["isSample"] as? Bool ?? false)
             let snapshot = (payload["editorSnapshot"] as? String).flatMap { $0.utf8.count <= 9 * 1024 * 1024 ? Data($0.utf8) : nil }
-            do { _ = try archiveStore.archive(pdf:pdf,metadata:meta,editableSnapshot:snapshot); finish(true) }
-            catch { finish(false) }
+            do {
+                let report = try archiveStore.archive(pdf: pdf, metadata: meta, editableSnapshot: snapshot)
+                finish(true)
+                finishPDF(report, export: export)
+            } catch { finish(false) }
         }
 
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
