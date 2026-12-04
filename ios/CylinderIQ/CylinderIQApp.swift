@@ -234,12 +234,22 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
 }
 
+private struct DeliveryRoster: Decodable {
+    let selected: [String]
+    let allowed: [String]
+    let version: String
+}
+
 @MainActor private final class DeliveryPilot: NSObject, ObservableObject, ASWebAuthenticationPresentationContextProviding {
     @Published var busy = false
     @Published var note = ""
     @Published var monday = "Not run"
     @Published var email = "Not run"
     @Published var reference = ""
+    @Published var roster: DeliveryRoster?
+    @Published var selectedStaff: Set<String> = []
+    @Published var rosterNote = ""
+    private var rosterToken: String?
     let config = DeliveryConfig.bundled
     private var browser: ASWebAuthenticationSession?
     private let http = URLSession(configuration: .ephemeral, delegate: NoRedirects(), delegateQueue: nil)
@@ -290,6 +300,48 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
         struct Token: Decodable { let access_token: String }
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Failure() }
         return try JSONDecoder().decode(Token.self, from: data).access_token
+    }
+    private func rosterRequest(_ path: String, payload: Data, config: DeliveryConfig, token: String) async throws -> DeliveryRoster {
+        let url = config.origin.appendingPathComponent("v1/roster/" + path)
+        var request = URLRequest(url: url, timeoutInterval: 30)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+        request.httpBody = payload
+        let (bytes, response) = try await http.data(for: request)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Failure() }
+        return try JSONDecoder().decode(DeliveryRoster.self, from: bytes)
+    }
+    func loadRoster() async {
+        guard let config, !busy else { return }
+        busy = true
+        defer { busy = false; browser = nil }
+        do {
+            let bearer = try await authorize(config)
+            let result = try await rosterRequest("read", payload: Data("{}".utf8), config: config, token: bearer)
+            rosterToken = bearer
+            roster = result
+            selectedStaff = Set(result.selected)
+            rosterNote = "Only approved CLHM staff are selectable."
+        } catch {
+            rosterToken = nil; roster = nil
+            rosterNote = "Roster unavailable. An approved CLHM administrator must sign in."
+        }
+    }
+    func saveRoster() async {
+        guard let config, let old = roster, let token = rosterToken, !busy else { return }
+        struct Change: Encodable { let selected: [String]; let version: String }
+        busy = true
+        defer { busy = false }
+        do {
+            let payload = try JSONEncoder().encode(Change(selected: selectedStaff.sorted(), version: old.version))
+            let result = try await rosterRequest("update", payload: payload, config: config, token: token)
+            roster = result; selectedStaff = Set(result.selected)
+            rosterNote = "Internal recipients saved. No email was sent."
+        } catch {
+            rosterToken = nil; roster = nil
+            rosterNote = "Save not verified. Reload the roster before trying again."
+        }
     }
     func simulate() {
         reference = "PREVIEW"
@@ -343,6 +395,22 @@ private struct DeliveryPilotView: View {
                         Button("Run internal test for E2 " + config.e2) { confirm = true }.disabled(pilot.busy)
                     } else {
                         Label("Live test is not configured in this build.", systemImage: "lock")
+                    }
+                }
+                if pilot.config != nil {
+                    Section("Approved internal recipients") {
+                        if let roster = pilot.roster {
+                            ForEach(roster.allowed, id: \.self) { address in
+                                Toggle(address, isOn: Binding(get: { pilot.selectedStaff.contains(address) }, set: { value in
+                                    if value { pilot.selectedStaff.insert(address) } else { pilot.selectedStaff.remove(address) }
+                                })).disabled(pilot.busy)
+                            }
+                            Button("Save internal recipients") { Task { await pilot.saveRoster() } }
+                                .disabled(pilot.busy || !(1...8).contains(pilot.selectedStaff.count) || pilot.selectedStaff == Set(roster.selected))
+                        } else {
+                            Button("Manage recipients with work sign-in") { Task { await pilot.loadRoster() } }.disabled(pilot.busy)
+                        }
+                        if !pilot.rosterNote.isEmpty { Text(pilot.rosterNote).font(.footnote) }
                     }
                 }
                 Section("Separate delivery receipts") {
