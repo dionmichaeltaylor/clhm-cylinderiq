@@ -525,7 +525,7 @@ private struct CylinderWorkbench: UIViewRepresentable {
             window.print = function() {
                 const report = document.getElementById('print');
                 if (report && report.innerHTML.trim()) {
-                    window.webkit.messageHandlers.printCylinderIQ.postMessage(report.innerHTML);
+                    window.webkit.messageHandlers.printCylinderIQ.postMessage({html:report.innerHTML,...window.clhmPrintIdentity});
                 }
             };
             """, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
@@ -617,8 +617,84 @@ private struct CylinderWorkbench: UIViewRepresentable {
         }
 
         private class PDFPages: UIPrintPageRenderer {
+            private static let ink = UIColor(red: 20.0/255.0, green: 35.0/255.0, blue: 43.0/255.0, alpha: 1)
+            private static let teal = UIColor(red: 0, green: 113.0/255.0, blue: 92.0/255.0, alpha: 1)
+            private static let muted = UIColor(red: 72.0/255.0, green: 97.0/255.0, blue: 107.0/255.0, alpha: 1)
+            private static let logo = UIImage(named: "CarolLakeHydraulicsMachiningLogo")
+            let reference: String
+            let subtitle: String
+            let sample: Bool
+            var pageTotal = 1
+
+            init(reference: String, subtitle: String, sample: Bool) {
+                self.reference = reference
+                self.subtitle = subtitle
+                self.sample = sample
+                super.init()
+            }
+
             override var paperRect: CGRect { CGRect(x: 0, y: 0, width: 612, height: 792) }
-            override var printableRect: CGRect { paperRect.insetBy(dx: 36, dy: 36) }
+            override var printableRect: CGRect { CGRect(x: 42, y: 112, width: 528, height: 621) }
+
+            override func drawPage(at pageIndex: Int, in printableRect: CGRect) {
+                super.drawPage(at: pageIndex, in: printableRect)
+                Self.ink.setFill()
+                UIRectFill(CGRect(x: 0, y: 0, width: 612, height: 86))
+                Self.teal.setFill()
+                UIRectFill(CGRect(x: 0, y: 86, width: 612, height: 3))
+                if let logo = Self.logo {
+                    UIColor.black.setFill()
+                    UIRectFill(CGRect(x: 42, y: 17, width: 120, height: 48))
+                    logo.draw(in: CGRect(x: 42, y: 17, width: 120, height: 48))
+                } else {
+                    label("CLHM", x: 42, y: 30, size: 18, colour: .white)
+                }
+                label("CAROL LAKE INSPECTS", x: 175, y: 23, size: 15, colour: .white)
+                label(subtitle, x: 176, y: 48, size: 9, colour: UIColor(red: 0.70, green: 0.83, blue: 0.85, alpha: 1))
+                label(reference, x: 570, y: 24, size: 9, colour: .white, right: true)
+                if sample {
+                    label("SHOP TEST / TRAINING", x: 570, y: 48, size: 8, colour: UIColor(red: 0.49, green: 0.89, blue: 0.78, alpha: 1), right: true)
+                }
+                UIColor(red: 0.84, green: 0.90, blue: 0.90, alpha: 1).setFill()
+                UIRectFill(CGRect(x: 42, y: 744, width: 528, height: 1))
+                label(sample ? "SAMPLE DATA  •  NOT A PRODUCTION OR RELEASE RECORD" : "CLHM INSPECTION RECORD  •  NOT AN INDEPENDENT RELEASE AUTHORIZATION",
+                      x: 42, y: 755, size: 7.5, colour: Self.muted)
+                label(String(format: "%02ld / %02ld", pageIndex + 1, pageTotal),
+                      x: 570, y: 753, size: 10, colour: Self.teal, right: true)
+            }
+
+            private func label(_ value: String, x: CGFloat, y: CGFloat, size: CGFloat, colour: UIColor, right: Bool = false) {
+                let ns = value as NSString
+                let attrs: [NSAttributedString.Key: Any] = [.font: UIFont.boldSystemFont(ofSize: size), .foregroundColor: colour]
+                ns.draw(at: CGPoint(x: right ? x - ns.size(withAttributes: attrs).width : x, y: y), withAttributes: attrs)
+            }
+        }
+
+        private func renderReportPDF(_ markup: String, job: String, kind: String, revision: Int, sample: Bool) -> Data? {
+            let type: String
+            switch kind {
+            case "disassembly": type = "HYDRAULIC CYLINDER INSPECTION"
+            case "assembly": type = "HYDRAULIC CYLINDER ASSEMBLY"
+            case "package": type = "COMPLETE CYLINDER JOB PACKAGE"
+            default: return nil
+            }
+            let formatter = UIMarkupTextPrintFormatter(markupText: """
+                <!doctype html><html><head><meta charset="utf-8"><style>
+                html,body{margin:0;padding:0;background:white;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+                </style></head><body>\(markup)</body></html>
+                """)
+            let pages = PDFPages(reference: "E2 \(job)  /  REV \(revision)", subtitle: type, sample: sample)
+            pages.addPrintFormatter(formatter, startingAtPageAt: 0)
+            let count = pages.numberOfPages
+            guard (1...100).contains(count) else { return nil }
+            pages.pageTotal = count
+            pages.prepare(forDrawingPages: NSRange(location: 0, length: count))
+            return UIGraphicsPDFRenderer(bounds: pages.paperRect).pdfData { context in
+                for page in 0..<count {
+                    context.beginPage()
+                    pages.drawPage(at: page, in: pages.paperRect)
+                }
+            }
         }
 
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
@@ -644,7 +720,10 @@ private struct CylinderWorkbench: UIViewRepresentable {
             let sample = job == "00000" || job.hasPrefix("00000-")
             guard localShop ? isReservedTestJob(job) : (!sampleOnly || sample) else { finish(false); return }
             let export = payload["exportToFiles"] as? Bool == true
-            let hash = SHA256.hash(data: Data(html.utf8)).map { String(format: "%02x", $0) }.joined()
+            // Match legacy exports by their original normalized record markup, not the new design.
+            guard let identityMarkup = payload["archivalIdentityHTML"] as? String,
+                  !identityMarkup.isEmpty, identityMarkup.utf8.count < 16_000_000 else { finish(false); return }
+            let hash = SHA256.hash(data: Data(identityMarkup.utf8)).map { String(format: "%02x", $0) }.joined()
             let meta = ArchivedReport.Metadata(job:job,kind:kind,revision:revision,
                 arrival:payload["arrival"] as? String,cylinderType:payload["cylinderType"] as? String,
                 unit:payload["unit"] as? String,customer:payload["customer"] as? String,serial:payload["serial"] as? String,
@@ -656,24 +735,8 @@ private struct CylinderWorkbench: UIViewRepresentable {
                     return
                 }
             } catch { finish(false); return }
-            let formatter = UIMarkupTextPrintFormatter(markupText: """
-                <!doctype html><html><head><meta charset="utf-8"><style>
-                body{font:10pt -apple-system;color:#14242b}h1,h2{color:#0a5d4c}
-                .testNotice{border:1px solid #795713;color:#593e0e;padding:8pt;font-weight:bold}
-                h2{font-size:14pt;page-break-after:avoid}table{width:100%;border-collapse:collapse}
-                td{width:50%;padding:4pt;border-bottom:1px solid #ddd}tr{page-break-inside:avoid}
-                figure{page-break-inside:avoid}img{max-width:250pt;max-height:170pt}
-                .reportBreak{page-break-before:always}
-                </style></head><body>\(localShop ? "<div class='testNotice'>CLHM SHOP TEST · NOT A PRODUCTION OR RELEASE RECORD</div>" : "")\(html)</body></html>
-                """)
-            let pages = PDFPages()
-            pages.addPrintFormatter(formatter, startingAtPageAt: 0)
-            let count = pages.numberOfPages
-            guard (1...100).contains(count) else { finish(false); return }
-            pages.prepare(forDrawingPages: NSRange(location: 0, length: count))
-            let pdf = UIGraphicsPDFRenderer(bounds: pages.paperRect).pdfData { context in
-                for page in 0..<count { context.beginPage(); pages.drawPage(at: page, in: pages.paperRect) }
-            }
+            guard let pdf = renderReportPDF(html, job: job, kind: kindName, revision: revision,
+                                            sample: meta.isSample) else { finish(false); return }
             let snapshot = (payload["editorSnapshot"] as? String).flatMap { $0.utf8.count <= 9 * 1024 * 1024 ? Data($0.utf8) : nil }
             do {
                 let report = try archiveStore.archive(pdf: pdf, metadata: meta, editableSnapshot: snapshot)
@@ -731,21 +794,20 @@ private struct CylinderWorkbench: UIViewRepresentable {
                 }
                 return
             }
-            guard !sampleOnly, message.name == "printCylinderIQ", let html = message.body as? String,
-                  html.utf8.count < 16_000_000 else { return }
+            guard !sampleOnly, message.name == "printCylinderIQ", let request = message.body as? [String: Any],
+                  let html = request["html"] as? String, html.utf8.count < 16_000_000,
+                  let job = request["job"] as? String,
+                  job.range(of: #"^[0-9]{5}(-[0-9]{2})?$"#, options: .regularExpression) != nil,
+                  let kind = request["kind"] as? String, let revision = request["revision"] as? Int,
+                  (1...1_000_000).contains(revision),
+                  let pdf = renderReportPDF(html, job: job, kind: kind, revision: revision,
+                                            sample: localShop || request["sample"] as? Bool == true) else { return }
             let printer = UIPrintInteractionController.shared
             let info = UIPrintInfo(dictionary: nil)
             info.jobName = "Carol Lake Inspects report"
             info.outputType = .general
             printer.printInfo = info
-            let formatter = UIMarkupTextPrintFormatter(markupText: """
-                <html><head><meta charset="utf-8"><style>
-                body{font:11pt -apple-system;color:#14232b}h1,h2{color:#0a5d4c}table{width:100%;border-collapse:collapse}
-                td{padding:4pt;border-bottom:1px solid #ddd}.reportBreak{page-break-before:always}
-                </style></head><body>\(html)</body></html>
-                """)
-            
-            printer.printFormatter = formatter
+            printer.printingItem = pdf
             printer.present(animated: true)
         }
 

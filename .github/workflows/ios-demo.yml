@@ -1,4 +1,4 @@
-name: Build Carol Lake Inspects - offline CLHM report recovery
+name: Build Carol Lake Inspects - branded shop reports
 on:
   workflow_dispatch:
   push:

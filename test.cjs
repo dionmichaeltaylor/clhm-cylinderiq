@@ -138,7 +138,7 @@ const shares=[];
 ctx.window.webkit={messageHandlers:{shareCylinderIQ:{postMessage:value=>shares.push(value)}}};
 run("act('reset');act('sampleAll');data.values.tubeY='140.047';data.photos['8-3']='Photo';data.parts[0]='1';act('submit');act('shareDis')");
 assert.equal(shares.length,1);
-assert.match(shares[0],/Disassembly inspection/);
+assert.match(shares[0],/DISASSEMBLY \/ INSPECTION SUMMARY/);
 assert.match(nodes.main.innerHTML,/Internal email on submit/);
 console.log('PASS: native PDF share bridge uses the submitted report.');
 run("act('home');act('recipients')");
@@ -346,3 +346,46 @@ assert.equal(shop('data.editing'),true);
 assert.match(testNodes.main.innerHTML,/Your draft is still open/);
 testDiskFull=false;
 console.log('PASS: standalone offline intake, parked jobs, staged parts hold, checkpoint reopening, ordered PDF saves, retry, relaunch and storage-full protection.');
+
+const disPrint=tdis.html, asmPrint=tasm.html, bothPrint=tpack.html;
+assert.match(disPrint,/DISASSEMBLY \/ INSPECTION SUMMARY/);
+assert.match(disPrint,/Selected part or service<\/th><th scope="col">Quantity/);
+assert.match(asmPrint,/ASSEMBLY \/ JOB RECORD/);
+assert.match(asmPrint,/Verified OEM document \/ revision/);
+assert.equal((bothPrint.match(/class="rNext"/g)??[]).length,2);
+for (const p of [tdis,tasm,tpack]) {
+ assert.doesNotMatch(p.archivalIdentityHTML,/class="clhmReport"/);
+ assert.match(p.archivalIdentityHTML,/CLHM ·/);
+ assert.match(p.html,/NOT A PRODUCTION OR RELEASE RECORD/);
+}
+assert.equal(recoveredDis.archivalIdentityHTML,tdis.archivalIdentityHTML);
+assert.equal(shop("reportChunks('🛠'.repeat(451)).join('')"),'🛠'.repeat(451));
+assert.ok(shop("reportChunks('line\\n'.repeat(70)).every(x=>x.split('\\n').length<=7)"));
+const revised=shop(`(() => {
+ const src=snapshot(currentInspection()), v=src.record.values;
+ v.findings='<script>NOT EXECUTABLE</script>';
+ v.receiveNote='x'.repeat(1250)+' Last recorded line.';
+ src.record.photos={'1-0':'Illustrative photo','video-1':'test.mp4'};
+ src.record.photoImages={'1-0':'data:image/jpeg;base64,AAAA','video-1':'https://example.invalid/media'};
+ src.record.none=false;
+ src.record.parts={0:1,1:'',2:0,22:2};
+ src.record.other='Shim & washer';
+ return styledReport('disassembly',src);
+})()`);
+assert.match(revised,/&lt;script&gt;NOT EXECUTABLE&lt;\/script&gt;/);
+assert.match(revised,/rHero/);
+assert.match(revised,/Last recorded line/);
+assert.match(revised,/Shim &amp; washer/);
+assert.doesNotMatch(revised,/Gland bushing|example\.invalid/);
+assert.equal((revised.match(/<img /g)??[]).length,1);
+const holdPrint=shop(`(() => {const a=snapshot(latestAssembly());a.outcome='Hold for correction';return styledReport('assembly',null,a)})()`);
+assert.match(holdPrint,/HOLD FOR CORRECTION · NOT RELEASED/);
+console.log('PASS: branded disassembly, assembly and package; parts filtering, long notes, photo guards, revision identity and QC hold presentation.');
+if(process.env.INSPECTS_RENDER_FIXTURES) {
+  const out=process.env.INSPECTS_RENDER_FIXTURES;
+  fs.mkdirSync(out,{recursive:true});
+  for(const [name,payload] of Object.entries({disassembly:tdis,assembly:tasm,package:tpack})) {
+    fs.writeFileSync(out+'/'+name+'.html','<!doctype html><meta charset="utf-8">'+payload.html);
+    fs.writeFileSync(out+'/'+name+'-legacy.html',payload.archivalIdentityHTML);
+  }
+}

@@ -341,17 +341,165 @@ function assemblyHTML(r){
  const v=r.entry.values,job=r.identity;
  return '<h1>CLHM · Hydraulic Cylinder Assembly Report</h1>'+(r.sampleData||isDemo(job)?'<p><strong>TRAINING SAMPLE · FICTIONAL VALUES · NOT A TEST PROCEDURE OR RELEASE RECORD</strong></p>':'')+'<p>E2 '+esc(job.job)+' · '+esc(job.customer)+' · '+esc(job.unit)+' · '+esc(job.cyl)+' cylinder</p><p>Disassembly source revision '+r.sourceRev+'</p><section><h2>Parts verification</h2><table>'+ (r.parts.length?r.parts.map(l=>'<tr><td>'+esc(l.q+' × '+l.name)+'</td><td>'+esc(r.entry.parts[l.k])+' '+esc(r.entry.notes[l.k]??'')+'</td></tr>').join(''):'<tr><td>No replacement parts listed</td><td>Confirmed</td></tr>')+'</table></section>'+asmStages.map((n,i)=>'<section><h2>'+n+'</h2><table>'+asmFields[i].map(([id,label])=>'<tr><td>'+esc(label)+'</td><td>'+esc(v[id])+'</td></tr>').join('')+'</table>'+asmFields[i].filter(([id])=>asmPhotos[id]).flatMap(([id,label])=>(r.entry.photoImages?.[id]??asmMedia[r.sourceRev+':'+id]??[]).map(a=>'<figure><img alt="'+esc(label)+'" src="'+a.url+'"><figcaption>'+esc(label+' · '+a.name)+'</figcaption></figure>')).join('')+'</section>').join('');
 }
+/* Report presentation only. Keep the legacy markup for revision identity. */
+const reportStyles=`<style>
+.clhmReport{font:10.5pt/1.42 Helvetica,Arial,sans-serif;color:#14232b;background:#fff}
+.clhmReport *{box-sizing:border-box}
+.clhmReport h1{font:700 26pt/1.12 Helvetica,Arial,sans-serif;color:#14232b;margin:4pt 0 8pt;letter-spacing:-.5pt}
+.clhmReport h2{font:700 14pt/1.2 Helvetica,Arial,sans-serif;color:#14232b;margin:17pt 0 6pt;border-bottom:1px solid #d8e5e6;padding-bottom:4pt}
+.clhmReport h1,.clhmReport h2,.clhmReport .rKicker{page-break-after:avoid;break-after:avoid}
+.clhmReport p{margin:0 0 7pt;white-space:pre-wrap;overflow-wrap:anywhere;word-wrap:break-word}
+.clhmReport .rKicker{font:700 9pt Helvetica,Arial,sans-serif;color:#00715c;letter-spacing:1pt;margin:0}
+.clhmReport .rSub,.clhmReport .rNote{color:#48616b}
+.clhmReport .rSub{margin-bottom:12pt}
+.clhmReport .rNotice,.clhmReport .rFinding{padding:9pt 10pt;margin:9pt 0 12pt;border-left:3pt solid #00715c;background:#e4f1ed}
+.clhmReport .rNotice{border-color:#744417;color:#744417;background:#f9f2e8;font-weight:bold}
+.clhmReport .rFinding b{display:block;margin:0 0 3pt}
+.clhmReport .rTable,.clhmReport .rMedia{width:100%;table-layout:fixed;border-collapse:collapse;margin:0 0 8pt}
+.clhmReport thead{display:table-header-group}
+.clhmReport .rTable th,.clhmReport .rTable td{padding:5.5pt 7pt;text-align:left;vertical-align:top;border-bottom:1px solid #d8e5e6;white-space:pre-wrap;overflow-wrap:anywhere;word-wrap:break-word}
+.clhmReport .rTable th{background:#14232b;color:#fff;font-weight:700}
+.clhmReport .rTable th:first-child{width:39%}
+.clhmReport .rTable tbody tr:nth-child(odd){background:#edf3f4}
+.clhmReport .rTable tbody tr:nth-child(even){background:#f8fafb}
+.clhmReport .rTable tr:not(.rLong),.clhmReport .rMedia tr{page-break-inside:avoid;break-inside:avoid}
+.clhmReport .rMedia td{width:50%;padding:4pt;vertical-align:top}
+.clhmReport .rHero figure img{height:174pt}
+.clhmReport figure{margin:0;background:#edf3f4;border:1px solid #d8e5e6;padding:6pt;page-break-inside:avoid;break-inside:avoid}
+.clhmReport figure img{display:block;width:100%;height:142pt;object-fit:contain;background:#fff;margin:3pt 0}
+.clhmReport figcaption{font-size:9pt;color:#48616b;word-break:break-word}
+.clhmReport .rEvidenceID{font-size:8pt;color:#00715c;font-weight:700;letter-spacing:.6pt}
+.clhmReport .rNext{page-break-before:always;break-before:page}
+.clhmReport .rIdentity{page-break-inside:avoid;break-inside:avoid}
+.clhmReport .rIdentity .rTable{margin:0 0 4pt}
+.clhmReport .rTable .rLong td{word-break:break-word}
+</style>`;
+function reportChunks(value){
+ const result=[];
+ for(let rest=String(value??'—');rest.length;){
+  let limit=rest.length;
+  const newlines=[...rest.slice(0,380).matchAll(/\n/g)];
+  if(newlines.length>5)limit=newlines[5].index+1;
+  else if(rest.length>380){
+   const split=Math.max(rest.lastIndexOf(' ',380),rest.lastIndexOf('\n',380));
+   limit=split>200?split+1:380;
+  }
+  const last=rest.charCodeAt(limit-1);if(last>=0xD800&&last<=0xDBFF&&limit<rest.length)limit++;
+  result.push(rest.slice(0,limit));rest=rest.slice(limit);
+ }
+ return result.length?result:['—'];
+}
+function reportTable(headers,rows){
+ if(!rows.length)return '';
+ return '<table class="rTable"><thead><tr>'+headers.map(x=>'<th scope="col">'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+
+ rows.flatMap(row=>{
+  const chunks=row.map(reportChunks),length=Math.max(...chunks.map(c=>c.length));
+  return Array.from({length},(_,i)=>'<tr>'+chunks.map((c,j)=>'<td>'+esc(c[i]??(j===0?'Continued':''))+'</td>').join('')+'</tr>');
+ }).join('')+'</tbody></table>';
+}
+function reportRows(rows, value='Recorded value', label='Checkpoint'){
+ return reportTable([label,value],rows);
+}
+const reportValue=x=>String(x??'').trim()||'—';
+const reportNumber=(i)=>String(i).padStart(2,'0');
+function reportSection(label,body){
+ return body?'<section><h2>'+esc(label)+'</h2>'+body+'</section>':'';
+}
+function reportLead(title,kicker,job,rev,sample,subtitle){
+ return '<p class="rKicker">'+esc(kicker)+'</p><h1>'+esc(title)+'</h1><p class="rSub">E2 '+esc(reportValue(job.job))+
+ ' · Disassembly revision '+esc(rev)+(subtitle?' · '+esc(subtitle):'')+'</p>'+
+ (sample?'<p class="rNotice">TRAINING SAMPLE · NOT A PRODUCTION OR RELEASE RECORD</p>':'');
+}
+function reportIdentity(v){
+ return '<div class="rIdentity">'+reportRows([
+  ['Customer',reportValue(v.customer)],['Unit / fleet ID',reportValue(v.unit)],['Brand / model',reportValue(v.brand)],
+  ['Cylinder type',reportValue(v.cyl)],['Equipment serial',reportValue(v.serial)],['Received',reportValue(v.received)],
+  ['Delivered by',reportValue(v.carrier)]
+ ],'Recorded value','Job & equipment')+'</div>';
+}
+function reportEvidence(items,seq,hero=false){
+ const cells=items.map(x=>{
+  const ref='E-'+String(++seq.n).padStart(3,'0');
+  if(!safeImage(x.url))return '<td><p class="rNote"><b>'+ref+'</b> · '+esc(x.label)+' · '+esc(x.name)+' (reference only; not embedded)</p></td>';
+  return '<td><figure><div class="rEvidenceID">'+ref+' · PHOTO EVIDENCE</div>'+
+  '<img src="'+esc(x.url)+'" alt="'+esc(x.label)+'"><figcaption>'+esc(x.label)+(x.name?' · '+esc(x.name):'')+
+  '</figcaption></figure></td>';
+ });
+ let rows='';
+ for(let i=0;i<cells.length;i+=(hero?1:2))rows+='<tr>'+cells[i]+(hero?'':cells[i+1]??'<td></td>')+'</tr>';
+ return rows?'<table class="rMedia'+(hero?' rHero':'')+'" role="presentation"><tbody>'+rows+'</tbody></table>':'';
+}
+function styledDisassembly(x){
+ const d=x.record,v=d.values,seq={n:0};
+ const findings=String(v.findings??'').trim();
+ const rowset=fields=>fields.map(f=>[f.label,reportValue(v[f.id])]);
+ const hero=safeImage(d.photoImages?.['1-0'])?{label:'Overall as received',name:d.photos?.['1-0'],url:d.photoImages['1-0']}:null;
+ const media=i=>reportEvidence(Object.entries(d.photos??{}).filter(([k])=>(k.startsWith(i+'-')||k==='video-'+i)&&!(hero&&k==='1-0')).map(([k,name])=>{
+  const label=k==='video-'+i?'Video reference':mediaNames[i]?.[Number(k.split('-')[1])]??'Inspection photo';
+  return {label,name,url:k==='video-'+i?null:d.photoImages?.[k]};
+ }),seq);
+ const summary=reportLead(v.cyl?v.cyl+' cylinder inspection':'Hydraulic cylinder inspection','DISASSEMBLY / INSPECTION SUMMARY',v,x.rev,sampleRecord(d),'Submitted for review')+
+  (findings?'<div class="rFinding"><b>Recorded findings &amp; recommendation</b><p>'+esc(findings)+'</p></div>':'')+reportIdentity(v)+(hero?reportEvidence([hero],seq,true):'');
+ const componentSections=sections.slice(1,9).map((s,j)=>reportSection(reportNumber(j+1)+' / '+s[0],reportRows(rowset(s[2]))+media(j+1))).join('');
+ const partRows=d.none?[]:Object.entries(d.parts??{}).flatMap(([k,q])=>{
+  const i=Number(k),name=i===parts.length-1?String(d.other??'').trim():parts[i];
+  return name&&Number.isInteger(Number(q))&&Number(q)>0?[[name,String(q)]]:[];
+ });
+ const partsBody=partRows.length?reportRows(partRows,'Quantity','Selected part or service'):
+  '<p class="rNote">'+(d.none?'No replacement parts were selected; technician confirmed.':'No valid parts entries were recorded.')+'</p>';
+ return summary+componentSections+reportSection('09 / Parts & repairs',partsBody)+
+  reportSection('10 / Failure & technician sign-off',reportRows(rowset(sections[10][2]).filter(([label])=>label!=='Findings and recommendation').concat(
+   [['Revision note',reportValue(x.reason)]],d.template?.fieldLabel?[[d.template.fieldLabel,reportValue(v.extra)]]:[])))+
+  '<p class="rNote">Recorded measurements and findings are not a repair authorization or equipment release.</p>';
+}
+function styledAssembly(r){
+ const v=r.entry.values,j=r.identity,seq={n:0};
+ const partsRows=r.parts.map(l=>[l.name,l.q,reportValue(r.entry.parts[l.k]),reportValue(r.entry.notes[l.k])]);
+ const status=r.outcome==='Hold for correction'?'<p class="rNotice">HOLD FOR CORRECTION · NOT RELEASED</p>':
+  '<div class="rFinding"><b>Recorded QC disposition</b><p>'+esc(reportValue(r.outcome))+'</p></div>';
+ return reportLead('Hydraulic Cylinder Assembly Report','ASSEMBLY / JOB RECORD',j,r.sourceRev,r.sampleData||isDemo(j),'Linked assembly report')+status+reportIdentity(j)+
+  reportSection('01 / Parts verification',partsRows.length?reportTable(['Selected part','Qty','Verification','Exception'],partsRows):
+  '<p class="rNote">No replacement parts were listed. '+(r.entry.parts.none?'Confirmed by technician.':'No confirmation recorded.')+'</p>')+
+  asmStages.map((title,i)=>reportSection(reportNumber(i+2)+' / '+title,
+   reportRows(asmFields[i].map(([id,label])=>[label,reportValue(v[id])]))+
+   reportEvidence(asmFields[i].filter(([id])=>asmPhotos[id]).flatMap(([id,label])=>(r.entry.photoImages?.[id]??[]).map(a=>({label,name:a.name,url:a.url}))),seq))).join('')+
+  '<p class="rNote">Torque, pressure and QC entries are technician-recorded. This report does not independently authorize release.</p>';
+}
+function styledReport(mode,x,a){
+ let result;
+ if(mode==='disassembly')result=styledDisassembly(x);
+ if(mode==='assembly')result=styledAssembly(a);
+ if(mode==='package'){
+  const j=a.identity;
+  result=reportLead('Complete cylinder job package','COMBINED / JOB RECORD',j,x.rev,sampleRecord(x.record),'Disassembly and linked assembly')+
+   reportIdentity(j)+reportSection('Package contents',reportRows([['01','Disassembly inspection · revision '+x.rev],
+    ['02','Assembly and QC · linked to revision '+a.sourceRev]],'Included report','Section'))+
+   '<div class="rNext">'+styledDisassembly(x)+'</div><div class="rNext">'+styledAssembly(a)+'</div>';
+ }
+ return result?reportStyles+'<article class="clhmReport">'+result+'</article>':'';
+}
+
 const canShare=()=>!!window.webkit?.messageHandlers?.shareCylinderIQ;
 function printDocuments(mode,purpose="print",fromShopQueue=false){
  if(shopTest()&&!fromShopQueue&&['archive','export','share'].includes(purpose)&&shopMissingReports().includes(mode)){banner='Use the local report queue to finish saving before exporting this PDF.';return;}
  const a=latestAssembly(), x=currentInspection();
+ let visualSource=x;
  if(mode==='disassembly'&&x)$('print').innerHTML=disassemblyHTML(x);
  else if(mode==='assembly'&&a)$('print').innerHTML=assemblyHTML(a);
  else if(mode==='package'&&a&&a.outcome==='Meets recorded QC criteria'){
  const src=data.revisions.find(i=>i.rev===a.sourceRev);
  if(!src)return;
+ visualSource=src;
  $('print').innerHTML='<h1>CLHM · Complete cylinder job package</h1><p>'+(sampleRecord(src.record)?'TRAINING SAMPLE · ':'')+'E2 '+esc(a.identity.job)+'</p><ol><li>Disassembly inspection, revision '+src.rev+'</li><li>Assembly report and QC disposition</li></ol><div class="reportBreak">'+disassemblyHTML(src)+'</div><div class="reportBreak">'+assemblyHTML(a)+'</div>';
  }else return;
+ // Capture normalized legacy markup before replacing its presentation. The existing
+ // key/hash must continue to identify Build 26 PDFs after an update or interrupted save.
+ const archivalIdentityHTML=$('print').innerHTML;
+ $('print').innerHTML=styledReport(mode,visualSource,a);
+ const printSource=mode==='assembly'?data.revisions.find(i=>i.rev===a.sourceRev):visualSource;
+ const printValues=printSource?.record?.values;
+ window.clhmPrintIdentity={kind:mode,job:String(printValues?.job??'').trim(),
+  revision:printSource?.rev,sample:!!printSource&&sampleRecord(printSource.record)};
  if(purpose==='archive'||purpose==='export'){
    if(!insideApp())return;
    const source=mode==='disassembly'?x:data.revisions.find(i=>i.rev===a.sourceRev);
@@ -363,7 +511,7 @@ function printDocuments(mode,purpose="print",fromShopQueue=false){
    if(pendingArchive[key])return;
    pendingArchive[key]={mode,export:purpose==='export'};
    try{window.webkit.messageHandlers.archiveCylinderIQ.postMessage({
-     html:$('print').innerHTML, exportToFiles:purpose==='export', editorSnapshot:JSON.stringify({...data,archived:{...data.archived,[key]:true}}), sourceID:data.localID, key, kind:mode, revision:source.rev, job,
+     html:$('print').innerHTML, archivalIdentityHTML, exportToFiles:purpose==='export', editorSnapshot:JSON.stringify({...data,archived:{...data.archived,[key]:true}}), sourceID:data.localID, key, kind:mode, revision:source.rev, job,
      arrival:v.received, cylinderType:v.cyl, unit:v.unit, customer:v.customer, serial:v.serial, isSample:sampleRecord(source.record)
    });}catch{window.archiveCylinderIQResult(key,false)}
  }else if(purpose==='share'&&canShare())window.webkit.messageHandlers.shareCylinderIQ.postMessage($('print').innerHTML);
