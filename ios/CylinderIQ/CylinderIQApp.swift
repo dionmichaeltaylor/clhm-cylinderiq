@@ -1,12 +1,28 @@
 import SwiftUI
 import UIKit
 import WebKit
+import VisionKit
 
 @main
 struct CylinderIQApp: App {
+    @State private var scanRequest = false
     var body: some Scene {
         WindowGroup {
-            CylinderWorkbench()
+            CylinderWorkbench(scanRequest: $scanRequest)
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    HStack {
+                        Text("CylinderIQ").font(.headline).foregroundStyle(.white)
+                        Spacer()
+                        Button { scanRequest = true } label: {
+                            Label("Scan QR", systemImage: "qrcode.viewfinder")
+                                .padding(.vertical, 5)
+                        }
+                        .tint(Color(red: 0.48, green: 0.89, blue: 0.77))
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 5)
+                    .background(Color(red: 0.063, green: 0.106, blue: 0.133))
+                }
                 .background(Color(red: 0.063, green: 0.106, blue: 0.133))
                 .statusBarHidden(false)
         }
@@ -14,6 +30,7 @@ struct CylinderIQApp: App {
 }
 
 struct CylinderWorkbench: UIViewRepresentable {
+    @Binding var scanRequest: Bool
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> WKWebView {
@@ -47,7 +64,14 @@ struct CylinderWorkbench: UIViewRepresentable {
         return view
     }
 
-    func updateUIView(_ view: WKWebView, context: Context) {}
+    func updateUIView(_ view: WKWebView, context: Context) {
+        guard scanRequest else { return }
+        DispatchQueue.main.async {
+            guard scanRequest else { return }
+            scanRequest = false
+            context.coordinator.presentScanner(from: view)
+        }
+    }
     static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
         view.configuration.userContentController.removeScriptMessageHandler(forName: "printCylinderIQ")
         view.stopLoading()
@@ -55,8 +79,39 @@ struct CylinderWorkbench: UIViewRepresentable {
         view.navigationDelegate = nil
     }
 
-    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, DataScannerViewControllerDelegate {
         var bundleRoot: URL?
+        weak var scannerWebView: WKWebView?
+
+        func presentScanner(from webView: WKWebView) {
+            guard let presenter = webView.window?.rootViewController,
+                  presenter.presentedViewController == nil else { return }
+            guard DataScannerViewController.isSupported && DataScannerViewController.isAvailable else {
+                let alert = UIAlertController(title: "QR scanning unavailable", message: "Use Start manually or Simulate QR launch in the workbench.", preferredStyle: .alert)
+                alert.addAction(UIAlertAction(title: "OK", style: .default))
+                presenter.present(alert, animated: true)
+                return
+            }
+            scannerWebView = webView
+            let scanner = DataScannerViewController(recognizedDataTypes: [.barcode(symbologies: [.qr])], qualityLevel: .balanced, recognizesMultipleItems: false, isGuidanceEnabled: true, isHighlightingEnabled: true)
+            scanner.delegate = self
+            let controller = UINavigationController(rootViewController: scanner)
+            scanner.navigationItem.title = "Scan the CylinderIQ sample tag"
+            scanner.navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak controller] _ in controller?.dismiss(animated: true) })
+            presenter.present(controller, animated: true) { [weak scanner] in try? scanner?.startScanning() }
+        }
+        func dataScanner(_ dataScanner: DataScannerViewController, didTapOn item: RecognizedItem) {
+            guard case .barcode(let barcode) = item, let payload = barcode.payloadStringValue else { return }
+            let demoTags: Set<String> = ["cylinderiq://job/CLHM-DEMO-EX17", "https://clhm-inspect-device-demo.clmw-6888.chatgpt.site/?tag=CLHM-DEMO-EX17"]
+            guard demoTags.contains(payload) else {
+                let alert = UIAlertController(title: "Tag not recognized", message: "Only the fictional CylinderIQ tag is enabled in this build. Try manual start.", preferredStyle: .alert)
+                alert.addAction(UIAlertAction(title: "OK", style: .default))
+                dataScanner.present(alert, animated: true)
+                return
+            }
+            dataScanner.stopScanning()
+            dataScanner.dismiss(animated: true) { [weak self] in self?.scannerWebView?.evaluateJavaScript("act('scan')") }
+        }
 
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
             guard let target = action.request.url else { decisionHandler(.cancel); return }
