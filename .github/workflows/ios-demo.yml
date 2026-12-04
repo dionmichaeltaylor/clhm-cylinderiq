@@ -1,8 +1,8 @@
-name: Build Carol Lake Inspects with Save to Files
+name: Verify CLHM live advisory staging
 on:
   workflow_dispatch:
   push:
-    branches: [main, clhm-first-preview]
+    branches: [main, clhm-first-preview, clhm-ai-staging]
     paths: ['.github/workflows/ios-demo.yml']
 permissions:
   contents: read
@@ -41,7 +41,7 @@ jobs:
       - name: Save unsigned artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: Carol-Lake-Inspects-CLHM-unsigned
+          name: Carol-Lake-Inspects-AI-staging-unsigned
           path: build/CylinderIQ-unsigned.ipa
           if-no-files-found: error
           retention-days: 7

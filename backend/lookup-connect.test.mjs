@@ -134,3 +134,54 @@ assert.deepEqual((await oauthRequest('/v1/staff/access/me',{division:null,app:cl
 assert.equal((await oauthRequest('/v1/job/context',{division:'clmw',app:clhmOnly})).statusCode,503);
 assert.equal((await oauthRequest('/v1/monday/oauth/start',{division:'clmw',app:clhmOnly})).statusCode,503);
 console.log('PASS: owner or verified single-division employee selects access; cross-division, ambiguous and legacy requests rejected before provider calls; write routes remain off.');
+
+
+const aiEnv={...scopedEnv,CYLINDERIQ_MODE:'lookup-ai',
+ MONDAY_READ_BOARD_MAP:'[{"id":"100","e2":"e2","division":"clhm"}]',
+ PILOT_ENABLE_AI:'true',PILOT_AI_MODEL:'fixture-model',OPENAI_API_KEY:'fake-test-key'};
+const aiOAuth={
+ async begin(){assert.fail('Advisory must not call Monday OAuth')},
+ async callback(){assert.fail('No callback expected')},
+ async accessToken(){assert.fail('Advisory must not access Monday')}
+};
+assert.throws(()=>settings({...aiEnv,OPENAI_API_KEY:undefined},{staffAccess,mondayOAuth:aiOAuth}),/configured provider/);
+assert.throws(()=>settings({...aiEnv,ENABLE_INTERNAL_TEST_MAIL:'true'},{staffAccess,mondayOAuth:aiOAuth}),/disabled for read-only/);
+assert.throws(()=>settings({...aiEnv,MONDAY_READ_BOARD_MAP:scopedEnv.MONDAY_READ_BOARD_MAP},{staffAccess,mondayOAuth:aiOAuth}),/CLHM-only boards/);
+let modelCalls=0;
+let modelFails=false;
+const aiApp=service(settings(aiEnv,{staffAccess,mondayOAuth:aiOAuth}),async(url, opts)=>{
+ if(url.endsWith('/discovery/v2.0/keys'))return Response.json({keys:[{...publicKey.export({format:'jwk'}),kid:'mock-entra',use:'sig'}]});
+ assert.equal(url,'https://api.openai.com/v1/responses');
+ const body=JSON.parse(opts.body);
+ assert.equal(body.store,false);
+ assert.deepEqual(JSON.parse(body.input),{findingCodes:['rod-scoring','gland-leakage','wiper-damage'],scopeCodes:['rod','sealing']});
+ assert.doesNotMatch(body.input,/44444444|photos|job|measurements/i);
+ modelCalls++;
+ if(modelFails)return new Response(null,{status:429});
+ return Response.json({status:'completed',output:[{type:'message',role:'assistant',content:[{type:'output_text',
+  text:JSON.stringify({findingOrder:['gland-leakage','wiper-damage','rod-scoring'],scopeOrder:['sealing','rod'],noteStyle:'list'})}]}]});
+});
+const example=JSON.stringify({findings:['rod-scoring','gland-leakage','wiper-damage'],completed:['identity','findings','photos','parts','tech-signoff']});
+const runAdvisory=opt=>oauthRequest('/v1/advisory',{app:aiApp,body:example,...opt});
+assert.equal((await runAdvisory({token:''})).statusCode,401);
+assert.equal((await runAdvisory({division:'clmw'})).statusCode,403);
+assert.equal((await runAdvisory({division:null})).statusCode,403);
+assert.equal((await runAdvisory({token:bearer({oid:noDivision})})).statusCode,403);
+assert.equal((await runAdvisory({body:JSON.stringify({...JSON.parse(example),rawNotes:'private'})})).statusCode,400);
+assert.equal((await runAdvisory({body:'x'.repeat(2049)})).statusCode,413);
+for (const path of ['/v1/delivery/report','/v1/delivery/test','/v1/history/read','/v1/roster/update'])
+ assert.equal((await oauthRequest(path,{app:aiApp})).statusCode,404);
+assert.equal(modelCalls,0);
+const modelDraft=await runAdvisory();
+assert.equal(modelDraft.statusCode,200);
+assert.equal(modelDraft.value.mode,'ai-assisted');
+assert.match(modelDraft.value.noteDraft,/gland.*wiper.*rod/is);
+assert.equal(modelDraft.value.scopeDraft.length,2);
+assert.deepEqual(modelDraft.value.missing,['Complete the applicable measurements and units.']);
+modelFails=true;
+const fallback=await runAdvisory();
+assert.equal(fallback.statusCode,200);
+assert.equal(fallback.value.mode,'local');
+assert.deepEqual(fallback.value.missing,modelDraft.value.missing);
+assert.equal(modelCalls,2);
+console.log('PASS: scoped CLHM AI staging sends only coded findings, rejects unverified requests and all delivery routes, and falls back on provider failure.');
