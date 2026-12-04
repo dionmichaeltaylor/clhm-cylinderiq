@@ -39,7 +39,8 @@ const mediaNames={1:['Overall as received','Ports and unit tag'],2:['Overall aft
 const blank=()=>({values:{},photos:{},parts:{},none:false,other:'',reason:'',revisions:[]});
 const STORE='clhm-inspect-demo-v1';
 const insideApp=()=>!!window.webkit?.messageHandlers?.archiveCylinderIQ;
-let pendingArchive={};
+let pendingArchive={}, pendingAssemblyDraft=null, pendingAssemblyAction=null;
+const canPauseAssembly=()=>!!window.webkit?.messageHandlers?.checkpointCylinderIQ;
 const pendingFor=(keyPrefix)=>Object.keys(pendingArchive).some(key=>key.startsWith(keyPrefix));
 const assemblyDraftOpen=()=>!!data.assembly&&!data.assembly.submitted;
 let data=blank(),index=0,review=false,view="home",manualNumber='',assemblyStep=0,urlMap={},banner='',hold=false,persistent=true;
@@ -106,7 +107,7 @@ function renderHome(){
  $('rail').innerHTML='<div class="intro"><div class="overline">CLHM / Workbench</div><small>Inspection workspace</small></div>'+btn('<span>●</span> Job workspace','home','active')+btn('<span>01</span> '+(hasDraft()?'Resume inspection':'Start inspection'),'job');
  $('compact').innerHTML='<div class="overline">CLHM / Job workspace</div>';
  if(insideApp()){
-   $('main').innerHTML='<div class="overline">CLHM / Inspection workbench</div><h1>Job workspace</h1><p class="muted">Record a real inspection or continue an existing job on this device.</p><section class="hero"><span class="tag">Local workbench</span><h2>'+ (hasDraft()?'Continue your inspection':'Start an inspection')+'</h2><p>Use Voice Lookup in the toolbar, or enter the E2 job number manually. Submitted PDFs are stored in Reports on this device.</p>'+btn(hasDraft()?'Continue inspection':'Enter job number','job','primary')+(locked()?assemblyHandoffUI():'')+'</section><div class="workspace launch"><section class="card"><h2>Delivery</h2><p>Use Delivery in the toolbar to check whether your work services are connected. Local storage does not send or file anything externally.</p></section><section class="card"><h2>Training</h2><p>Fictional information only. Keep it separate from real job reports.</p>'+btn('Open sample inspection','sampleAll','link',hasDraft())+'</section></div>';
+   $('main').innerHTML=(banner?'<div class="notice" role="status">'+esc(banner)+'</div>':'')+'<div class="overline">CLHM / Inspection workbench</div><h1>Job workspace</h1><p class="muted">Record a real inspection or continue an existing job on this device.</p><section class="hero"><span class="tag">Local workbench</span><h2>'+ (hasDraft()?'Continue your inspection':'Start an inspection')+'</h2><p>Use Voice Lookup in the toolbar, or enter the E2 job number manually. Submitted PDFs are stored in Reports on this device.</p>'+btn(hasDraft()?'Continue inspection':'Enter job number','job','primary')+(locked()?assemblyHandoffUI():'')+'</section><div class="workspace launch"><section class="card"><h2>Delivery</h2><p>Use Delivery in the toolbar to check whether your work services are connected. Local storage does not send or file anything externally.</p></section><section class="card"><h2>Training</h2><p>Fictional information only. Keep it separate from real job reports.</p>'+btn('Open sample inspection','sampleAll','link',hasDraft())+'</section></div>';
    return;
  }
  $('main').innerHTML='<div class="overline">Service desk / Cylinder inspections</div><h1>Job workspace</h1><p class="muted">Start with the verified customer, equipment and job in one place.</p><section class="hero"><span class="tag">Verified match · simulated</span><h2>EX-17 · Bucket cylinder</h2><p>Sample Mining · E2 00000-01 · DEMO-EX17-001</p>'+btn(hasDraft()?'Continue inspection':'Open prefilled sample inspection','job','primary')+'</section><div class="workspace launch"><section class="card"><h2>Start an inspection</h2><p>Start from the QR tag or enter the E2 job number manually.</p>'+btn('Simulate QR launch','scan','primary')+' '+btn('Start manually','manual','link')+'</section><section class="card"><h2>Service coordinator</h2><p>Preview the job and cylinder information that a printed tag will open.</p>'+btn('Prepare a sample QR tag','tag','link')+btn('Exception queue','queue','link')+btn('Form designer','designer','link')+btn('Internal recipients','recipients','link')+'</section></div><div class="workspace launch"><div class="card"><h2>Inspection progress</h2><p>'+complete+' of '+sections.length+' sections complete'+(locked()?' · Revision '+data.revisions.at(-1).rev+' submitted':'')+'</p><p class="muted">The sample starts with a missing reading, photo and quantity so you can try the pre-submit check.</p></div><div class="card"><h2>Previous visit</h2><p>18 Nov 2026 · Same unit and cylinder type</p><p class="muted">Compare prior readings in the Rod and Tube sections. Nothing is copied into the new inspection.</p></div></div><div class="notice">Fictional sample job only. No connection to live JobBOSS or Monday.com.</div>';
@@ -309,7 +310,7 @@ function renderAssembly(){
  const holds=asmHolds();
  reviewCard='<aside class="card"><h2>Before submitting</h2>'+(!isAsmSaveLocked()?(remaining.length?'<p>'+remaining.length+' items still need attention.</p><div class="issues">'+remaining.map(x=>btn(esc(x.b),'asstep:'+x.j)).join('')+'</div>':'<p>Required records entered. The app does not validate OEM limits or authorize release.</p>'):'<p>Assembly report recorded in the demo. No real upload or release.</p>')+(holds.length?'<div class="notice"><b>Hold</b><ul>'+holds.map(h=>'<li>'+esc(h)+'</li>').join('')+'</ul></div>':'')+(isAsmSaveLocked()?(insideApp()?'<p>Assembly PDF: <b>'+reportStatus('assembly',x.rev)+'</b></p>':'<p>Monday Files: '+esc(latestAssembly()?.monday??'Pending')+' (demo)</p><p>Internal email on submit: <b>Not connected</b></p>')+(insideApp()?btn('Save assembly PDF to Files','exportAsm','primary'):btn('Print assembly report','printAsm','primary'))+(canShare()?btn('Share assembly PDF','shareAsm','link'):'')+' '+(latestAssembly()?.outcome==='Meets recorded QC criteria'?(insideApp()?btn('Save full package to Files','exportPackage','link'):btn('Print full job package','package','link'))+(canShare()?btn('Share full package PDF','sharePackage','link'):''):'<p>Full package waits for a completed QC disposition.</p>'):'')+'</aside>';
  }
- $('main').innerHTML='<div class="heading"><div><div class="overline">Hydraulic cylinder · Assembly</div><h1>'+asmStages[stage]+'</h1><p>'+esc(x.record.values.customer)+' · '+esc(x.record.values.unit)+' · E2 '+esc(x.record.values.job)+'</p></div><span class="tag">'+(isAsmSaveLocked()?'Assembly recorded':sampleRecord(x.record)?'Sample data only':'Local assembly draft')+'</span></div><div class="asmTrack" aria-hidden="true">'+asmStages.map((_,j)=>'<i class="'+(j===stage?'here':!asmIssues(j).length?'done':'')+'"></i>').join('')+'</div>'+(banner?'<div class="notice" role="status">'+esc(banner)+'</div>':'')+'<div class="workspace"><section class="card">'+list+'<div class="pair">'+asmFields[stage].map(asmField).join('')+'</div></section>'+ (reviewCard||'<aside class="card"><h2>Same job, separate report</h2><p>Disassembly revision '+x.rev+' remains unchanged. No finding, measurement, torque or test result has been copied into assembly.</p><p>Use approved job-specific procedures. The demo provides no real torque or pressure settings.</p>'+(isAsmSaveLocked()||(insideApp()&&!sampleRecord(x.record))?'':btn('Load sample assembly entries','sampleAsm','link'))+'</aside>')+'</div><div class="actions">'+btn('Back to disassembly','review','link')+(stage<4?btn('Next stage','asstep:'+(stage+1),'primary'):(isAsmSaveLocked()?'':btn(insideApp()?'Submit Assembly & Save PDF':'Submit assembly report','submitAsm','primary')) )+(!isAsmSaveLocked()?btn('Discard assembly draft','discardAsm','link'):'')+'</div>';
+ $('main').innerHTML='<div class="heading"><div><div class="overline">Hydraulic cylinder · Assembly</div><h1>'+asmStages[stage]+'</h1><p>'+esc(x.record.values.customer)+' · '+esc(x.record.values.unit)+' · E2 '+esc(x.record.values.job)+'</p></div><span class="tag">'+(isAsmSaveLocked()?'Assembly recorded':sampleRecord(x.record)?'Sample data only':'Local assembly draft')+'</span></div><div class="asmTrack" aria-hidden="true">'+asmStages.map((_,j)=>'<i class="'+(j===stage?'here':!asmIssues(j).length?'done':'')+'"></i>').join('')+'</div>'+(banner?'<div class="notice" role="status">'+esc(banner)+'</div>':'')+'<div class="workspace"><section class="card">'+list+'<div class="pair">'+asmFields[stage].map(asmField).join('')+'</div></section>'+ (reviewCard||'<aside class="card"><h2>Same job, separate report</h2><p>Disassembly revision '+x.rev+' remains unchanged. No finding, measurement, torque or test result has been copied into assembly.</p><p>Use approved job-specific procedures. The demo provides no real torque or pressure settings.</p>'+(isAsmSaveLocked()||(insideApp()&&!sampleRecord(x.record))?'':btn('Load sample assembly entries','sampleAsm','link'))+'</aside>')+'</div><div class="actions">'+btn('Back to disassembly','review','link')+(stage<4?btn('Next stage','asstep:'+(stage+1),'primary'):(isAsmSaveLocked()?'':btn(insideApp()?'Submit Assembly & Save PDF':'Submit assembly report','submitAsm','primary')) ) +(!isAsmSaveLocked()&&canPauseAssembly()?btn('Pause & Save Draft','pauseAsm','link',!!pendingAssemblyDraft):'')+(!isAsmSaveLocked()?btn('Discard assembly draft','discardAsm','link',!!pendingAssemblyDraft):'')+'</div>';
 }
 function sampleAssembly(){
  const a=data.assembly,x=currentInspection();
@@ -371,6 +372,16 @@ window.archiveCylinderIQResult=(key,ok)=>{
  banner=ok?'Saved '+(mode==='package'?'complete package':mode+' PDF')+' to Reports on this device.':'Report could not be archived. Your inspection is still here; try Save PDF to Files again.';
  save();render();
 };
+window.assemblyCheckpointResult=(key,ok)=>{
+ if(pendingAssemblyDraft!==key)return;
+ const action=pendingAssemblyAction;pendingAssemblyDraft=null;pendingAssemblyAction=null;
+ if(!assemblyMatches()||key!==data.localID+':'+currentInspection().rev)return;
+ if(!ok){banner='The draft could not be '+(action==='discard'?'discarded':'paused')+'. It remains open on this device.';render();return}
+ if(action==='discard'){data.assembly=null;view='form';review=true;banner='Assembly draft discarded. The disassembly report is unchanged.';save();render();return}
+ const previous=data;data=blank();
+ if(!save()){data=previous;banner='Draft saved in Reports. The current job could not be closed.';view='assembly';render();return}
+ view='home';review=false;index=0;assemblyStep=0;banner='Assembly draft saved. Reopen it from Reports when you are ready.';scrollTop();render();
+};
 window.reopenCylinderInspection=(encoded,assembly=false)=>{
  if(typeof encoded!=='string'||encoded.length>9*1024*1024)return;
  let restored;try{restored=JSON.parse(encoded)}catch{return}
@@ -413,6 +424,7 @@ window.openCylinderJob=(job)=>{
 };
 
 function act(a){
+ if(pendingAssemblyDraft)return;
  const [cmd,arg]=a.split(':');banner='';
  if(cmd==='shareDis')printDocuments('disassembly','share');
  else if(cmd==='shareAsm')printDocuments('assembly','share');
@@ -430,9 +442,18 @@ function act(a){
  else if(cmd==='sound'){data.sound=!data.sound;if(data.sound)assemblySound()}
  else if(cmd==='assembly'){openAssembly()}
  else if(cmd==='asstep'&&assemblyMatches()&&Number.isInteger(+arg)&&+arg>=0&&+arg<asmStages.length){assemblyStep=+arg;if(!isAsmSaveLocked())data.assembly.stage=assemblyStep;scrollTop()}
- else if(cmd==='discardAsm'&&assemblyMatches()&&!isAsmSaveLocked()){if(!window.confirm('Discard the unfinished assembly report? The submitted disassembly report is kept.'))return;data.assembly=null;view='form';review=true;banner='Assembly draft discarded. The disassembly report is unchanged.'}
+ else if(cmd==='pauseAsm'&&assemblyMatches()&&!isAsmSaveLocked()&&canPauseAssembly()){
+  if(pendingAssemblyDraft)return;
+  const x=currentInspection(),job=String(x.record.values.job??'').trim(),sourceID=data.localID;
+  if(!data.archived?.[sourceID+':disassembly:'+x.rev]){banner='Save the submitted disassembly PDF before pausing assembly.';render();return}
+  data.assembly.stage=assemblyStep;
+  const key=sourceID+':'+x.rev;pendingAssemblyDraft=key;pendingAssemblyAction='save';
+  window.webkit.messageHandlers.checkpointCylinderIQ.postMessage({key,sourceID,job,revision:x.rev,isSample:sampleRecord(x.record),action:'save',snapshot:JSON.stringify(data)});
+  banner='Saving this draft on the device…';
+ }
+ else if(cmd==='discardAsm'&&assemblyMatches()&&!isAsmSaveLocked()){if(pendingAssemblyDraft)return;if(!window.confirm('Discard the unfinished assembly report? The submitted disassembly report is kept.'))return;if(canPauseAssembly()){const x=currentInspection(),sourceID=data.localID,key=sourceID+':'+x.rev;if(data.archived?.[sourceID+':disassembly:'+x.rev]){pendingAssemblyDraft=key;pendingAssemblyAction='discard';window.webkit.messageHandlers.checkpointCylinderIQ.postMessage({key,sourceID,job:String(x.record.values.job??'').trim(),revision:x.rev,isSample:sampleRecord(x.record),action:'discard'});render();return;}}data.assembly=null;view='form';review=true;banner='Assembly draft discarded. The disassembly report is unchanged.'}
  else if(cmd==='sampleAsm'){sampleAssembly()}
- else if(cmd==='submitAsm'){const before=latestAssembly();saveAssembly();if(insideApp()&&latestAssembly()&&latestAssembly()!==before){printDocuments('assembly','export');if(latestAssembly().outcome==='Meets recorded QC criteria')printDocuments('package','archive')}}
+ else if(cmd==='submitAsm'){if(pendingAssemblyDraft)return;const before=latestAssembly();saveAssembly();if(insideApp()&&latestAssembly()&&latestAssembly()!==before){printDocuments('assembly','export');if(latestAssembly().outcome==='Meets recorded QC criteria')printDocuments('package','archive')}}
  else if(cmd==='exportDis'){printDocuments('disassembly','export')}
  else if(cmd==='exportAsm'){printDocuments('assembly','export')}
  else if(cmd==='exportPackage'){printDocuments('package','export')}
@@ -495,7 +516,7 @@ function localEvidenceJPEG(f){
 async function storeEvidence(target,field,files,assembly){
  try{
   const photos=await Promise.all(files.map(async f=>({name:f.name.slice(0,100),url:await localEvidenceJPEG(f)})));
-  if(target!==(assembly?data.assembly:data)||(assembly?isAsmSaveLocked():locked()))return;
+  if((assembly&&pendingAssemblyDraft)||target!==(assembly?data.assembly:data)||(assembly?isAsmSaveLocked():locked()))return;
   target.photoImages??={};const prior=target.photoImages[field],old=assembly?target.values[field]:target.photos[field];
   target.photoImages[field]=assembly?photos:photos[0].url;
   if(assembly)target.values[field]=String(photos.length);else target.photos[field]='Photo · '+photos[0].name;
@@ -510,7 +531,7 @@ async function storeEvidence(target,field,files,assembly){
 }
 document.addEventListener('click',e=>{const b=e.target.closest('button[data-act]');if(b&&!b.disabled)act(b.dataset.act)});
 document.addEventListener('change',e=>{
- const t=e.target,d=t.dataset;if(t.id==='asmPicker'){act('asstep:'+t.value);return}
+ const t=e.target,d=t.dataset;if(view==='assembly'&&pendingAssemblyDraft)return;if(t.id==='asmPicker'){act('asstep:'+t.value);return}
  if(view==='assembly'&&!isAsmSaveLocked()&&assemblyMatches()){if(d.asmphoto!==undefined){const fs=Array.from(t.files||[]).filter(f=>f.type.startsWith('image/')).slice(0,8);if(!fs.length)return;if(insideApp()){void storeEvidence(data.assembly,d.asmphoto,fs,true);return}const k=data.assembly.sourceRev+':'+d.asmphoto;(asmMedia[k]||[]).forEach(a=>URL.revokeObjectURL(a.url));asmMedia[k]=fs.map(f=>({name:f.name,url:URL.createObjectURL(f)}));data.assembly.values[d.asmphoto]=String(fs.length);save();render();return}if(d.aspart!==undefined){data.assembly.parts[d.aspart]=t.value;save();render();return}if(d.asnone!==undefined){data.assembly.parts.none=t.checked;save();return}}
  if(t.id==='stepPicker'){act(t.value==='home'?'home':t.value==='review'?'review':'go:'+t.value);return}if(t.id==='hold'){hold=t.checked;return} if(locked())return;
  if(d.fault!==undefined){data.values['seen_'+d.fault]=t.checked}
@@ -520,7 +541,7 @@ document.addEventListener('change',e=>{
  else if(d.val===undefined&&d.qty===undefined&&d.reason===undefined&&d.other===undefined)return;
  save();if(d.fault!==undefined||d.part!==undefined||d.none!==undefined||d.media)render();
 });
-document.addEventListener('input',e=>{const t=e.target,d=t.dataset;if(view==='assembly'&&!isAsmSaveLocked()&&assemblyMatches()){if(d.asmvalue!==undefined){data.assembly.values[d.asmvalue]=t.value;save();return}if(d.asnote!==undefined){data.assembly.notes[d.asnote]=t.value;save();return}}
+document.addEventListener('input',e=>{const t=e.target,d=t.dataset;if(view==='assembly'&&pendingAssemblyDraft)return;if(view==='assembly'&&!isAsmSaveLocked()&&assemblyMatches()){if(d.asmvalue!==undefined){data.assembly.values[d.asmvalue]=t.value;save();return}if(d.asnote!==undefined){data.assembly.notes[d.asnote]=t.value;save();return}}
  if(d.manual!==undefined){manualNumber=t.value;return}if(locked()||(insideApp()&&d.val==='job'&&data.revisions.length))return;if(d.val!==undefined)data.values[d.val]=t.value;else if(d.qty!==undefined)data.parts[d.qty]=t.value;else if(d.other!==undefined)data.other=t.value;else if(d.reason!==undefined)data.reason=t.value;else return;save();if(!review&&prior[index]&&d.val!==undefined){const a=$('comparison');if(a)a.innerHTML=comparison(index)}if(d.val==='priorJob'){const state=$('priorState');if(state)state.textContent=priorState(data.values);const open=document.querySelector('[data-act="prior"]');if(open)open.disabled=!priorMatches(data.values)}if(review){const b=document.querySelector('[data-act="submit"]');if(b)b.disabled=!!allIssues().length}});
 if(taggedRoute())view='scan';
 render();

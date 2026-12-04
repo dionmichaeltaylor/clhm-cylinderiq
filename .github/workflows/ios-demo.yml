@@ -1,8 +1,8 @@
-name: Build Carol Lake Inspects - Submit PDF and linked assembly
+name: Verify Carol Lake Inspects field draft checkpoints
 on:
   workflow_dispatch:
   push:
-    branches: [main, clhm-first-preview]
+    branches: [main, clhm-first-preview, clhm-field-staging]
     paths: ['.github/workflows/ios-demo.yml']
 permissions:
   contents: read

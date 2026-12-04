@@ -478,6 +478,7 @@ private struct CylinderWorkbench: UIViewRepresentable {
         let bridge = config.userContentController
         bridge.add(context.coordinator, name: "printCylinderIQ")
         bridge.add(context.coordinator, name: "archiveCylinderIQ")
+        bridge.add(context.coordinator, name: "checkpointCylinderIQ")
         bridge.addUserScript(WKUserScript(source: """
             window.print = function() {
                 const report = document.getElementById('print');
@@ -536,6 +537,7 @@ private struct CylinderWorkbench: UIViewRepresentable {
     static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
         view.configuration.userContentController.removeScriptMessageHandler(forName: "printCylinderIQ")
         view.configuration.userContentController.removeScriptMessageHandler(forName: "archiveCylinderIQ")
+        view.configuration.userContentController.removeScriptMessageHandler(forName: "checkpointCylinderIQ")
         view.stopLoading()
         view.uiDelegate = nil
         view.navigationDelegate = nil
@@ -630,12 +632,39 @@ private struct CylinderWorkbench: UIViewRepresentable {
             } catch { finish(false) }
         }
 
+        private func checkpointAssembly(_ payload: [String: Any], view: WKWebView) {
+            guard let key = payload["key"] as? String, key.utf8.count <= 180 else { return }
+            let saved: Bool
+            if let source = payload["sourceID"] as? String, let job = payload["job"] as? String,
+               let revision = payload["revision"] as? Int, let sample = payload["isSample"] as? Bool,
+               let action = payload["action"] as? String, key == source + ":" + String(revision),
+               job.range(of: #"^[0-9]{5}(-[0-9]{2})?$"#, options: .regularExpression) != nil,
+               !sampleOnly || (sample && (job == "00000" || job.hasPrefix("00000-"))) {
+                do {
+                    if action == "save", let draft = payload["snapshot"] as? String {
+                        try archiveStore.writeAssemblyDraft(draft, job: job, sourceID: source,
+                                                            revision: revision, sample: sample)
+                    } else if action == "discard" {
+                        try archiveStore.removeAssemblyDraft(job: job, sourceID: source, revision: revision, sample: sample)
+                    } else { throw ReportArchiveStore.ArchiveError.invalidIdentity }
+                    saved = true
+                } catch { saved = false }
+            } else { saved = false }
+            view.callAsyncJavaScript("window.assemblyCheckpointResult(key, saved)",
+                                     arguments: ["key": key, "saved": saved],
+                                     in: nil, in: .page, completionHandler: nil)
+        }
+
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
             guard message.frameInfo.isMainFrame, let source = message.frameInfo.request.url,
                   source.isFileURL, source.lastPathComponent == "index.html",
                   source.deletingLastPathComponent().standardizedFileURL == bundleRoot else { return }
             if message.name == "archiveCylinderIQ", let payload = message.body as? [String: Any], let view = reportWebView {
                 saveArchive(payload, view: view)
+                return
+            }
+            if message.name == "checkpointCylinderIQ", let payload = message.body as? [String: Any], let view = reportWebView {
+                checkpointAssembly(payload, view: view)
                 return
             }
             guard !sampleOnly, message.name == "printCylinderIQ", let html = message.body as? String,

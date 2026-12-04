@@ -96,6 +96,7 @@ final class ReportArchiveStore: ObservableObject {
     private let manifestName = "report.json"
     private let pdfName = "report.pdf"
     private let workbenchName = "inspection.json"
+    private let assemblyDraftName = "assembly-draft.json"
     private let maxSnapshotBytes = 9 * 1024 * 1024
     private let maximumBytes = 32 * 1024 * 1024
     private let maximumPages = 250
@@ -221,6 +222,47 @@ final class ReportArchiveStore: ObservableObject {
         return bytes
     }
 
+    private func assemblyDraftURL(job: String, sourceID: String, revision: Int, sample: Bool) throws -> URL {
+        let related = reports.filter {
+            $0.metadata.job == job && $0.metadata.sourceID == sourceID && $0.metadata.isSample == sample
+        }
+        guard related.map({ $0.metadata.revision }).max() == revision,
+              let anchor = related.first(where: { $0.metadata.kind == .disassembly && $0.metadata.revision == revision }),
+              !related.contains(where: { $0.metadata.kind == .assembly && $0.metadata.revision == revision }),
+              Self.validID(anchor.id) else { throw ArchiveError.invalidIdentity }
+        let directory = try self.directory().appendingPathComponent(anchor.id, isDirectory: true)
+        guard try readReport(in: directory) == anchor else { throw ArchiveError.invalidIdentity }
+        return directory.appendingPathComponent(assemblyDraftName, isDirectory: false)
+    }
+
+    func writeAssemblyDraft(_ json: String, job: String, sourceID: String, revision: Int, sample: Bool) throws {
+        guard !json.isEmpty, json.utf8.count <= maxSnapshotBytes else { throw ArchiveError.unreadableRecord }
+        let bytes = Data(json.utf8)
+        guard let state = (try? JSONSerialization.jsonObject(with: bytes)) as? [String: Any],
+              state["localID"] as? String == sourceID, state["editing"] as? Bool != true,
+              let revisions = state["revisions"] as? [[String: Any]], let latest = revisions.last,
+              latest["rev"] as? Int == revision,
+              let record = latest["record"] as? [String: Any], let values = record["values"] as? [String: Any],
+              (values["job"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) == job,
+              let assembly = state["assembly"] as? [String: Any], assembly["sourceRev"] as? Int == revision,
+              assembly["submitted"] as? Bool == false else { throw ArchiveError.invalidIdentity }
+        let url = try assemblyDraftURL(job: job, sourceID: sourceID, revision: revision, sample: sample)
+        try bytes.write(to: url, options: [.atomic, .completeFileProtection])
+    }
+
+    func removeAssemblyDraft(job: String, sourceID: String, revision: Int, sample: Bool) throws {
+        let url = try assemblyDraftURL(job: job, sourceID: sourceID, revision: revision, sample: sample)
+        if files.fileExists(atPath: url.path) { try files.removeItem(at: url) }
+    }
+
+    private func snapshotText(at url: URL) -> String? {
+        guard let v = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
+              v.isRegularFile == true, v.isSymbolicLink != true,
+              let n = v.fileSize, n > 0, n <= maxSnapshotBytes,
+              let bytes = try? Data(contentsOf: url), bytes.count == n else { return nil }
+        return String(data: bytes, encoding: .utf8)
+    }
+
     func latestEditableInspection(for report: ArchivedReport) -> String? {
         guard let sourceID = report.metadata.sourceID, let root = try? directory() else { return nil }
         let related = reports.filter {
@@ -232,13 +274,12 @@ final class ReportArchiveStore: ObservableObject {
         }
         // Reopen only the latest revision in this lineage, never an older snapshot over a newer report.
         guard let latest = related.first?.metadata.revision else { return nil }
+        if let draft = try? assemblyDraftURL(job: report.metadata.job, sourceID: sourceID,
+                                             revision: latest, sample: report.metadata.isSample),
+           let text = snapshotText(at: draft) { return text }
         for candidate in related where candidate.metadata.revision == latest && Self.validID(candidate.id) {
             let url = root.appendingPathComponent(candidate.id, isDirectory: true).appendingPathComponent(workbenchName)
-            guard let v = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
-                  v.isRegularFile == true, v.isSymbolicLink != true,
-                  let n = v.fileSize, n > 0, n <= maxSnapshotBytes,
-                  let bytes = try? Data(contentsOf: url), let text = String(data: bytes, encoding: .utf8) else { continue }
-            return text
+            if let text = snapshotText(at: url) { return text }
         }
         return nil
     }
