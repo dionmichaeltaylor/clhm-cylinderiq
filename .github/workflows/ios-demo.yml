@@ -1,4 +1,4 @@
-name: Build CylinderIQ iOS demo (internal delivery and staff roster)
+name: Build CylinderIQ iOS demo (internal delivery, verified jobs, and staff roster)
 on:
   workflow_dispatch:
   push:
@@ -24,7 +24,7 @@ jobs:
       - name: Save unsigned artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: CylinderIQ-delivery-roster-unsigned
+          name: CylinderIQ-delivery-job-picker-unsigned
           path: build/CylinderIQ-unsigned.ipa
           if-no-files-found: error
           retention-days: 7
