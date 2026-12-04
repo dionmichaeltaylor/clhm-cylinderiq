@@ -276,7 +276,7 @@ private struct InspectionBootScreen: View {
 @MainActor
 private struct DivisionWorkspace: View {
     private enum Sheet: String, Identifiable {
-        case delivery, reports, voice
+        case delivery, reports, voice, advisory
         var id: String { rawValue }
     }
 
@@ -378,6 +378,12 @@ private struct DivisionWorkspace: View {
                         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { sheet = nil } } }
                 }
                 }
+            case .advisory:
+                NavigationStack {
+                    AdvisoryView(pilot: pilot)
+                        .navigationTitle("Inspection assistant")
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { sheet = nil } } }
+                }
             case .reports:
                 ReportLibraryView(store: reportStore, canDeliver: false,
                                   onResume: { snapshot, assembly in
@@ -436,6 +442,11 @@ private struct DivisionWorkspace: View {
                     }.accessibilityLabel("Manage staff access")
                 }
                 if division == .clhm {
+                    if !isPreview && pilot.config?.advisoryEnabled == true {
+                        Button { sheet = .advisory } label: {
+                            Image(systemName: "sparkles").frame(minWidth: 44, minHeight: 44)
+                        }.accessibilityLabel("Inspection assistant")
+                    }
                     Button { sheet = .reports } label: {
                         Image(systemName: "folder").frame(minWidth: 44, minHeight: 44)
                     }.accessibilityLabel("Saved reports")
@@ -707,6 +718,7 @@ private struct DeliveryConfig: Decodable {
     let productionEnabled: Bool?
     let mondayLookupEnabled: Bool?
     let staffAccessEnabled: Bool?
+    let advisoryEnabled: Bool?
 
     static var bundled: Self? {
         guard let url = Bundle.main.url(forResource: "DeliveryPilot", withExtension: "json"),
@@ -983,26 +995,34 @@ private struct InspectionAccessIdentity: Decodable {
         localNote = raw.joined(separator: "\n")
     }
 
+    var canUseAdvisory: Bool {
+        config?.advisoryEnabled == true && selectedDivision == .clhm &&
+        accessIdentity?.divisions.contains(.clhm) == true && workspaceBearer != nil
+    }
+
     func reviewAdvisory() async {
-        guard let config, !busy else { return }
+        guard canUseAdvisory, let config, let bearer = workspaceBearer,
+              let identity = accessIdentity, !busy else { return }
         let findings = selectedFindings.sorted(), completed = completedSections.sorted()
         busy = true; advice = nil; adviceMessage = "Preparing suggestions for technician review…"
-        defer { busy = false; browser = nil }
+        defer { busy = false }
         do {
-            let bearer: String
-            if let cached = testToken { bearer = cached } else { bearer = try await authorize(config) }
-            var request = URLRequest(url: config.origin.appendingPathComponent("v1").appendingPathComponent("advisory"), timeoutInterval: 35)
+            var request = URLRequest(url: config.origin.appendingPathComponent("v1").appendingPathComponent("advisory"), timeoutInterval: 12)
             request.httpMethod = "POST"
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.setValue("Bearer " + bearer, forHTTPHeaderField: "Authorization")
+            request.setValue(InspectionDivision.clhm.rawValue, forHTTPHeaderField: "X-CylinderIQ-Division")
             request.httpBody = try JSONEncoder().encode(["findings":findings,"completed":completed])
             let (data,response) = try await http.data(for: request)
             guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Failure() }
-            advice = try JSONDecoder().decode(PilotAdvisory.self, from: data)
-            adviceMessage = advice?.mode == "ai-assisted" ? "AI-assisted draft. Check against physical evidence." : "Local rules draft. Live AI is off or unavailable."
+            let draft = try JSONDecoder().decode(PilotAdvisory.self, from: data)
+            guard workspaceBearer == bearer, selectedDivision == .clhm,
+                  accessIdentity?.oid == identity.oid, ["ai-assisted", "local"].contains(draft.mode) else { return }
+            advice = draft
+            adviceMessage = draft.mode == "ai-assisted" ? "AI-assisted draft. Check against physical evidence." : "Local rules draft. Live AI is off or unavailable."
         } catch {
-            testToken = nil
-            adviceMessage = "Online advisory unavailable. The local inspection review is still available."
+            guard workspaceBearer == bearer, selectedDivision == .clhm, accessIdentity?.oid == identity.oid else { return }
+            adviceMessage = "Online advisory unavailable. Keep working with the local inspection review."
         }
     }
 
@@ -1079,6 +1099,7 @@ private struct InspectionAccessIdentity: Decodable {
         selectedDivision = nil
         staffAccessRows = []
         staffAccessNote = ""
+        selectedFindings = []; completedSections = []; dictatedNote = ""; localNote = ""; advice = nil; adviceMessage = ""
     }
 
     func endWorkspaceSession() {
@@ -1406,7 +1427,9 @@ private struct AdvisoryView: View {
                 }
                 let incomplete = advisorySections.filter { !pilot.completedSections.contains($0.id) }.map { $0.label }
                 if !incomplete.isEmpty { Text("Still to check: " + incomplete.joined(separator: ", ")).font(.footnote) }
-                if pilot.config != nil {
+                if pilot.canUseAdvisory {
+                    Text("Only the selected finding and checklist codes are sent. No job IDs, photos, measurements, or typed notes leave the device.")
+                        .font(.footnote)
                     Button("Draft notes and estimator scope") { Task { await pilot.reviewAdvisory() } }.disabled(pilot.busy)
                 } else {
                     Label("Online advisory is not configured in this build.", systemImage: "lock")
@@ -1461,3 +1484,4 @@ struct ArchivedReportDeliveryView: View {
         }
     }
 }
+

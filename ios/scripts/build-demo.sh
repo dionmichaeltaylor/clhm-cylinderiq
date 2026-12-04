@@ -9,6 +9,10 @@ app="$out/device/CylinderIQ.app"
 test -f "$app/index.html"
 test -f "$app/sample-job-tag-qr.svg"
 test -f "$app/CylinderIQ"
+# Give each GitHub build a distinct, valid iOS build number without changing the app bundle ID.
+if [[ "${GITHUB_RUN_NUMBER:-}" =~ ^[1-9][0-9]{0,3}$ ]]; then
+  /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${GITHUB_RUN_NUMBER}" "$app/Info.plist"
+fi
 # Optional approved non-secret runtime configuration. Default artifacts have no live destination.
 if [[ -n "${CYLINDERIQ_PILOT_CONFIG:-}" ]]; then
   node -e '
@@ -16,7 +20,7 @@ if [[ -n "${CYLINDERIQ_PILOT_CONFIG:-}" ]]; then
     const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
     if(u.protocol!=="https:"||u.pathname!=="/"||u.username||u.password||u.search||u.hash||
        !uuid.test(c.tenant)||!uuid.test(c.mobile)||!uuid.test(c.api)||!/^\d{5}(-\d{2})?$/.test(c.e2))process.exit(1);
-    const {tenant,mobile,api,e2}=c;process.stdout.write(JSON.stringify({origin:u.origin,tenant,mobile,api,e2,productionEnabled:c.productionEnabled===true,mondayLookupEnabled:c.mondayLookupEnabled===true,staffAccessEnabled:c.staffAccessEnabled===true}));
+    const {tenant,mobile,api,e2}=c;process.stdout.write(JSON.stringify({origin:u.origin,tenant,mobile,api,e2,productionEnabled:c.productionEnabled===true,mondayLookupEnabled:c.mondayLookupEnabled===true,staffAccessEnabled:c.staffAccessEnabled===true,advisoryEnabled:c.advisoryEnabled===true}));
   ' "$CYLINDERIQ_PILOT_CONFIG" > "$app/DeliveryPilot.json"
   /usr/libexec/PlistBuddy -c 'Add :CFBundleURLTypes array'     -c 'Add :CFBundleURLTypes:0 dict' -c 'Add :CFBundleURLTypes:0:CFBundleURLSchemes array'     -c 'Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string cylinderiq-clhm-auth' "$app/Info.plist"
 fi
@@ -26,3 +30,4 @@ ditto "$app" "$out/package/Payload/CylinderIQ.app"
 (cd "$out/package" && /usr/bin/zip -q -r "$out/CylinderIQ-unsigned.ipa" Payload)
 unzip -t "$out/CylinderIQ-unsigned.ipa" >/dev/null
 echo "Unsigned device package produced. It cannot be installed or uploaded to TestFlight as-is."
+

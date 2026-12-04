@@ -1,8 +1,8 @@
-name: Verify Carol Lake Inspects field draft checkpoints
+name: Build Carol Lake Inspects - field drafts and optional advisory
 on:
   workflow_dispatch:
   push:
-    branches: [main, clhm-first-preview, clhm-field-staging]
+    branches: [main, clhm-first-preview]
     paths: ['.github/workflows/ios-demo.yml']
 permissions:
   contents: read
@@ -37,6 +37,7 @@ jobs:
           app=build/device/CylinderIQ.app
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$app/Info.plist")" = "Carol Lake Inspects"
           test -f "$app/Assets.car"
+          if [[ "$GITHUB_RUN_NUMBER" -lt 10000 ]]; then test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Info.plist")" = "$GITHUB_RUN_NUMBER"; fi
           unzip -t build/CylinderIQ-unsigned.ipa
       - name: Save unsigned artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
