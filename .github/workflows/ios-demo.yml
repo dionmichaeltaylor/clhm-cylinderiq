@@ -1,4 +1,4 @@
-name: Build CylinderIQ with Monday sign-in and owner access
+name: Verify CylinderIQ preset Gmail sender and owner access
 on:
   workflow_dispatch:
   push:

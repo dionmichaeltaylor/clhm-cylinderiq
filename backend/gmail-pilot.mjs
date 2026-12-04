@@ -4,25 +4,27 @@ import { randomUUID } from 'node:crypto';
 
 export const GMAIL_SEND_SCOPE = 'https://www.googleapis.com/auth/gmail.send';
 const STAFF = /^[a-z0-9._%+-]{1,64}@clmw\.ca$/;
-const GMAIL_ACCOUNT = /^[a-z0-9][a-z0-9.]{4,29}@gmail\.com$/;
+export const CLHM_GMAIL_SENDER = 'clmwglobal@gmail.com';
 const E2 = /^\d{5}(?:-\d{2})?$/;
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const DEFAULT_STAFF = Object.freeze(['dtaylor@clmw.ca', 'rbortanog@clmw.ca', 'klee@clmw.ca', 'mwalsh@clmw.ca']);
-const PERSONAL_GMAIL = 'dionmichaeltaylor'; // Block dot/+ aliases of the known personal address.
 const GOOGLE_TOKEN_ENDPOINT = 'https://oauth2.googleapis.com/token';
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const exact = (value, re) => typeof value === 'string' && re.exec(value)?.[0] === value;
 const safeCredential = (value) => typeof value === 'string' && value.length <= 4096 && exact(value, /^[!-~]+$/);
-const configured = (cfg) => cfg?.enabled === true && exact(cfg.sender, GMAIL_ACCOUNT) &&
-  cfg.sender.split('@')[0].replaceAll('.', '') !== PERSONAL_GMAIL &&
+const configured = (cfg) => cfg?.enabled === true && cfg.sender === CLHM_GMAIL_SENDER &&
   [cfg.clientId, cfg.clientSecret, cfg.refreshToken].every(safeCredential);
 
 export function gmailPilotConfig(env) {
   if (env.ENABLE_GMAIL_PILOT_MAIL !== 'true') return null;
+  const requested = env.GMAIL_PILOT_SENDER?.trim().toLowerCase();
+  if (requested && requested !== CLHM_GMAIL_SENDER) {
+    throw fail(503, 'Gmail test transport must use the approved dedicated account.');
+  }
   const config = {
     enabled: true,
-    sender: env.GMAIL_PILOT_SENDER?.trim().toLowerCase(),
+    sender: CLHM_GMAIL_SENDER,
     clientId: env.GMAIL_PILOT_CLIENT_ID,
     clientSecret: env.GMAIL_PILOT_CLIENT_SECRET,
     refreshToken: env.GMAIL_PILOT_REFRESH_TOKEN,

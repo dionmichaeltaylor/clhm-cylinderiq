@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { fixturePdf, GMAIL_SEND_SCOPE, gmailPilotConfig, sendGmailPilotTest } from './gmail-pilot.mjs';
+import { fixturePdf, CLHM_GMAIL_SENDER, GMAIL_SEND_SCOPE, gmailPilotConfig, sendGmailPilotTest } from './gmail-pilot.mjs';
 
-const sender = 'cylinderiq.pilot.sample@gmail.com';
+const sender = CLHM_GMAIL_SENDER;
 const testEnv = {
   ENABLE_GMAIL_PILOT_MAIL: 'true',
   GMAIL_PILOT_SENDER: sender,
@@ -18,6 +18,9 @@ assert.throws(() => gmailPilotConfig({ ...testEnv, GMAIL_PILOT_REFRESH_TOKEN: 't
 assert.throws(() => gmailPilotConfig({ ...testEnv, GMAIL_PILOT_SENDER: 'd.ionmichaeltaylor@gmail.com' }), /dedicated account/);
 assert.throws(() => gmailPilotConfig({ ...testEnv, GMAIL_PILOT_SENDER: 'cylinderiq.pilot.sample+alias@gmail.com' }), /dedicated account/);
 const config = gmailPilotConfig(testEnv);
+assert.equal(config.sender, 'clmwglobal@gmail.com');
+assert.equal(gmailPilotConfig({...testEnv,GMAIL_PILOT_SENDER:undefined}).sender, sender);
+assert.throws(() => gmailPilotConfig({...testEnv,GMAIL_PILOT_SENDER:'another.workspace@gmail.com'}), /approved dedicated account/);
 const events = [];
 const tokenOk = () => Response.json({ access_token: 'mock-access-token', token_type: 'Bearer', scope: GMAIL_SEND_SCOPE });
 
@@ -73,6 +76,7 @@ for (const recipients of [
   [...approved, 'a@clmw.ca', 'b@clmw.ca', 'c@clmw.ca', 'd@clmw.ca', 'e@clmw.ca'],
 ]) await assert.rejects(sendGmailPilotTest(config, { ...input, recipients }, failIfNetwork), { status: 400 });
 await assert.rejects(sendGmailPilotTest(null, input, failIfNetwork), { status: 503 });
+await assert.rejects(sendGmailPilotTest({...config,sender:'another.workspace@gmail.com'},input,failIfNetwork), { status:503 });
 await assert.rejects(sendGmailPilotTest(config, { ...input, e2: 'job raw title' }, failIfNetwork), { status: 400 });
 await assert.rejects(sendGmailPilotTest(config, { ...input, verifiedExtraStaff: ['client@another.example'] }, failIfNetwork), { status: 400 });
 const extra = ['vettedtest@clmw.ca'];
