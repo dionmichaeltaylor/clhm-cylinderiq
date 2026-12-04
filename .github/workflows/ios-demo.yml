@@ -1,0 +1,28 @@
+name: Build CylinderIQ iOS demo
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/ios-demo.yml']
+permissions:
+  contents: read
+concurrency:
+  group: cylinderiq-device-demo
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Verify browser workflow
+        run: node test.cjs
+      - name: Build unsigned universal device app
+        run: bash ios/scripts/build-demo.sh
+      - name: Save unsigned artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: CylinderIQ-unsigned-not-installable
+          path: build/CylinderIQ-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
