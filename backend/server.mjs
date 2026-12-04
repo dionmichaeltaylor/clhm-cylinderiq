@@ -6,6 +6,7 @@ import { join, isAbsolute } from 'node:path';
 import { createAdvisory } from './advisory.mjs';
 import { gmailPilotConfig, sendGmailPilotTest, fixturePdf } from './gmail-pilot.mjs';
 import { mondayContext, parseMondayContext } from './monday-job-context.mjs';
+import { isStaffDivision } from './staff-access.mjs';
 import { outlookReportConfig, sendOutlookReport, MAX_OUTLOOK_REPORT_PDF_BYTES } from './outlook-report.mjs';
 
 const UUID=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -36,7 +37,9 @@ export function settings(env, { mondayOAuth, staffAccess } = {}){
     (!config.monday&&!config.mondayOAuth)||!/^\d{4}-\d{2}$/.test(config.version??''))throw fail(503,'Pilot configuration is incomplete.');
  if(config.lookupOnly&&(config.production||config.gmail||config.sendEnabled||config.outlookReport||config.clientSecret||config.advisoryEnv.PILOT_ENABLE_AI==='true'))throw fail(503,'Write and external advisory providers must be disabled for read-only mode.');
  if(config.mondayOAuth&&(!config.lookupOnly||config.monday||!['begin','callback','accessToken'].every(k=>typeof config.mondayOAuth[k]==='function')))throw fail(503,'OAuth requires read-only mode with no static token.');
- if(config.staffAccess&&(!config.lookupOnly||!['role','roster','setEnabled'].every(k=>typeof config.staffAccess[k]==='function')))throw fail(503,'Invalid staff access configuration.');
+ if(!config.staffAccess&&config.contextBoards.some(board=>board.division))throw fail(503,'Division lookup requires verified staff access.');
+ if(config.staffAccess&&(!config.lookupOnly||!config.mondayOAuth||!['authority','roster','setEnabled'].every(k=>typeof config.staffAccess[k]==='function')||
+    !config.contextBoards.every(board=>isStaffDivision(board.division))))throw fail(503,'Division access requires per-user Monday sign-in and explicitly assigned lookup boards.');
  if(config.lookupOnly&&(!config.contextBoards.length||!/^https:\/\/[a-z0-9-]+\.monday\.com$/.test(config.mondayOrigin??'')))throw fail(503,'Approved lookup boards and workspace are required.');
  if(config.production&&!config.outlookReport)throw fail(503,'Production requires the dedicated Outlook report mailbox.');
  if(config.gmail&&config.sendEnabled)throw fail(503,'Choose one pilot email provider. Disable the other sender.');
@@ -93,9 +96,23 @@ export function service(config, request=fetch){
   }
   const jwk=jwkCache.keys.find(k=>k.kid===header.kid&&k.kty==='RSA'&&(!k.use||k.use==='sig'));
   if(!jwk||!verify('RSA-SHA256',Buffer.from(a+'.'+b),createPublicKey({key:jwk,format:'jwk'}),Buffer.from(c,'base64url')))throw fail(401,'Sign-in could not be verified.');
-  const role=config.staffAccess?await config.staffAccess.role(claims.oid):'member';
-  if(!['owner','member'].includes(role))throw fail(403,'This work identity is not approved for CylinderIQ.');
-  return {jwt:m[1],oid:claims.oid.toLowerCase(),role};
+  const scope=config.staffAccess?await config.staffAccess.authority(claims.oid):{role:'member',divisions:[]};
+  if(!['owner','member'].includes(scope?.role)||!Array.isArray(scope.divisions)||!scope.divisions.every(isStaffDivision)||
+     (config.staffAccess&&!scope.divisions.length))throw fail(403,'This work identity is not approved for Carol Lake Inspects.');
+  return {jwt:m[1],oid:claims.oid.toLowerCase(),role:scope.role,divisions:scope.divisions};
+ }
+ function divisionScope(headers,who){
+  const division=headers['x-cylinderiq-division'];
+  if(!config.staffAccess){
+   // An explicitly division-aware client must not fall through to legacy pilot access.
+   if(division!==undefined)throw fail(503,'Division access is not configured.');
+   return config;
+  }
+  if(!isStaffDivision(division))throw fail(400,'Select a verified division.');
+  if(!who.divisions.includes(division))throw fail(403,'This division is not approved for your account.');
+  const contextBoards=config.contextBoards.filter(board=>board.division===division);
+  if(!contextBoards.length)throw fail(503,'Lookup is not configured for this division.');
+  return {...config,contextBoards};
  }
  const mdHeaders={Authorization:config.monday,'API-Version':config.version};
  const lookupContext=mondayContext(config,(query,variables)=>checked('https://api.monday.com/v2',{method:'POST',
@@ -281,14 +298,14 @@ export function service(config, request=fetch){
   for await(const chunk of req){n+=chunk.length;if(n>max)throw fail(413,'Attachment too large.');chunks.push(chunk)}
   return Buffer.concat(chunks);
  }
- async function oauthContext(e2,subject){
+ async function oauthContext(e2,subject,contextConfig){
   const getToken=async rejected=>{
    try{return await config.mondayOAuth.accessToken(subject,rejected)}
    catch(e){if(e.code==='monday_reauthorize')throw fail(428,'Connect your Monday account to continue.');throw e}
   };
   if(!safeId(e2,E2))throw fail(400,'Enter a valid E2 job number.');
   let token=await getToken();
-  return mondayContext(config,async(query,variables)=>{
+  return mondayContext(contextConfig,async(query,variables)=>{
    const send=()=>doFetch('https://api.monday.com/v2',{method:'POST',headers:{Authorization:'Bearer '+token,
     'API-Version':config.version,'Content-Type':'application/json'},body:JSON.stringify({query,variables})});
    let r=await send();
@@ -310,11 +327,16 @@ export function service(config, request=fetch){
    }
    if(req.method==='POST'&&req.url==='/v1/monday/oauth/start'&&config.mondayOAuth){
     const who=await auth(req.headers.authorization);
+    divisionScope(req.headers,who);
     return reply(200,{url:await config.mondayOAuth.begin(who.oid)});
+   }
+   if(req.method==='POST'&&config.staffAccess&&req.url==='/v1/staff/access/me'){
+    const {oid,role,divisions}=await auth(req.headers.authorization);
+    return reply(200,{oid,role,divisions:divisions.filter(division=>config.contextBoards.some(board=>board.division===division))});
    }
    if(req.method==='POST'&&config.staffAccess&&['/v1/staff/access/list','/v1/staff/access/set'].includes(req.url)){
     const who=await auth(req.headers.authorization);
-    if(who.role!=='owner')throw fail(403,'Only the CylinderIQ owner can manage staff access.');
+    if(who.role!=='owner')throw fail(403,'Only the Carol Lake Inspects owner can manage staff access.');
     if(req.url.endsWith('/list'))return reply(200,{staff:await config.staffAccess.roster()});
     let data;try{data=JSON.parse(await readBytes(req,4096))}catch(e){if(e.status)throw e;throw fail(400,'Invalid request.')}
     if(!safeId(data?.oid,UUID)||typeof data.enabled!=='boolean')throw fail(400,'Choose an employee and access setting.');
@@ -337,7 +359,10 @@ export function service(config, request=fetch){
    const payload=await readBytes(req,3_000_000);
    let input;try{input=JSON.parse(payload)}catch{throw fail(400,'Invalid JSON.')}
    if(!input||Array.isArray(input)||typeof input!=='object')throw fail(400,'Invalid request.');
-   if(req.url==='/v1/job/context')return reply(200,await (config.mondayOAuth?oauthContext(input.e2,who.oid):lookupContext(input.e2)));
+   if(req.url==='/v1/job/context'){
+    const scoped=divisionScope(req.headers,who);
+    return reply(200,await (config.mondayOAuth?oauthContext(input.e2,who.oid,scoped):lookupContext(input.e2)));
+   }
    if(req.url==='/v1/job/lookup'){const j=await job(input.e2);return reply(200,{e2:input.e2,id:j.id,title:j.title})}
    if(req.url==='/v1/advisory')return reply(200,await advisory(input));
    if(req.url==='/v1/history/read')return reply(200,await lookupHistory(input));

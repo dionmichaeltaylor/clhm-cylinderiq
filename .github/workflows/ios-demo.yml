@@ -1,13 +1,13 @@
-name: Verify CylinderIQ preset Gmail sender and owner access
+name: Build Carol Lake Inspects CLHM preview
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, clhm-first-preview]
     paths: ['.github/workflows/ios-demo.yml']
 permissions:
   contents: read
 concurrency:
-  group: cylinderiq-device-demo
+  group: cylinderiq-device-demo-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   build:
@@ -35,7 +35,7 @@ jobs:
       - name: Save unsigned artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: CylinderIQ-workbench-unsigned
+          name: Carol-Lake-Inspects-CLHM-unsigned
           path: build/CylinderIQ-unsigned.ipa
           if-no-files-found: error
           retention-days: 7

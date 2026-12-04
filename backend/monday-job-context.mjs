@@ -1,3 +1,4 @@
+import {isStaffDivision} from './staff-access.mjs';
 const ID=/^[1-9][0-9]{0,19}$/;
 const COL=/^[a-zA-Z0-9_]{1,60}$/;
 const E2=/^[0-9]{5}(?:-[0-9]{2})?$/;
@@ -36,9 +37,11 @@ export function parseMondayContext(env){
  const seen=new Set();
  return input.map(x=>{
   if(!x||typeof x.id!=='string'||!ID.test(x.id)||seen.has(x.id)||typeof x.e2!=='string'||!COL.test(x.e2)||
-     fields.some(k=>x[k]!==undefined&&(typeof x[k]!=='string'||!COL.test(x[k]))))throw rejected(503,'Monday lookup boards are not valid.');
+     fields.some(k=>x[k]!==undefined&&(typeof x[k]!=='string'||!COL.test(x[k])))||
+     (x.division!==undefined&&!isStaffDivision(x.division)))throw rejected(503,'Monday lookup boards are not valid.');
   seen.add(x.id);
   const o={id:x.id, customerLabel:text(x.customerLabel,90)||null};
+  if(x.division)o.division=x.division;
   for(const k of fields)if(x[k])o[k]=x[k];
   return o;
  });

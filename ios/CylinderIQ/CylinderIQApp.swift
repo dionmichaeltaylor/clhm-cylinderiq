@@ -4,85 +4,430 @@ import WebKit
 import AuthenticationServices
 import CryptoKit
 
-@main
-struct CylinderIQApp: App {
-    private enum Sheet: String, Identifiable {
-        case delivery, reportLibrary, voice
-        var id: String { rawValue }
+private enum InspectionDivision: String, CaseIterable, Identifiable, Decodable, Hashable {
+    case clmw, clhm
+    var id: String { rawValue }
+    var name: String {
+        switch self {
+        case .clmw: return "Carol Lake Metal Works"
+        case .clhm: return "Carol Lake Hydraulics and Machining"
+        }
     }
-    @State private var sheet: Sheet?
-    @State private var requestedJob: String?
-    @State private var reopenedInspection: String?
-    @State private var selectedMondayJob: MondayJobReadout?
-    @StateObject private var reportStore = ReportArchiveStore.shared
-    @StateObject private var jobDirectory = DeliveryPilot()
-    private let navy = Color(red: 0.063, green: 0.106, blue: 0.133)
-
-    var body: some Scene {
-        WindowGroup {
-            CylinderWorkbench(requestedJob: $requestedJob, reopenedInspection: $reopenedInspection, selectedMondayJob: $selectedMondayJob)
-                .safeAreaInset(edge: .top, spacing: 0) {
-                    HStack(spacing: 16) {
-                        if let mark = UIImage(named: "CylinderIQMark") {
-                            Image(uiImage: mark).resizable().frame(width: 28, height: 28)
-                                .clipShape(RoundedRectangle(cornerRadius: 6)).accessibilityHidden(true)
-                        }
-                        Text("CylinderIQ").font(.headline).foregroundStyle(.white)
-                        Spacer(minLength: 0)
-                        Button { sheet = .reportLibrary } label: {
-                            Label("Reports", systemImage: "folder").labelStyle(.iconOnly).frame(minWidth: 42, minHeight: 44)
-                        }.accessibilityLabel("Saved reports")
-                        Button { sheet = .delivery } label: {
-                            Label("Delivery", systemImage: "tray.and.arrow.up").labelStyle(.iconOnly).frame(minWidth: 42, minHeight: 44)
-                        }.accessibilityLabel("Report delivery")
-                        Button { sheet = .voice } label: {
-                            Label("Ask", systemImage: "mic").frame(minHeight: 44)
-                        }.accessibilityLabel("Voice lookup")
-                    }
-                    .tint(Color(red: 0.48, green: 0.89, blue: 0.77))
-                    .padding(.horizontal, 14)
-                    .background(navy)
-                }
-                .background(navy)
-                .statusBarHidden(false)
-                .sheet(item: $sheet) { active in
-                    switch active {
-                    case .delivery: DeliveryPilotView()
-                    case .reportLibrary:
-                        ReportLibraryView(store: reportStore, canDeliver: DeliveryConfig.bundled?.productionEnabled == true,
-                                          onResume: { snapshot in sheet = nil; reopenedInspection = snapshot })
-                    case .voice:
-                        JobVoiceLookupView(records: reportStore.reports.filter { !$0.metadata.isSample }.map { report in
-                            let m = report.metadata
-                            return JobVoiceRecord(id: report.id, jobNumber: m.job, arrivalDate: m.arrival,
-                                                  cylinderType: m.cylinderType, unit: m.unit, serial: m.serial, customer: m.customer, savedAt: report.savedAt)
-                        }, onOpenJob: { job in
-                            sheet = nil
-                            requestedJob = job
-                        }, onMondayLookup: jobDirectory.config?.mondayLookupEnabled == true ? { job in
-                            try await jobDirectory.readMondayJobContext(job)
-                        } : nil, onStartFromMonday: { card in
-                            sheet = nil
-                            selectedMondayJob = card
-                        })
-                    }
-                }
+    var asset: String {
+        switch self {
+        case .clmw: return "CarolLakeMetalWorksLogo"
+        case .clhm: return "CarolLakeHydraulicsMachiningLogo"
+        }
+    }
+    var symbol: String { self == .clmw ? "gearshape.2" : "wrench.and.screwdriver" }
+    var accent: Color {
+        switch self {
+        case .clmw: return Color(red: 0.58, green: 0.77, blue: 0.98)
+        case .clhm: return Color(red: 0.48, green: 0.89, blue: 0.77)
         }
     }
 }
 
+private let inspectionNavy = Color(red: 0.063, green: 0.106, blue: 0.133)
+
+@main
+@MainActor
+struct CylinderIQApp: App {
+    var body: some Scene {
+        WindowGroup { InspectionLaunch() }
+    }
+}
+
+@MainActor
+private struct InspectionLaunch: View {
+    @StateObject private var pilot = DeliveryPilot()
+    @State private var booting = true
+    @State private var preview = false
+    @State private var sceneNeedsRecheck = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some View {
+        ZStack {
+            inspectionNavy.ignoresSafeArea()
+            if booting {
+                InspectionBootScreen()
+                    .transition(reduceMotion ? .identity : .opacity)
+            } else if scenePhase != .active || (sceneNeedsRecheck && pilot.selectedDivision != nil) {
+                Color.clear.accessibilityHidden(true)
+            } else if let division = pilot.selectedDivision, let account = pilot.accessIdentity {
+                DivisionWorkspace(division: division, account: account.oid, owner: account.role == "owner",
+                                  pilot: pilot, onExit: { pilot.leaveDivision() })
+                    .id(account.oid.uuidString + ":" + division.id)
+            } else if preview {
+                DivisionWorkspace(division: .clhm, account: nil, owner: false, pilot: pilot,
+                                  onExit: { preview = false })
+                    .id("sample-workspace")
+            } else {
+                chooser
+            }
+        }
+        .task {
+            if !reduceMotion {
+                // This is a very short brand reveal, never a fake network progress indicator.
+                try? await Task.sleep(for: .milliseconds(880))
+            }
+            guard !Task.isCancelled else { return }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) { booting = false }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background && pilot.selectedDivision != nil { sceneNeedsRecheck = true }
+            if phase == .active && sceneNeedsRecheck {
+                Task {
+                    await pilot.recheckWorkspace()
+                    sceneNeedsRecheck = false
+                }
+            }
+        }
+    }
+
+    private var chooser: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                HStack(spacing: 12) {
+                    Image(systemName: "checkmark.shield")
+                        .font(.title2.bold())
+                        .foregroundStyle(InspectionDivision.clhm.accent)
+                        .accessibilityHidden(true)
+                    Text("Carol Lake Inspects").font(.title2.bold())
+                }
+                VStack(alignment: .leading, spacing: 7) {
+                    Text("Choose your company").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+                    Text(pilot.accessIdentity == nil
+                         ? "Sign in with your work account. Your account determines which company you can open."
+                         : "Only companies authorized for your work account can be opened.")
+                        .foregroundStyle(.white.opacity(0.75))
+                }
+                ForEach(InspectionDivision.allCases) { division in
+                    let allowed = division == .clhm && pilot.accessIdentity?.divisions.contains(division) == true
+                    Button {
+                        Task { await pilot.openDivision(division) }
+                    } label: {
+                        HStack(spacing: 14) {
+                            DivisionLogo(division: division, height: 45)
+                                .frame(width: 83, height: 52)
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(division.name).font(.headline)
+                                Text(division == .clmw ? "Coming later" : pilot.accessIdentity == nil ? "Work sign-in required" : allowed ? "Open workspace" : "Not assigned")
+                                    .font(.caption).foregroundStyle(.white.opacity(0.73))
+                            }
+                            Spacer(minLength: 4)
+                            Image(systemName: allowed ? "chevron.right" : "lock")
+                                .foregroundStyle(division.accent).accessibilityHidden(true)
+                        }
+                        .padding(14)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(.white.opacity(allowed ? 0.105 : 0.06), in: RoundedRectangle(cornerRadius: 16))
+                        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(division.accent.opacity(allowed ? 0.7 : 0.22)))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!allowed || pilot.busy)
+                    .accessibilityHint(allowed ? "Opens the authorized company workspace" : "This company is locked")
+                }
+                if pilot.config?.staffAccessEnabled == true {
+                    if pilot.accessIdentity == nil {
+                        Button {
+                            Task { await pilot.verifyWorkAccount() }
+                        } label: {
+                            Label(pilot.busy ? "Checking access…" : "Sign in with work account", systemImage: "person.badge.key")
+                                .frame(maxWidth: .infinity, minHeight: 41)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(InspectionDivision.clhm.accent)
+                        .foregroundStyle(.black)
+                        .disabled(pilot.busy)
+                    } else {
+                        Button("Sign out", role: .destructive) { pilot.endWorkspaceSession() }
+                            .disabled(pilot.busy)
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Label("Work sign-in isn’t connected in this build.", systemImage: "lock")
+                            .foregroundStyle(.white.opacity(0.75))
+                        Button("Explore sample inspection") { preview = true }
+                            .buttonStyle(.bordered)
+                            .tint(InspectionDivision.clhm.accent)
+                    }
+                }
+                if !pilot.workspaceNotice.isEmpty {
+                    Text(pilot.workspaceNotice).font(.footnote).foregroundStyle(.white.opacity(0.85))
+                        .accessibilityIdentifier("workspace-notice")
+                }
+            }
+            .frame(maxWidth: 570, alignment: .leading)
+            .padding(.horizontal, 24).padding(.vertical, 34)
+            .frame(maxWidth: .infinity)
+        }
+        .foregroundStyle(.white)
+        .accessibilityIdentifier("company-picker")
+    }
+}
+
+private struct DivisionLogo: View {
+    let division: InspectionDivision
+    let height: CGFloat
+    var body: some View {
+        if let mark = UIImage(named: division.asset) {
+            Image(uiImage: mark)
+                .resizable()
+                .scaledToFit()
+                .padding(6)
+                .frame(maxWidth: .infinity)
+                .frame(height: height)
+                .background(Color.black.opacity(0.36), in: RoundedRectangle(cornerRadius: 8))
+                .accessibilityLabel(division.name)
+        } else {
+            // A text fallback identifies the division without inventing a company logo.
+            Text(division.rawValue.uppercased())
+                .font(.caption.weight(.heavy).monospaced())
+                .tracking(1.5)
+                .foregroundStyle(division.accent)
+                .frame(maxWidth: .infinity)
+                .frame(height: height)
+                .background(.white.opacity(0.075), in: RoundedRectangle(cornerRadius: 8))
+                .accessibilityLabel(division.name)
+        }
+    }
+}
+
+private struct InspectionBootScreen: View {
+    @State private var aligned = false
+    @State private var scan = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var body: some View {
+        GeometryReader { geometry in
+            let travel = min(geometry.size.width * 0.55, 230)
+            ZStack {
+                inspectionNavy
+                VStack(spacing: 15) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 20)
+                            .strokeBorder(.white.opacity(0.13), lineWidth: 1)
+                            .frame(width: 76, height: 76)
+                            .rotationEffect(.degrees(aligned || reduceMotion ? 0 : -32))
+                        Image(systemName: "checkmark.shield")
+                            .font(.system(size: 36, weight: .semibold))
+                            .foregroundStyle(InspectionDivision.clhm.accent)
+                            .scaleEffect(aligned || reduceMotion ? 1 : 0.72)
+                    }
+                    Text("Carol Lake Inspects")
+                        .font(.system(.largeTitle, design: .rounded, weight: .bold))
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.white)
+                        .offset(y: aligned || reduceMotion ? 0 : 12)
+                    ZStack {
+                        Capsule().fill(.white.opacity(0.10)).frame(width: 230, height: 2)
+                        if !reduceMotion {
+                            Capsule().fill(InspectionDivision.clhm.accent)
+                                .frame(width: 56, height: 2)
+                                .offset(x: scan ? 142 : -142)
+                                .frame(width: 230, height: 2)
+                                .clipped()
+                        }
+                    }
+                    .accessibilityHidden(true)
+                    HStack(spacing: 11) {
+                        DivisionLogo(division: .clmw, height: 44)
+                            .offset(x: aligned || reduceMotion ? 0 : -travel)
+                        DivisionLogo(division: .clhm, height: 44)
+                            .offset(x: aligned || reduceMotion ? 0 : travel)
+                    }.frame(maxWidth: 286)
+                }
+                .padding(18)
+            }
+        }
+        .ignoresSafeArea()
+        .accessibilityElement(children: .combine)
+        .task {
+            guard !reduceMotion else { return }
+            withAnimation(.spring(response: 0.42, dampingFraction: 0.72)) { aligned = true }
+            try? await Task.sleep(for: .milliseconds(120))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: 0.48)) { scan = true }
+        }
+    }
+}
+
+@MainActor
+private struct DivisionWorkspace: View {
+    private enum Sheet: String, Identifiable {
+        case delivery, reports, voice
+        var id: String { rawValue }
+    }
+
+    let division: InspectionDivision
+    let account: UUID?
+    let owner: Bool
+    @ObservedObject var pilot: DeliveryPilot
+    let onExit: () -> Void
+    @State private var sheet: Sheet?
+    @State private var requestedJob: String?
+    @State private var reopenedInspection: String?
+    @State private var selectedMondayJob: MondayJobReadout?
+    @StateObject private var reportStore: ReportArchiveStore
+    private let webProfile: UUID?
+    private var isPreview: Bool { account == nil }
+
+    init(division: InspectionDivision, account: UUID?, owner: Bool, pilot: DeliveryPilot, onExit: @escaping () -> Void) {
+        self.division = division
+        self.account = account
+        self.owner = owner
+        self.pilot = pilot
+        self.onExit = onExit
+        if let account {
+            let organization = pilot.config?.tenant.uuidString.lowercased() ?? "unconfigured"
+            let profileName = "carol-lake-inspects:v1:" + organization + ":" + account.uuidString.lowercased() + ":" + division.rawValue
+            var hash = Array(SHA256.hash(data: Data(profileName.utf8)).prefix(16))
+            hash[6] = (hash[6] & 0x0f) | 0x50
+            hash[8] = (hash[8] & 0x3f) | 0x80
+            self.webProfile = UUID(uuid: (hash[0],hash[1],hash[2],hash[3],hash[4],hash[5],hash[6],hash[7],
+                                          hash[8],hash[9],hash[10],hash[11],hash[12],hash[13],hash[14],hash[15]))
+            let root = URL.applicationSupportDirectory.appending(path: "InspectionWorkspaces", directoryHint: .isDirectory)
+                .appending(path: organization, directoryHint: .isDirectory)
+                .appending(path: account.uuidString.lowercased(), directoryHint: .isDirectory)
+                .appending(path: division.rawValue, directoryHint: .isDirectory)
+            _reportStore = StateObject(wrappedValue: ReportArchiveStore(baseDirectory: root))
+        } else {
+            self.webProfile = nil
+            // Persist only synthetic archived snapshots in a separate sample-only store.
+            // The preview WebKit session is ephemeral and never opens earlier local drafts.
+            let root = URL.applicationSupportDirectory.appending(path: "InspectionWorkspaces", directoryHint: .isDirectory)
+                .appending(path: "SampleOnly", directoryHint: .isDirectory)
+            _reportStore = StateObject(wrappedValue: ReportArchiveStore(baseDirectory: root))
+        }
+    }
+
+    var body: some View {
+        Group {
+            if division == .clhm {
+                CylinderWorkbench(requestedJob: $requestedJob, reopenedInspection: $reopenedInspection,
+                                   selectedMondayJob: $selectedMondayJob, archiveStore: reportStore,
+                                   webProfile: webProfile, sampleOnly: isPreview)
+            } else {
+                VStack(spacing: 16) {
+                    DivisionLogo(division: division, height: 66).frame(maxWidth: 225)
+                    Text("Metal Works workspace").font(.title2.bold())
+                    Text("Metal Works comes later. This build focuses on Hydraulics and Machining.")
+                        .foregroundStyle(.white.opacity(0.76))
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: 430).padding(24)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .foregroundStyle(.white)
+            }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) { toolbar }
+        .background(inspectionNavy)
+        .sheet(item: $sheet) { active in
+            switch active {
+            case .delivery:
+                if isPreview { DeliveryPilotView() } else {
+                NavigationStack {
+                    List {
+                        Label("Controlled staff access", systemImage: "person.badge.key").font(.headline)
+                        Button("Load authorized employees") { Task { await pilot.manageStaffAccess() } }
+                            .disabled(pilot.busy)
+                        if !pilot.staffAccessNote.isEmpty { Text(pilot.staffAccessNote).font(.footnote) }
+                        ForEach(pilot.staffAccessRows) { person in
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(person.name)
+                                Text(person.division?.name ?? (person.role == "owner" ? "Both companies" : "No verified division"))
+                                    .font(.caption).foregroundStyle(.secondary)
+                                if person.role != "owner" {
+                                    Button(person.enabled ? "Remove access" : "Grant access") {
+                                        Task { await pilot.manageStaffAccess(person) }
+                                    }
+                                    .disabled(pilot.busy || person.division == nil)
+                                }
+                            }
+                        }
+                    }.navigationTitle("Staff Access")
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { sheet = nil } } }
+                }
+                }
+            case .reports:
+                ReportLibraryView(store: reportStore, canDeliver: false,
+                                  onResume: { snapshot in sheet = nil; reopenedInspection = snapshot })
+            case .voice:
+                JobVoiceLookupView(records: reportStore.reports.filter { $0.metadata.isSample == isPreview }.map { report in
+                    let m = report.metadata
+                    return JobVoiceRecord(id: report.id, jobNumber: m.job, arrivalDate: m.arrival,
+                                          cylinderType: m.cylinderType, unit: m.unit, serial: m.serial, customer: m.customer, savedAt: report.savedAt)
+                }, onOpenJob: { job in
+                    sheet = nil
+                    requestedJob = job
+                }, onMondayLookup: !isPreview && pilot.config?.mondayLookupEnabled == true ? { job in
+                    try await pilot.readMondayJobContext(job)
+                } : nil, onStartFromMonday: { card in
+                    sheet = nil
+                    selectedMondayJob = card
+                })
+            }
+        }
+    }
+
+    private var toolbar: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                Button(action: onExit) {
+                    Image(systemName: "chevron.backward").frame(minWidth: 44, minHeight: 44)
+                }.accessibilityLabel(isPreview ? "Close sample preview" : "Choose another company")
+                Text(isPreview ? "Sample inspection" : division.name)
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                    .lineLimit(1).minimumScaleFactor(0.75)
+                Spacer(minLength: 0)
+                if isPreview {
+                    Button { sheet = .delivery } label: {
+                        Image(systemName: "tray.and.arrow.up").frame(minWidth: 44, minHeight: 44)
+                    }.accessibilityLabel("Preview report delivery")
+                }
+                if owner {
+                    Button { sheet = .delivery } label: {
+                        Image(systemName: "person.badge.key").frame(minWidth: 44, minHeight: 44)
+                    }.accessibilityLabel("Manage staff access")
+                }
+                if division == .clhm {
+                    Button { sheet = .reports } label: {
+                        Image(systemName: "folder").frame(minWidth: 44, minHeight: 44)
+                    }.accessibilityLabel("Saved reports")
+                    Button { sheet = .voice } label: {
+                        Image(systemName: "mic").frame(minWidth: 44, minHeight: 44)
+                    }.accessibilityLabel("Voice lookup")
+                }
+            }
+            if isPreview {
+                Label("Sample data only. No customer reports or live connections.", systemImage: "eye")
+                    .font(.caption).foregroundStyle(.white.opacity(0.78)).padding(.bottom, 8)
+            }
+        }
+        .tint(division.accent)
+        .padding(.horizontal, 10)
+        .background(inspectionNavy)
+    }
+}
+
+@MainActor
 struct CylinderWorkbench: UIViewRepresentable {
     @Binding var requestedJob: String?
     @Binding var reopenedInspection: String?
     @Binding var selectedMondayJob: MondayJobReadout?
-    func makeCoordinator() -> Coordinator { Coordinator() }
+    let archiveStore: ReportArchiveStore
+    let webProfile: UUID?
+    let sampleOnly: Bool
+    func makeCoordinator() -> Coordinator { Coordinator(archiveStore: archiveStore, sampleOnly: sampleOnly) }
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
-        config.websiteDataStore = .default()
+        config.websiteDataStore = webProfile.map { WKWebsiteDataStore(forIdentifier: $0) } ?? .nonPersistent()
         config.defaultWebpagePreferences.allowsContentJavaScript = true
         config.allowsInlineMediaPlayback = true
-        config.applicationNameForUserAgent = "CylinderIQ"
+        config.applicationNameForUserAgent = "CarolLakeInspects"
         let bridge = config.userContentController
         bridge.add(context.coordinator, name: "printCylinderIQ")
         bridge.add(context.coordinator, name: "archiveCylinderIQ")
@@ -105,7 +450,7 @@ struct CylinderWorkbench: UIViewRepresentable {
             context.coordinator.reportWebView = view
             view.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent())
         } else {
-            view.loadHTMLString("<h1>CylinderIQ resources are missing</h1>", baseURL: nil)
+            view.loadHTMLString("<h1>Carol Lake Inspects resources are missing</h1>", baseURL: nil)
         }
         return view
     }
@@ -148,9 +493,17 @@ struct CylinderWorkbench: UIViewRepresentable {
         view.navigationDelegate = nil
     }
 
+    @MainActor
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
         var bundleRoot: URL?
         weak var reportWebView: WKWebView?
+        private let archiveStore: ReportArchiveStore
+        private let sampleOnly: Bool
+
+        init(archiveStore: ReportArchiveStore, sampleOnly: Bool) {
+            self.archiveStore = archiveStore
+            self.sampleOnly = sampleOnly
+        }
 
         private class PDFPages: UIPrintPageRenderer {
             override var paperRect: CGRect { CGRect(x: 0, y: 0, width: 612, height: 792) }
@@ -177,6 +530,8 @@ struct CylinderWorkbench: UIViewRepresentable {
                   let job = payload["job"] as? String, let source = payload["sourceID"] as? String,
                   key == source + ":" + kindName + ":" + String(revision),
                   job.range(of: #"^[0-9]{5}(-[0-9]{2})?$"#, options: .regularExpression) != nil else { finish(false); return }
+            let sample = job == "00000" || job.hasPrefix("00000-")
+            guard !sampleOnly || sample else { finish(false); return }
             let formatter = UIMarkupTextPrintFormatter(markupText: """
                 <!doctype html><html><head><meta charset="utf-8"><style>
                 body{font:10pt -apple-system;color:#14242b}h1,h2{color:#0a5d4c}
@@ -200,7 +555,7 @@ struct CylinderWorkbench: UIViewRepresentable {
                 unit:payload["unit"] as? String,customer:payload["customer"] as? String,serial:payload["serial"] as? String,
                 sourceID:source,snapshotDigest:hash,isSample:payload["isSample"] as? Bool ?? false)
             let snapshot = (payload["editorSnapshot"] as? String).flatMap { $0.utf8.count <= 9 * 1024 * 1024 ? Data($0.utf8) : nil }
-            do { _ = try ReportArchiveStore.shared.archive(pdf:pdf,metadata:meta,editableSnapshot:snapshot); finish(true) }
+            do { _ = try archiveStore.archive(pdf:pdf,metadata:meta,editableSnapshot:snapshot); finish(true) }
             catch { finish(false) }
         }
 
@@ -212,11 +567,11 @@ struct CylinderWorkbench: UIViewRepresentable {
                 saveArchive(payload, view: view)
                 return
             }
-            guard message.name == "printCylinderIQ", let html = message.body as? String,
+            guard !sampleOnly, message.name == "printCylinderIQ", let html = message.body as? String,
                   html.utf8.count < 16_000_000 else { return }
             let printer = UIPrintInteractionController.shared
             let info = UIPrintInfo(dictionary: nil)
-            info.jobName = "CylinderIQ inspection"
+            info.jobName = "Carol Lake Inspects report"
             info.outputType = .general
             printer.printInfo = info
             let formatter = UIMarkupTextPrintFormatter(markupText: """
@@ -235,7 +590,7 @@ struct CylinderWorkbench: UIViewRepresentable {
             guard frame.isMainFrame, let presenter = webView.window?.rootViewController else {
                 completionHandler(false); return
             }
-            let dialog = UIAlertController(title: "CylinderIQ", message: message, preferredStyle: .alert)
+            let dialog = UIAlertController(title: "Carol Lake Inspects", message: message, preferredStyle: .alert)
             dialog.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in completionHandler(false) })
             dialog.addAction(UIAlertAction(title: "Continue", style: .destructive) { _ in completionHandler(true) })
             presenter.present(dialog, animated: true)
@@ -328,10 +683,21 @@ private struct StaffAccessRow: Decodable, Identifiable {
     let name: String
     let role: String
     let enabled: Bool
+    let division: InspectionDivision?
     var id: UUID { oid }
 }
 
+private struct InspectionAccessIdentity: Decodable {
+    let oid: UUID
+    let role: String
+    let divisions: [InspectionDivision]
+}
+
 @MainActor private final class DeliveryPilot: NSObject, ObservableObject, ASWebAuthenticationPresentationContextProviding {
+    @Published private(set) var accessIdentity: InspectionAccessIdentity?
+    @Published private(set) var selectedDivision: InspectionDivision?
+    @Published private(set) var workspaceNotice = ""
+    private var workspaceBearer: String?
     @Published var busy = false
     @Published var note = ""
     @Published var monday = "Not run"
@@ -374,23 +740,27 @@ private struct StaffAccessRow: Decodable, Identifiable {
         var c = URLComponents(); c.queryItems = items
         return (c.percentEncodedQuery ?? "").replacingOccurrences(of: "+", with: "%2B")
     }
-    private func authorize(_ config: DeliveryConfig) async throws -> String {
+    private func authorize(_ config: DeliveryConfig, chooseWorkAccount: Bool = false) async throws -> String {
         let verifier = (UUID().uuidString + UUID().uuidString).lowercased()
         let challenge = base64url(Data(SHA256.hash(data: Data(verifier.utf8))))
         let state = UUID().uuidString
         let client = config.mobile.uuidString.lowercased()
         func item(_ n: String, _ v: String) -> URLQueryItem { URLQueryItem(name: n, value: v) }
-        guard let auth = URL(string: config.authOrigin + "authorize?" + encode([
+        var authItems = [
             item("client_id",client),item("response_type","code"),item("response_mode","query"),
             item("redirect_uri",config.redirect),item("scope",config.scope),
             item("state",state),item("code_challenge",challenge),item("code_challenge_method","S256")
-        ])), let tokenURL = URL(string: config.authOrigin + "token") else { throw Failure() }
+        ]
+        if chooseWorkAccount { authItems.append(item("prompt", "select_account")) }
+        guard let auth = URL(string: config.authOrigin + "authorize?" + encode(authItems)),
+              let tokenURL = URL(string: config.authOrigin + "token") else { throw Failure() }
         let callback: URL = try await withCheckedThrowingContinuation { continuation in
             let session = ASWebAuthenticationSession(url: auth, callbackURLScheme: "cylinderiq-clhm-auth") { url, error in
                 if let url { continuation.resume(returning: url) }
                 else { continuation.resume(throwing: error ?? Failure()) }
             }
             session.presentationContextProvider = self
+            session.prefersEphemeralWebBrowserSession = chooseWorkAccount
             browser = session
             if !session.start() { continuation.resume(throwing: Failure()) }
         }
@@ -536,14 +906,99 @@ private struct StaffAccessRow: Decodable, Identifiable {
         }
     }
 
-    func manageStaffAccess(_ change: StaffAccessRow? = nil) async {
+    private func checkWorkAccess(_ config: DeliveryConfig, bearer: String) async throws -> InspectionAccessIdentity {
+        let url = config.origin.appendingPathComponent("v1").appendingPathComponent("staff")
+            .appendingPathComponent("access").appendingPathComponent("me")
+        var request = URLRequest(url: url, timeoutInterval: 15)
+        request.httpMethod = "POST"
+        request.setValue("Bearer " + bearer, forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = Data("{}".utf8)
+        let (data, response) = try await http.data(for: request)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Failure() }
+        let identity = try JSONDecoder().decode(InspectionAccessIdentity.self, from: data)
+        guard identity.role == "owner" || identity.role == "member",
+              Set(identity.divisions).count == identity.divisions.count,
+              identity.role == "owner" || identity.divisions.count <= 1 else { throw Failure() }
+        return identity
+    }
+
+    func verifyWorkAccount() async {
         guard let config, config.staffAccessEnabled == true, !busy else { return }
+        busy = true
+        workspaceNotice = ""
+        defer { busy = false; browser = nil }
+        do {
+            let token = try await authorize(config, chooseWorkAccount: true)
+            let identity = try await checkWorkAccess(config, bearer: token)
+            try Task.checkCancellation()
+            workspaceBearer = token
+            accessIdentity = identity
+            if !identity.divisions.contains(.clhm) {
+                workspaceNotice = "Your account has no Hydraulics and Machining workspace access in this build."
+            }
+        } catch {
+            endWorkspaceSession()
+            workspaceNotice = "Your company access couldn’t be verified. Try signing in again or contact your app owner."
+        }
+    }
+
+    func openDivision(_ division: InspectionDivision) async {
+        guard division == .clhm, let config, let bearer = workspaceBearer, let previous = accessIdentity,
+              previous.divisions.contains(division), !busy else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            let verified = try await checkWorkAccess(config, bearer: bearer)
+            try Task.checkCancellation()
+            guard verified.oid == previous.oid, verified.divisions.contains(division) else { throw Failure() }
+            accessIdentity = verified
+            selectedDivision = division
+            workspaceNotice = ""
+        } catch {
+            endWorkspaceSession()
+            workspaceNotice = "Your company access couldn’t be verified. Sign in again to open a workspace."
+        }
+    }
+
+    func recheckWorkspace() async {
+        guard let selected = selectedDivision, let config, let bearer = workspaceBearer, let previous = accessIdentity else { return }
+        do {
+            let verified = try await checkWorkAccess(config, bearer: bearer)
+            guard workspaceBearer == bearer, selectedDivision == selected else { return }
+            guard verified.oid == previous.oid, verified.divisions.contains(selected) else { throw Failure() }
+            accessIdentity = verified
+        } catch {
+            guard workspaceBearer == bearer, selectedDivision == selected else { return }
+            endWorkspaceSession()
+            workspaceNotice = "Your session needs to be verified again. Sign in to reopen your workspace."
+        }
+    }
+
+    func leaveDivision() {
+        selectedDivision = nil
+        staffAccessRows = []
+        staffAccessNote = ""
+    }
+
+    func endWorkspaceSession() {
+        leaveDivision()
+        workspaceBearer = nil
+        accessIdentity = nil
+        ownerToken = nil
+        rosterToken = nil
+        testToken = nil
+        workspaceNotice = ""
+    }
+
+    func manageStaffAccess(_ change: StaffAccessRow? = nil) async {
+        guard let config, config.staffAccessEnabled == true, !busy,
+              accessIdentity?.role == "owner", let workToken = workspaceBearer else { return }
         busy = true
         staffAccessNote = change == nil ? "Checking owner access…" : "Saving access…"
         defer { busy = false; browser = nil }
         do {
-            let bearer: String
-            if let cached = ownerToken { bearer = cached } else { bearer = try await authorize(config) }
+            let bearer = workToken
             let url = config.origin.appendingPathComponent("v1").appendingPathComponent("staff")
                 .appendingPathComponent("access").appendingPathComponent(change == nil ? "list" : "set")
             var request = URLRequest(url: url, timeoutInterval: 20)
@@ -559,20 +1014,21 @@ private struct StaffAccessRow: Decodable, Identifiable {
             struct Staff: Decodable { let staff: [StaffAccessRow] }
             staffAccessRows = try JSONDecoder().decode(Staff.self, from: data).staff
             ownerToken = bearer
-            staffAccessNote = change == nil ? "Only verified CLHM staff appear here." : "Access updated."
+            staffAccessNote = change == nil ? "Only verified Carol Lake staff appear here." : "Access updated."
         } catch {
             ownerToken = nil
             staffAccessRows = []
-            staffAccessNote = "Access could not be verified. Sign in as the CylinderIQ owner and reload."
+            staffAccessNote = "Access could not be verified. Sign in as the Carol Lake Inspects owner and reload."
         }
     }
 
-    private func connectMonday(_ config: DeliveryConfig, workToken: String) async throws {
+    private func connectMonday(_ config: DeliveryConfig, workToken: String, division: InspectionDivision) async throws {
         let endpoint = config.origin.appendingPathComponent("v1").appendingPathComponent("monday")
             .appendingPathComponent("oauth").appendingPathComponent("start")
         var request = URLRequest(url: endpoint, timeoutInterval: 20)
         request.httpMethod = "POST"
         request.setValue("Bearer " + workToken, forHTTPHeaderField: "Authorization")
+        request.setValue(division.rawValue, forHTTPHeaderField: "X-CylinderIQ-Division")
         let (data, response) = try await http.data(for: request)
         struct Start: Decodable { let url: URL }
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Failure() }
@@ -597,28 +1053,32 @@ private struct StaffAccessRow: Decodable, Identifiable {
 
     func readMondayJobContext(_ e2: String) async throws -> [MondayJobReadout] {
         guard let config, config.mondayLookupEnabled == true,
+              let division = selectedDivision, let bearer = workspaceBearer,
+              accessIdentity?.divisions.contains(division) == true,
               e2.range(of: #"^[0-9]{5}(-[0-9]{2})?$"#, options: .regularExpression) != nil else { throw Failure() }
-        let bearer: String
-        if let cached = testToken { bearer = cached } else { bearer = try await authorize(config) }
         defer { browser = nil }
         try Task.checkCancellation()
         var request = URLRequest(url:config.origin.appendingPathComponent("v1").appendingPathComponent("job").appendingPathComponent("context"),timeoutInterval:45)
         request.httpMethod = "POST"
         request.setValue("application/json",forHTTPHeaderField:"Content-Type")
         request.setValue("Bearer " + bearer,forHTTPHeaderField:"Authorization")
+        request.setValue(division.rawValue,forHTTPHeaderField:"X-CylinderIQ-Division")
         request.httpBody = try JSONEncoder().encode(["e2":e2])
         var (data,response) = try await http.data(for:request)
         if (response as? HTTPURLResponse)?.statusCode == 428 {
-            try await connectMonday(config, workToken: bearer)
+            try await connectMonday(config, workToken: bearer, division: division)
             try Task.checkCancellation()
             (data,response) = try await http.data(for:request)
         }
         struct Reply: Decodable { let query: String; let records: [MondayJobReadout] }
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { testToken = nil; throw Failure() }
+        guard selectedDivision == division, workspaceBearer == bearer else { throw Failure() }
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+            if [401, 403].contains((response as? HTTPURLResponse)?.statusCode ?? 0) { await recheckWorkspace() }
+            throw Failure()
+        }
         let decoded = try JSONDecoder().decode(Reply.self, from:data)
         guard decoded.query == e2, decoded.records.count<=24,
               decoded.records.allSatisfy({ $0.source.scheme == "https" && $0.source.host?.hasSuffix(".monday.com") == true }) else { throw Failure() }
-        testToken = bearer
         return decoded.records
     }
 
