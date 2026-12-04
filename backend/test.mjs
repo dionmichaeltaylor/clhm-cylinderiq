@@ -28,3 +28,26 @@ assert.equal((await sender.sendInternalTest(email,u)).status,'accepted-by-outloo
 assert.equal((await sender.sendInternalTest(email,u)).status,'accepted-by-outlook');
 assert.equal(outbound,1);
 console.log('PASS: auth/config defaults, exact matches, Files receipts, retries, guarded fixed-recipient app-mailbox pilot.');
+
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+const journal=await mkdtemp(join(tmpdir(),'cylinderiq-pilot-'));
+try{
+ const enabled={...cfg,journal,sender:'inspections@clmw.ca',sendEnabled:true,mailClient:'ffffffff-ffff-ffff-ffff-ffffffffffff',mailSecret:'dummy-only'};
+ const payload={e2:cfg.job,confirmation:'RUN INTERNAL TEST',receiptId:'10000000-0000-4000-8000-000000000001',pdfBase64:'untrusted ignored',recipients:['customer@example.com']};
+ const before=[uploads,outbound];
+ await assert.rejects(service({...enabled,mailTo:['customer@example.com']},fake).submitTest(payload,u),e=>e.status===503);
+ await assert.rejects(service(enabled,fake).submitTest({...payload,e2:'12345'},u),e=>e.status===400);
+ const result=await service(enabled,fake).submitTest(payload,u);
+ assert.equal(result.monday.status,'filed');
+ assert.equal(result.email.status,'accepted-by-outlook');
+ assert.deepEqual(await service(enabled,fake).submitTest(payload,{oid:'another authorized tester'}),result);
+ assert.deepEqual([uploads,outbound],before.map(x=>x+1));
+ const broken=async (url,opt)=>{if(url.endsWith('/sendMail'))throw Error('Timeout after write');return fake(url,opt)};
+ const second={...payload,receiptId:'10000000-0000-4000-8000-000000000002'};
+ assert.equal((await service(enabled,broken).submitTest(second,u)).email.status,'verify-before-retry');
+ assert.equal((await service(enabled,fake).submitTest(second,u)).email.status,'verify-before-retry');
+ assert.equal(outbound,before[1]+1);
+ console.log('PASS: one-action fixture delivery, customer exclusion, independent results, durable no-replay after restart or ambiguous mail.');
+}finally{await rm(journal,{recursive:true,force:true})}
