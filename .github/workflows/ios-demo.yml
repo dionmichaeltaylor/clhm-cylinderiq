@@ -1,4 +1,4 @@
-name: Build Carol Lake Inspects with Save to Files
+name: Build Carol Lake Inspects with CLMW launch colors
 on:
   workflow_dispatch:
   push:
