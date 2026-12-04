@@ -1,4 +1,4 @@
-name: Build CylinderIQ iPhone and iPad (report library, voice lookup, and guarded delivery)
+name: Build CylinderIQ iPhone and iPad (editable report library, voice lookup, and guarded delivery)
 on:
   workflow_dispatch:
   push:

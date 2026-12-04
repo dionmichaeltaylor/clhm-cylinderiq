@@ -350,7 +350,7 @@ function printDocuments(mode,purpose="print"){
    const key=data.localID+':'+mode+':'+source.rev;
    pendingArchive[key]=mode;
    window.webkit.messageHandlers.archiveCylinderIQ.postMessage({
-     html:$('print').innerHTML, sourceID:data.localID, key, kind:mode, revision:source.rev, job,
+     html:$('print').innerHTML, editorSnapshot:JSON.stringify({...data,archived:{...data.archived,[key]:true}}), sourceID:data.localID, key, kind:mode, revision:source.rev, job,
      arrival:v.received, cylinderType:v.cyl, unit:v.unit, customer:v.customer, serial:v.serial, isSample:sampleRecord(source.record)
    });
  }else if(purpose==='share'&&canShare())window.webkit.messageHandlers.shareCylinderIQ.postMessage($('print').innerHTML);
@@ -365,6 +365,20 @@ window.archiveCylinderIQResult=(key,ok)=>{
  data.archived??={};
  if(ok)data.archived[key]=true;
  banner=ok?'Saved '+(mode==='package'?'complete package':mode+' PDF')+' to Reports on this device.':'Report could not be archived. Your inspection is still here; try Save PDF to Reports again.';
+ save();render();
+};
+window.reopenCylinderInspection=(encoded)=>{
+ if(typeof encoded!=='string'||encoded.length>9*1024*1024)return;
+ let restored;try{restored=JSON.parse(encoded)}catch{return}
+ if(!restored?.localID||!Array.isArray(restored.revisions)||!restored.revisions.length||!restored.values||!restored.photos||!restored.parts)return;
+ if(hasDraft()&&!locked()){
+  banner='A draft is open. Finish or discard it before reopening an archived inspection.';view='form';review=false;render();return;
+ }
+ if(hasDraft()&&data.localID!==restored.localID&&!Object.values(data.archived??{}).some(Boolean)){
+  banner='Save the current inspection to Reports before reopening a different job.';view='form';review=true;render();return;
+ }
+ data=restored;data.editing=false;view='form';review=true;index=0;pendingArchive={};
+ banner='Latest saved revision reopened. Edit & resubmit creates a new revision; older PDFs stay in Reports.';
  save();render();
 };
 window.openCylinderJob=(job)=>{

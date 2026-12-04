@@ -89,6 +89,8 @@ final class ReportArchiveStore: ObservableObject {
     private let baseOverride: URL?
     private let manifestName = "report.json"
     private let pdfName = "report.pdf"
+    private let workbenchName = "inspection.json"
+    private let maxSnapshotBytes = 9 * 1024 * 1024
     private let maximumBytes = 32 * 1024 * 1024
     private let maximumPages = 250
 
@@ -117,7 +119,7 @@ final class ReportArchiveStore: ObservableObject {
     }
 
     @discardableResult
-    func archive(pdf: Data, metadata: ArchivedReport.Metadata) throws -> ArchivedReport {
+    func archive(pdf: Data, metadata: ArchivedReport.Metadata, editableSnapshot: Data? = nil) throws -> ArchivedReport {
         let id = try identity(for: metadata)
         let root = try directory()
         let destination = root.appendingPathComponent(id, isDirectory: true)
@@ -144,6 +146,11 @@ final class ReportArchiveStore: ObservableObject {
                                   attributes: [.protectionKey: FileProtectionType.complete])
         defer { try? files.removeItem(at: stage) }
         try pdf.write(to: stage.appendingPathComponent(pdfName), options: [.atomic, .completeFileProtection])
+        if let snapshot = editableSnapshot, snapshot.count <= maxSnapshotBytes,
+           (try? JSONSerialization.jsonObject(with: snapshot)) is [String:Any] {
+            try snapshot.write(to: stage.appendingPathComponent(workbenchName),
+                               options: [.atomic, .completeFileProtection])
+        }
         let manifest = try JSONEncoder().encode(entry)
         try manifest.write(to: stage.appendingPathComponent(manifestName),
                            options: [.atomic, .completeFileProtection])
@@ -180,6 +187,28 @@ final class ReportArchiveStore: ObservableObject {
         guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
               values.isRegularFile == true, values.isSymbolicLink != true else { return nil }
         return url
+    }
+
+    func latestEditableInspection(for report: ArchivedReport) -> String? {
+        guard let sourceID = report.metadata.sourceID, let root = try? directory() else { return nil }
+        let related = reports.filter {
+            $0.metadata.sourceID == sourceID && $0.metadata.job == report.metadata.job &&
+            $0.metadata.isSample == report.metadata.isSample
+        }.sorted {
+            if $0.metadata.revision != $1.metadata.revision { return $0.metadata.revision > $1.metadata.revision }
+            return $0.savedAt > $1.savedAt
+        }
+        // Reopen only the latest revision in this lineage, never an older snapshot over a newer report.
+        guard let latest = related.first?.metadata.revision else { return nil }
+        for candidate in related where candidate.metadata.revision == latest && Self.validID(candidate.id) {
+            let url = root.appendingPathComponent(candidate.id, isDirectory: true).appendingPathComponent(workbenchName)
+            guard let v = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
+                  v.isRegularFile == true, v.isSymbolicLink != true,
+                  let n = v.fileSize, n > 0, n <= maxSnapshotBytes,
+                  let bytes = try? Data(contentsOf: url), let text = String(data: bytes, encoding: .utf8) else { continue }
+            return text
+        }
+        return nil
     }
 
     private func identity(for metadata: ArchivedReport.Metadata) throws -> String {
@@ -259,6 +288,7 @@ final class ReportArchiveStore: ObservableObject {
 struct ReportLibraryView: View {
     @ObservedObject var store: ReportArchiveStore
     var canDeliver: Bool = false
+    var onResume: ((String) -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
 
@@ -298,7 +328,7 @@ struct ReportLibraryView: View {
                     Section {
                         ForEach(filtered) { report in
                             NavigationLink {
-                                ArchivedReportView(report: report, store: store, canDeliver: canDeliver)
+                                ArchivedReportView(report: report, store: store, canDeliver: canDeliver, onResume: onResume)
                             } label: {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Label(report.jobLabel, systemImage: report.metadata.kind.symbol)
@@ -340,6 +370,8 @@ private struct ArchivedReportView: View {
     let report: ArchivedReport
     @ObservedObject var store: ReportArchiveStore
     let canDeliver: Bool
+    let onResume: ((String) -> Void)?
+    @State private var resumeError = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -363,6 +395,12 @@ private struct ArchivedReportView: View {
             }
             .padding()
             Divider()
+            if let onResume {
+                Button("Reopen latest inspection revision") {
+                    if let snapshot = store.latestEditableInspection(for: report) { onResume(snapshot) }
+                    else { resumeError = true }
+                }.padding(.horizontal).padding(.bottom, 8)
+            }
             if let url = store.pdfURL(for: report) {
                 if canDeliver && !report.metadata.isSample {
                     NavigationLink("File and email internally") { ArchivedReportDeliveryView(report: report, url: url) }
@@ -378,6 +416,11 @@ private struct ArchivedReportView: View {
         }
         .navigationTitle(report.jobLabel)
         .navigationBarTitleDisplayMode(.inline)
+        .alert("Editable record unavailable", isPresented: $resumeError) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("The latest PDF is still saved. This report does not have a compatible editable record.")
+        }
     }
 }
 

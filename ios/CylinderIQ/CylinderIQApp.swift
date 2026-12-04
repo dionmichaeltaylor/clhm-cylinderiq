@@ -12,12 +12,13 @@ struct CylinderIQApp: App {
     }
     @State private var sheet: Sheet?
     @State private var requestedJob: String?
+    @State private var reopenedInspection: String?
     @StateObject private var reportStore = ReportArchiveStore.shared
     private let navy = Color(red: 0.063, green: 0.106, blue: 0.133)
 
     var body: some Scene {
         WindowGroup {
-            CylinderWorkbench(requestedJob: $requestedJob)
+            CylinderWorkbench(requestedJob: $requestedJob, reopenedInspection: $reopenedInspection)
                 .safeAreaInset(edge: .top, spacing: 0) {
                     HStack(spacing: 16) {
                         if let mark = UIImage(named: "CylinderIQMark") {
@@ -45,7 +46,9 @@ struct CylinderIQApp: App {
                 .sheet(item: $sheet) { active in
                     switch active {
                     case .delivery: DeliveryPilotView()
-                    case .reportLibrary: ReportLibraryView(store: reportStore, canDeliver: DeliveryConfig.bundled?.productionEnabled == true)
+                    case .reportLibrary:
+                        ReportLibraryView(store: reportStore, canDeliver: DeliveryConfig.bundled?.productionEnabled == true,
+                                          onResume: { snapshot in sheet = nil; reopenedInspection = snapshot })
                     case .voice:
                         JobVoiceLookupView(records: reportStore.reports.filter { !$0.metadata.isSample }.map { report in
                             let m = report.metadata
@@ -63,6 +66,7 @@ struct CylinderIQApp: App {
 
 struct CylinderWorkbench: UIViewRepresentable {
     @Binding var requestedJob: String?
+    @Binding var reopenedInspection: String?
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> WKWebView {
@@ -99,6 +103,15 @@ struct CylinderWorkbench: UIViewRepresentable {
     }
 
     func updateUIView(_ view: WKWebView, context: Context) {
+        if let snapshot = reopenedInspection {
+            DispatchQueue.main.async {
+                guard reopenedInspection == snapshot else { return }
+                reopenedInspection = nil
+                view.callAsyncJavaScript("window.reopenCylinderInspection(snapshot)", arguments: ["snapshot": snapshot],
+                                         in: nil, in: .page, completionHandler: nil)
+            }
+            return
+        }
         guard let e2 = requestedJob,
               e2.range(of: #"^[0-9]{5}(-[0-9]{2})?$"#, options: .regularExpression) != nil else { return }
         DispatchQueue.main.async {
@@ -166,7 +179,8 @@ struct CylinderWorkbench: UIViewRepresentable {
                 arrival:payload["arrival"] as? String,cylinderType:payload["cylinderType"] as? String,
                 unit:payload["unit"] as? String,customer:payload["customer"] as? String,serial:payload["serial"] as? String,
                 sourceID:source,snapshotDigest:hash,isSample:payload["isSample"] as? Bool ?? false)
-            do { _ = try ReportArchiveStore.shared.archive(pdf:pdf,metadata:meta); finish(true) }
+            let snapshot = (payload["editorSnapshot"] as? String).flatMap { $0.utf8.count <= 9 * 1024 * 1024 ? Data($0.utf8) : nil }
+            do { _ = try ReportArchiveStore.shared.archive(pdf:pdf,metadata:meta,editableSnapshot:snapshot); finish(true) }
             catch { finish(false) }
         }
 
