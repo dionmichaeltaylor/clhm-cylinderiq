@@ -1,4 +1,4 @@
-name: Build Carol Lake Inspects - standalone CLHM shop test
+name: Build Carol Lake Inspects - offline CLHM report recovery
 on:
   workflow_dispatch:
   push:

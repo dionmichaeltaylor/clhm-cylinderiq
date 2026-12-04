@@ -258,10 +258,11 @@ assert.equal(run('data.assembly'),null);
 assert.equal(run('currentInspection().record.values.job'),'00000-01');
 console.log('PASS: pause drafts are anchored to a saved inspection, fail safely, reopen on the last stage, and discard independently.');
 const testNodes={},testDisk={},testArchives=[],testDrafts=[],testOpens=[];
+let testDiskFull=false;
 const docShop={getElementById:id=>testNodes[id]??={innerHTML:'',focus(){}},addEventListener(){},querySelector:()=>null};
 const built=html.match(/<script>([\s\S]+)<\/script>/)[1];
 function launchShop(){
- const ctx=vm.createContext({document:docShop,localStorage:{getItem:k=>testDisk[k]??null,setItem:(k,v)=>testDisk[k]=v,removeItem:k=>delete testDisk[k]},
+ const ctx=vm.createContext({document:docShop,localStorage:{getItem:k=>testDisk[k]??null,setItem:(k,v)=>{if(testDiskFull)throw Error('No local storage');testDisk[k]=v},removeItem:k=>delete testDisk[k]},
   window:{localShopTest:true,confirm:()=>true,print(){},webkit:{messageHandlers:{
    archiveCylinderIQ:{postMessage:p=>testArchives.push(p)},checkpointCylinderIQ:{postMessage:p=>testDrafts.push(p)},
    openShopReport:{postMessage:p=>testOpens.push(p)}}}}});
@@ -286,7 +287,16 @@ assert.equal(shop('data.values.job'),'91003-01');
 shop("act('shopPark');act('shopOpen:91001-01');act('review');act('submit')");
 assert.equal(testArchives.length,0);
 shop("data.values.tubeY='140.05';data.photos['8-3']='Practice photo';data.parts[0]='1';act('submit')");
-const tdis=testArchives.at(-1);assert.equal(tdis.job,'91001-01');assert.equal(tdis.isSample,true);
+const tdis=testArchives.at(-1);
+assert.equal(tdis.exportToFiles,true);
+assert.match(testNodes.main.innerHTML,/Saving…/);
+shop=launchShop(); // lost the web view before the archive receipt was delivered
+const recoveredDis=testArchives.at(-1);
+assert.equal(recoveredDis.key,tdis.key);
+assert.equal(recoveredDis.exportToFiles,false);
+assert.equal(recoveredDis.html,tdis.html);
+assert.match(testNodes.main.innerHTML,/Resuming local report saving/);
+assert.equal(tdis.job,'91001-01');assert.equal(tdis.isSample,true);
 assert.match(tdis.html,/TRAINING SAMPLE/);
 shop("window.archiveCylinderIQResult("+JSON.stringify(tdis.key)+",true);act('shopPartsHold');act('assembly')");
 assert.equal(shop("shopRow('91001-01').stage"),'parts');
@@ -298,12 +308,41 @@ shop("window.assemblyCheckpointResult("+JSON.stringify(paused.key)+",true);act('
 assert.equal(shop("shopRow('91001-01').stage"),'assembly');
 assert.deepEqual([testOpens.at(-1).job,testOpens.at(-1).assembly],['91001-01',true]);
 shop("window.reopenCylinderInspection("+JSON.stringify(paused.snapshot)+",true);act('submitAsm')");
-const tpack=testArchives.at(-1),tasm=testArchives.at(-2);
-assert.equal(tpack.kind,'package');
+const tasm=testArchives.at(-1);
 assert.equal(tasm.kind,'assembly');
+assert.equal(tasm.exportToFiles,true);
+assert.equal(testArchives.filter(p=>p.kind==='package').length,0);
+const ack=(p,ok)=>shop("window.archiveCylinderIQResult("+JSON.stringify(p.key)+","+ok+")");
+ack(tasm,false);
+assert.match(testNodes.main.innerHTML,/assembly PDF: <strong>Needs retry/);
+assert.match(testNodes.main.innerHTML,/full package: <strong>Waiting to save/);
+shop("act('shopReturn')");
+assert.equal(shop('data.values.job'),'91001-01');
+shop("act('shopRetry')");
+assert.equal(testArchives.at(-1).key,tasm.key);
+ack(tasm,true);
+const tpack=testArchives.at(-1);
+assert.equal(tpack.kind,'package');
+assert.equal(tpack.exportToFiles,false);
 assert.equal(tpack.sourceID,tdis.sourceID);
 assert.equal(tpack.job,tdis.job);
-shop("window.archiveCylinderIQResult("+JSON.stringify(tpack.key)+",true);window.archiveCylinderIQResult("+JSON.stringify(tasm.key)+",true)");
+assert.equal(JSON.parse(tpack.editorSnapshot).archived[tasm.key],true);
+assert.equal(shop("shopRow('91001-01').stage"),'assembled');
+shop=launchShop(); // full package existed but its receipt was lost
+assert.equal(testArchives.at(-1).key,tpack.key);
+assert.equal(testArchives.at(-1).exportToFiles,false);
+assert.equal(testArchives.at(-1).html,tpack.html);
+ack(tpack,true);
 assert.equal(shop("shopRow('91001-01').stage"),'complete');
 assert.equal(shop("shopRow('91003-01').stage"),'disassembly');
-console.log('PASS: standalone intake, offline restart and parked jobs, staged parts hold, linked report/reopen, and final package for the same fictional job.');
+assert.match(testNodes.main.innerHTML,/full package: <strong>Saved on device/);
+shop("act('edit');data.values.tech='Sample';data.reason='Practice edit'");
+testDiskFull=true;
+const beforeStorageFailure=testArchives.length;
+shop("act('submit')");
+assert.equal(testArchives.length,beforeStorageFailure);
+assert.equal(shop('data.revisions.length'),1);
+assert.equal(shop('data.editing'),true);
+assert.match(testNodes.main.innerHTML,/Your draft is still open/);
+testDiskFull=false;
+console.log('PASS: standalone offline intake, parked jobs, staged parts hold, checkpoint reopening, ordered PDF saves, retry, relaunch and storage-full protection.');

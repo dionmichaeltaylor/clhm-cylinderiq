@@ -274,7 +274,11 @@ final class ReportArchiveStore: ObservableObject {
         }
         // Reopen only the latest revision in this lineage, never an older snapshot over a newer report.
         guard let latest = related.first?.metadata.revision else { return nil }
-        if let draft = try? assemblyDraftURL(job: report.metadata.job, sourceID: sourceID,
+        // A paused copy cannot supersede a submitted assembly for the same revision.
+        // Interrupted clients may have archived the PDF before clearing their draft.
+        let submittedAssembly = related.contains { $0.metadata.revision == latest && $0.metadata.kind == .assembly }
+        if !submittedAssembly,
+           let draft = try? assemblyDraftURL(job: report.metadata.job, sourceID: sourceID,
                                              revision: latest, sample: report.metadata.isSample),
            let text = snapshotText(at: draft) { return text }
         for candidate in related where candidate.metadata.revision == latest && Self.validID(candidate.id) {

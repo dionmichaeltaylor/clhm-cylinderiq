@@ -18,10 +18,19 @@ separate from both the tutorial and any authorized work account.
   evidence. No test readings are authoritative OEM settings. Pause drafts or
   record a QC hold. Save the separate PDF and, when eligible, the complete
   package. All exported test PDFs are marked as non-production.
+- **Local report queue:** Submission is kept before the PDFs are generated.
+  The separate assembly PDF must finish saving before the combined package.
+  A local save can show **Saving**, **Waiting to save**, **Needs retry**, or
+  **Saved on device**. Tap **Retry report saving** if needed. Closing and
+  reopening Shop Test automatically resumes missing local saves without opening
+  Files again. It never uploads these reports.
 - **Reports:** Tap the folder to view the retained PDFs and export exact
   revisions to Files. For offline testing, choose On My iPad or On My iPhone.
   Test files are not queued for future upload.
 
 Hardware smoke test: in airplane mode start 91001-01, park and reopen a second
 draft, close/relaunch, finish disassembly, try a parts hold, then complete
-assembly and open the separate and combined files from Reports.
+assembly. Return immediately after the first Save to Files sheet and check
+that the combined package is saved before the job shows Complete. Try reopening
+a job that had a paused assembly and verify it opens the submitted report, not
+the old draft. Open both PDFs from Reports.
