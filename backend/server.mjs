@@ -1,6 +1,8 @@
 import http from 'node:http';
 import { createPublicKey, verify } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
+import { mkdir, open, readFile, rename, writeFile } from 'node:fs/promises';
+import { join, isAbsolute } from 'node:path';
 
 const UUID=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const ID=/^[1-9]\d{0,19}$/;
@@ -19,17 +21,19 @@ export function settings(env){
   board:env.MONDAY_PILOT_BOARD_ID,job:env.MONDAY_PILOT_E2,
   e2Column:env.MONDAY_E2_COLUMN_ID,fileColumn:env.MONDAY_FILES_COLUMN_ID,
   mailTo:[...new Set((env.PILOT_MAIL_RECIPIENTS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean))], version:env.MONDAY_API_VERSION,
-  sendEnabled:env.ENABLE_INTERNAL_TEST_MAIL==='true', sender:env.SERVICE_MAILBOX, mailClient:env.MAIL_APP_CLIENT_ID, mailSecret:env.MAIL_APP_CLIENT_SECRET};
+  enforceRoster:true, journal:env.PILOT_RECEIPT_DIR, sendEnabled:env.ENABLE_INTERNAL_TEST_MAIL==='true', sender:env.SERVICE_MAILBOX, mailClient:env.MAIL_APP_CLIENT_ID, mailSecret:env.MAIL_APP_CLIENT_SECRET};
  if(![config.tenant,config.client,config.mobile].every(x=>safeId(x,UUID))||
     !config.principals.length||!config.principals.every(x=>safeId(x,UUID))||
     !safeId(config.board,ID)||!safeId(config.job,E2)||
     ![config.e2Column,config.fileColumn].every(x=>safeId(x,COL))||
     !config.monday||!/^\d{4}-\d{2}$/.test(config.version??''))throw fail(503,'Pilot configuration is incomplete.');
+ if(!isAbsolute(config.journal??''))throw fail(503,'Configure a persistent absolute receipt directory.');
  return config;
 }
 export function service(config, request=fetch){
  const active=new Set(),draftReceipts=new Map();
- const pilotRecipients=Array.isArray(config.mailTo)&&config.mailTo.length>=1&&config.mailTo.length<=8&&config.mailTo.every(e=>/^[a-z0-9._%+-]+@clmw\.ca$/i.test(e))?config.mailTo:[];
+ const verifiedRoster=new Set(['dtaylor@clmw.ca','rbortanog@clmw.ca','klee@clmw.ca','mwalsh@clmw.ca']);
+ const pilotRecipients=Array.isArray(config.mailTo)&&config.mailTo.length>=1&&config.mailTo.length<=8&&config.mailTo.every(e=>/^[a-z0-9._%+-]+@clmw\.ca$/i.test(e)&&(!config.enforceRoster||verifiedRoster.has(e)))?config.mailTo:[];
  const toRecipients=pilotRecipients.map(address=>({emailAddress:{address}}));
  let jwkCache={at:0,keys:[]};
  const base=`https://login.microsoftonline.com/${config.tenant}`;
@@ -148,22 +152,62 @@ export function service(config, request=fetch){
    draftReceipts.set(key,receipt);return receipt;
   }finally{active.delete(key)}
  }
+ function fixturePdf(e2, receipt){
+  const label='CYLINDERIQ - INTERNAL DELIVERY TEST ONLY';
+  const body='BT /F1 20 Tf 45 740 Td ('+label+') Tj /F1 12 Tf 0 -32 Td (Routing test for E2 '+e2+'. No equipment inspected.) Tj 0 -24 Td (Receipt '+receipt+') Tj ET';
+  const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>','<< /Length '+body.length+' >>\nstream\n'+body+'\nendstream'];
+  let pdf='%PDF-1.4\n', offsets=[];
+  for(const [i,obj] of objects.entries()){offsets.push(pdf.length);pdf+=(i+1)+' 0 obj\n'+obj+'\nendobj\n'}
+  const xref=pdf.length;
+  pdf+='xref\n0 6\n0000000000 65535 f \n'+offsets.map(x=>String(x).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n';
+  return Buffer.from(pdf).toString('base64');
+ }
+ async function once(key, operation){
+  await mkdir(config.journal,{recursive:true,mode:0o700});
+  const dest=join(config.journal,key+'.json'), lock=dest+'.lock';
+  const known=async()=>{try{return JSON.parse(await readFile(dest,'utf8'))}catch(e){if(e.code!=='ENOENT')throw e;}};
+  const saved=await known();if(saved)return saved;
+  let h;
+  try{h=await open(lock,'wx',0o600)}catch(e){if(e.code==='EEXIST')return await known()??{status:'verify-before-retry'};throw e}
+  try{await h.sync()}finally{await h.close()}
+  let result;
+  try{result=await operation()}catch{result={status:'verify-before-retry'}}
+  await writeFile(dest+'.tmp',JSON.stringify(result),{flag:'wx',mode:0o600});
+  await rename(dest+'.tmp',dest);
+  const directory=await open(config.journal,'r');try{await directory.sync()}finally{await directory.close()}
+  return result;
+ }
+ async function submitTest(input,user){
+  if(!config.journal||input.confirmation!=='RUN INTERNAL TEST'||input.e2!==config.job||!UUID.test(input.receiptId??''))throw fail(400,'Confirm the named internal test job.');
+  if(!config.sendEnabled||!safeId(config.mailClient,UUID)||config.mailClient===config.client||!config.mailSecret||
+     !/^[a-z0-9._%+-]+@clmw\.ca$/i.test(config.sender??'')||!pilotRecipients.length)throw fail(503,'Internal delivery is not configured.');
+  // Require an exact verified destination before attempting either write.
+  await job(input.e2);
+  const receiptId=input.receiptId.toLowerCase();
+  const common={e2:input.e2,kind:'disassembly',receiptId,pdfBase64:fixturePdf(input.e2,receiptId)};
+  const key=input.e2+'-'+receiptId;
+  const [monday,email]=await Promise.all([
+    once(key+'-monday',()=>fileTest({...common,confirmation:'FILE TEST ONLY'})),
+    once(key+'-email',()=>sendInternalTest({...common,confirmation:'SEND INTERNAL TEST'},user))
+  ]);
+  return {receiptId,monday,email};
+ }
  async function handle(req,res){
   res.setHeader('Content-Type','application/json');res.setHeader('Cache-Control','no-store');
   const reply=(c,b)=>{res.statusCode=c;res.end(JSON.stringify(b))};
   try{
    if(req.url==='/health'&&req.method==='GET')return reply(200,{status:'ready'});
-   if(req.method!=='POST'||!['/v1/job/lookup','/v1/report/test','/v1/mail/draft','/v1/mail/send-test'].includes(req.url))return reply(404,{error:'Not found'});
+   if(req.method!=='POST'||!['/v1/job/lookup','/v1/delivery/test'].includes(req.url))return reply(404,{error:'Not found'});
    const who=await auth(req.headers.authorization);
    if(!String(req.headers['content-type']).startsWith('application/json'))throw fail(415,'JSON required.');
    let chunks=[],n=0;for await(const b of req){n+=b.length;if(n>3_000_000)throw fail(413,'Pilot payload too large.');chunks.push(b)}
    let input;try{input=JSON.parse(Buffer.concat(chunks))}catch{throw fail(400,'Invalid JSON.')}
    if(!input||Array.isArray(input)||typeof input!=='object')throw fail(400,'Invalid request.');
    if(req.url==='/v1/job/lookup'){const j=await job(input.e2);return reply(200,{id:j.id,title:j.title})}
-   return reply(200,req.url==='/v1/report/test'?await fileTest(input):req.url==='/v1/mail/draft'?await draftMail(input,who):await sendInternalTest(input,who));
+   return reply(200,await submitTest(input,who));
   }catch(e){return reply(e.status??502,{error:e.status?e.message:'The integration could not verify this operation.'})}
  }
- return {handle,job,fileTest,draftMail,sendInternalTest,auth};
+ return {handle,job,fileTest,draftMail,sendInternalTest,submitTest,auth};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const app=service(settings(process.env));
