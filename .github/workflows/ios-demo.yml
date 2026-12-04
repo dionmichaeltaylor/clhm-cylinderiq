@@ -1,4 +1,4 @@
-name: Build CylinderIQ iOS demo (camera and workflow pilot)
+name: Build CylinderIQ iOS demo (camera and PDF share)
 on:
   workflow_dispatch:
   push:
@@ -17,6 +17,8 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - name: Verify browser workflow
         run: node test.cjs
+      - name: Verify integration pilot guards
+        run: node backend/test.mjs
       - name: Build unsigned universal device app
         run: bash ios/scripts/build-demo.sh
       - name: Save unsigned artifact
