@@ -2,10 +2,13 @@ import SwiftUI
 import UIKit
 import WebKit
 import VisionKit
+import AuthenticationServices
+import CryptoKit
 
 @main
 struct CylinderIQApp: App {
     @State private var scanRequest = false
+    @State private var deliverySheet = false
     var body: some Scene {
         WindowGroup {
             CylinderWorkbench(scanRequest: $scanRequest)
@@ -13,6 +16,7 @@ struct CylinderIQApp: App {
                     HStack {
                         Text("CylinderIQ").font(.headline).foregroundStyle(.white)
                         Spacer()
+                        Button("Delivery test") { deliverySheet = true }.foregroundStyle(.mint)
                         Button { scanRequest = true } label: {
                             Label("Scan QR", systemImage: "qrcode.viewfinder")
                                 .padding(.vertical, 5)
@@ -25,6 +29,7 @@ struct CylinderIQApp: App {
                 }
                 .background(Color(red: 0.063, green: 0.106, blue: 0.133))
                 .statusBarHidden(false)
+                .sheet(isPresented: $deliverySheet) { DeliveryPilotView() }
         }
     }
 }
@@ -189,6 +194,171 @@ struct CylinderWorkbench: UIViewRepresentable {
             dialog.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in completionHandler(false) })
             dialog.addAction(UIAlertAction(title: "Reset demo", style: .destructive) { _ in completionHandler(true) })
             presenter.present(dialog, animated: true)
+        }
+    }
+}
+
+private struct DeliveryConfig: Decodable {
+    let origin: URL
+    let tenant: UUID
+    let mobile: UUID
+    let api: UUID
+    let e2: String
+
+    static var bundled: Self? {
+        guard let url = Bundle.main.url(forResource: "DeliveryPilot", withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let value = try? JSONDecoder().decode(Self.self, from: data),
+              value.origin.scheme == "https", value.origin.host != nil,
+              value.origin.user == nil, value.origin.password == nil,
+              ["", "/"].contains(value.origin.path),
+              value.origin.query == nil, value.origin.fragment == nil,
+              value.e2.range(of: #"^[0-9]{5}(-[0-9]{2})?$"#, options: .regularExpression) != nil else { return nil }
+        return value
+    }
+
+    var redirect: String { "cylinderiq-clhm-auth://oauth/callback" }
+    var scope: String { "api://\(api.uuidString.lowercased())/access_as_user" }
+    var authOrigin: String { "https://login.microsoftonline.com/\(tenant.uuidString.lowercased())/oauth2/v2.0/" }
+}
+
+private struct DeliveryReceipt: Decodable {
+    struct Leg: Decodable { let status: String }
+    let receiptId: String
+    let monday: Leg
+    let email: Leg
+}
+
+private final class NoRedirects: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
+}
+
+@MainActor private final class DeliveryPilot: NSObject, ObservableObject, ASWebAuthenticationPresentationContextProviding {
+    @Published var busy = false
+    @Published var note = ""
+    @Published var monday = "Not run"
+    @Published var email = "Not run"
+    @Published var reference = ""
+    let config = DeliveryConfig.bundled
+    private var browser: ASWebAuthenticationSession?
+    private let http = URLSession(configuration: .ephemeral, delegate: NoRedirects(), delegateQueue: nil)
+
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }.first { $0.isKeyWindow } ?? ASPresentationAnchor(frame: .zero)
+    }
+
+    private struct Failure: Error {}
+    private func base64url(_ bytes: Data) -> String {
+        bytes.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+    }
+    private func encode(_ items: [URLQueryItem]) -> String {
+        var c = URLComponents(); c.queryItems = items
+        return (c.percentEncodedQuery ?? "").replacingOccurrences(of: "+", with: "%2B")
+    }
+    private func authorize(_ config: DeliveryConfig) async throws -> String {
+        let verifier = (UUID().uuidString + UUID().uuidString).lowercased()
+        let challenge = base64url(Data(SHA256.hash(data: Data(verifier.utf8))))
+        let state = UUID().uuidString
+        let client = config.mobile.uuidString.lowercased()
+        func item(_ n: String, _ v: String) -> URLQueryItem { URLQueryItem(name: n, value: v) }
+        guard let auth = URL(string: config.authOrigin + "authorize?" + encode([
+            item("client_id",client),item("response_type","code"),item("response_mode","query"),
+            item("redirect_uri",config.redirect),item("scope",config.scope),
+            item("state",state),item("code_challenge",challenge),item("code_challenge_method","S256")
+        ])), let tokenURL = URL(string: config.authOrigin + "token") else { throw Failure() }
+        let callback: URL = try await withCheckedThrowingContinuation { continuation in
+            let session = ASWebAuthenticationSession(url: auth, callbackURLScheme: "cylinderiq-clhm-auth") { url, error in
+                if let url { continuation.resume(returning: url) }
+                else { continuation.resume(throwing: error ?? Failure()) }
+            }
+            session.presentationContextProvider = self
+            browser = session
+            if !session.start() { continuation.resume(throwing: Failure()) }
+        }
+        browser = nil
+        guard callback.scheme == "cylinderiq-clhm-auth", callback.host == "oauth", callback.path == "/callback",
+              let items = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems,
+              items.filter({ $0.name == "state" }).map(\.value) == [state],
+              items.filter({ $0.name == "code" }).count == 1,
+              let code = items.first(where: { $0.name == "code" })?.value else { throw Failure() }
+        var request = URLRequest(url: tokenURL, timeoutInterval: 20)
+        request.httpMethod = "POST"
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        request.httpBody = Data(encode([item("client_id",client),item("grant_type","authorization_code"),item("code",code),item("redirect_uri",config.redirect),item("code_verifier",verifier),item("scope",config.scope)]).utf8)
+        let (data, response) = try await http.data(for: request)
+        struct Token: Decodable { let access_token: String }
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Failure() }
+        return try JSONDecoder().decode(Token.self, from: data).access_token
+    }
+    func simulate() {
+        reference = "PREVIEW"
+        monday = "Simulated file receipt"
+        email = "Simulated email receipt"
+        note = "No network request. No file was uploaded and no email was sent."
+    }
+    func send() async {
+        guard let config, !busy else { return }
+        busy = true
+        defer { busy = false; browser = nil }
+        let key = "delivery-pilot-v1|\(config.origin.absoluteString)|\(config.e2)"
+        let receipt = UserDefaults.standard.string(forKey: key) ?? UUID().uuidString.lowercased()
+        UserDefaults.standard.set(receipt, forKey: key)
+        reference = receipt
+        note = "Signing in with your CLHM account…"
+        monday = "Waiting"; email = "Waiting"
+        do {
+            let token = try await authorize(config)
+            note = "Checking the approved job and recording delivery results…"
+            var request = URLRequest(url: config.origin.appendingPathComponent("v1").appendingPathComponent("delivery").appendingPathComponent("test"), timeoutInterval: 90)
+            request.httpMethod = "POST"
+            request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONEncoder().encode(["e2":config.e2,"receiptId":receipt,"confirmation":"RUN INTERNAL TEST"])
+            let (data, response) = try await http.data(for: request)
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Failure() }
+            let result = try JSONDecoder().decode(DeliveryReceipt.self, from: data)
+            guard result.receiptId == receipt else { throw Failure() }
+            monday = ["filed":"Verified in Files", "already-filed":"Already in Files"][result.monday.status] ?? "Not verified. Check Monday."
+            email = result.email.status == "accepted-by-outlook" ? "Accepted by Outlook. Check your inbox." : "Not verified. Check the sender mailbox."
+            note = "The same receipt is reused if you check again."
+        } catch {
+            monday = "Not verified"; email = "Not verified"
+            note = "Sign-in or delivery could not be verified. Check both destinations before trying again."
+        }
+    }
+}
+
+private struct DeliveryPilotView: View {
+    @StateObject private var pilot = DeliveryPilot()
+    @State private var confirm = false
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Delivery pilot") {
+                    Text("Runs with a clearly labelled sample PDF. This test never sends your inspection or messages a customer.")
+                    Button("Preview without sending") { pilot.simulate() }.disabled(pilot.busy)
+                    if let config = pilot.config {
+                        Button("Run internal test for E2 " + config.e2) { confirm = true }.disabled(pilot.busy)
+                    } else {
+                        Label("Live test is not configured in this build.", systemImage: "lock")
+                    }
+                }
+                Section("Separate delivery receipts") {
+                    LabeledContent("Monday Files", value: pilot.monday)
+                    LabeledContent("Internal email", value: pilot.email)
+                    if !pilot.reference.isEmpty { Text("Receipt: " + pilot.reference).font(.caption).textSelection(.enabled) }
+                    if !pilot.note.isEmpty { Text(pilot.note).font(.footnote) }
+                }
+            }
+            .navigationTitle("Test report delivery")
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.disabled(pilot.busy) } }
+            .interactiveDismissDisabled(pilot.busy)
+            .confirmationDialog("File a sample PDF and send to the approved CLHM test recipients?", isPresented: $confirm, titleVisibility: .visible) {
+                Button("Run internal test") { Task { await pilot.send() } }
+                Button("Cancel", role: .cancel) {}
+            }
         }
     }
 }
