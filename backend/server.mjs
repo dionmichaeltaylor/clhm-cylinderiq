@@ -18,7 +18,7 @@ export function settings(env){
   clientSecret:env.ENTRA_API_CLIENT_SECRET, monday:env.MONDAY_API_TOKEN,
   board:env.MONDAY_PILOT_BOARD_ID,job:env.MONDAY_PILOT_E2,
   e2Column:env.MONDAY_E2_COLUMN_ID,fileColumn:env.MONDAY_FILES_COLUMN_ID,
-  mailTo:env.PILOT_MAIL_RECIPIENT, version:env.MONDAY_API_VERSION,
+  mailTo:[...new Set((env.PILOT_MAIL_RECIPIENTS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean))], version:env.MONDAY_API_VERSION,
   sendEnabled:env.ENABLE_INTERNAL_TEST_MAIL==='true', sender:env.SERVICE_MAILBOX, mailClient:env.MAIL_APP_CLIENT_ID, mailSecret:env.MAIL_APP_CLIENT_SECRET};
  if(![config.tenant,config.client,config.mobile].every(x=>safeId(x,UUID))||
     !config.principals.length||!config.principals.every(x=>safeId(x,UUID))||
@@ -29,6 +29,8 @@ export function settings(env){
 }
 export function service(config, request=fetch){
  const active=new Set(),draftReceipts=new Map();
+ const pilotRecipients=Array.isArray(config.mailTo)&&config.mailTo.length>=1&&config.mailTo.length<=8&&config.mailTo.every(e=>/^[a-z0-9._%+-]+@clmw\.ca$/i.test(e))?config.mailTo:[];
+ const toRecipients=pilotRecipients.map(address=>({emailAddress:{address}}));
  let jwkCache={at:0,keys:[]};
  const base=`https://login.microsoftonline.com/${config.tenant}`;
  const doFetch=(u,opts={})=>request(u,{...opts,redirect:'error',signal:AbortSignal.timeout(15_000)});
@@ -96,7 +98,7 @@ export function service(config, request=fetch){
  }
  async function draftMail(input,user){
   if(input.confirmation!=='DRAFT INTERNAL TEST'||input.e2!==config.job||!UUID.test(input.receiptId??''))throw fail(400,'Confirm this is an internal pilot draft.');
-  if(!config.clientSecret||!/^[a-z0-9._%+-]+@clmw\.ca$/i.test(config.mailTo??''))throw fail(503,'The internal Outlook pilot is not configured.');
+  if(!config.clientSecret||!pilotRecipients.length)throw fail(503,'The internal Outlook pilot is not configured.');
   const key='draft:'+user.oid+':'+input.receiptId;
   if(draftReceipts.has(key))return draftReceipts.get(key);
   if(active.has(key))throw fail(409,'The draft request is already in progress.');
@@ -110,7 +112,7 @@ export function service(config, request=fetch){
    if(typeof token.access_token!=='string')throw fail(502,'Outlook authorization was not confirmed.');
    const fileName=`TEST-CylinderIQ-${input.e2}-${input.receiptId.toLowerCase()}.pdf`;
    const body={subject:`TEST — CylinderIQ inspection ${input.e2} · ${input.receiptId.slice(0,8)}`,
-    toRecipients:[{emailAddress:{address:config.mailTo}}],
+    toRecipients,
     body:{contentType:'Text',content:`Internal pilot draft for E2 ${input.e2} (${dest.title}). The attached PDF contains test data only. Please review in Outlook; nothing was sent by CylinderIQ.`},
     attachments:[{'@odata.type':'#microsoft.graph.fileAttachment',name:fileName,contentType:'application/pdf',contentBytes:pdf.toString('base64')}]};
    const saved=await checked('https://graph.microsoft.com/v1.0/me/messages',{method:'POST',headers:{Authorization:'Bearer '+token.access_token,'Content-Type':'application/json'},body:JSON.stringify(body)});
@@ -123,7 +125,7 @@ export function service(config, request=fetch){
 
  async function sendInternalTest(input,user){
   if(!config.sendEnabled||!safeId(config.mailClient,UUID)||config.mailClient===config.client||!config.mailSecret||
-     !/^[a-z0-9._%+-]+@clmw\.ca$/i.test(config.sender??'')||!/^[a-z0-9._%+-]+@clmw\.ca$/i.test(config.mailTo??''))throw fail(503,'App-mailbox test sending is disabled.');
+     !/^[a-z0-9._%+-]+@clmw\.ca$/i.test(config.sender??'')||!pilotRecipients.length)throw fail(503,'App-mailbox test sending is disabled.');
   if(input.confirmation!=='SEND INTERNAL TEST'||input.e2!==config.job||!UUID.test(input.receiptId??''))throw fail(400,'Confirm the exact internal test email.');
   const key='send:'+user.oid+':'+input.receiptId.toLowerCase();
   if(draftReceipts.has(key))return draftReceipts.get(key);
@@ -138,10 +140,10 @@ export function service(config, request=fetch){
    const response=await doFetch('https://graph.microsoft.com/v1.0/users/'+encodeURIComponent(config.sender)+'/sendMail',{
     method:'POST',headers:{Authorization:'Bearer '+authorization.access_token,'Content-Type':'application/json'},
     body:JSON.stringify({saveToSentItems:true,message:{subject:`TEST — CylinderIQ ${input.e2} · ${input.receiptId.slice(0,8)}`,
-      toRecipients:[{emailAddress:{address:config.mailTo}}],body:{contentType:'Text',content:`Internal app-email test for E2 ${input.e2} (${dest.title}). Fictional report only.`},
+      toRecipients,body:{contentType:'Text',content:`Internal app-email test for E2 ${input.e2} (${dest.title}). Fictional report only.`},
       attachments:[{'@odata.type':'#microsoft.graph.fileAttachment',name:'TEST-CylinderIQ-'+input.e2+'.pdf',contentType:'application/pdf',contentBytes:pdf.toString('base64')}]}})});
    if(response.status!==202)throw fail(502,'Send was not confirmed. Check the app mailbox Sent Items before any retry.');
-   const receipt={status:'accepted-by-outlook',recipient:config.mailTo,receiptId:input.receiptId};
+   const receipt={status:'accepted-by-outlook',recipientCount:pilotRecipients.length,receiptId:input.receiptId};
    if(draftReceipts.size>=250)draftReceipts.delete(draftReceipts.keys().next().value);
    draftReceipts.set(key,receipt);return receipt;
   }finally{active.delete(key)}
