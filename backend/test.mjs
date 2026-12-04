@@ -61,3 +61,17 @@ try{
  assert.notEqual(saved.version,initial.version);
  console.log('PASS: one-action fixture delivery, customer exclusion, independent results, durable no-replay after restart or ambiguous mail.');
 }finally{await rm(journal,{recursive:true,force:true})}
+
+const otherE2='12345';
+const forPicker=async (url,opt)=>{
+ if(url==='https://api.monday.com/v2'){
+   const q=JSON.parse(opt.body);
+   assert.equal(q.variables.columns[0].column_values[0],otherE2);
+   return Response.json({data:{items_page_by_column_values:{cursor:null,items:[{id:'543',name:'Another approved internal job',state:'active',board:{id:'100'},column_values:[{id:'e2',text:otherE2},{id:'files',type:'file',value:null}]}]}}});
+ }
+ throw Error('Unexpected request');
+};
+assert.equal((await service({...cfg,boardPicker:true},forPicker).job(otherE2)).id,'543');
+await assert.rejects(service({...cfg,boardPicker:true},forPicker).job('invalid'),e=>e.status===404);
+await assert.rejects(service(cfg,forPicker).job(otherE2),e=>e.status===404);
+console.log('PASS: picker honors verified board, exact E2 and disabled default.');
