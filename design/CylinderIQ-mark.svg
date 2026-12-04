@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>CylinderIQ mark</title>
+  <desc>Minimal hydraulic cylinder marking intersecting a technical inspection ring on a dark shop-blue field.</desc>
+  <defs>
+    <linearGradient id="surface" x2="1" y2="1"><stop stop-color="#173441"/><stop offset="1" stop-color="#0a191f"/></linearGradient>
+    <linearGradient id="mint" x2="1" y2="1"><stop stop-color="#b8f7e8"/><stop offset="1" stop-color="#45cdb0"/></linearGradient>
+  </defs>
+  <path fill="url(#surface)" d="M0 0h1024v1024H0z"/>
+  <circle cx="482" cy="502" r="257" fill="none" stroke="#31535a" stroke-width="2"/>
+  <path d="M482 219v27M199 502h27M482 758v27M738 502h27" stroke="#42656b" stroke-width="5" stroke-linecap="round"/>
+  <path d="M632 662l99 99" stroke="#73e6ca" stroke-width="48" stroke-linecap="round"/>
+  <path d="M680 574a225 225 0 1 1 0-144" fill="none" stroke="url(#mint)" stroke-width="49" stroke-linecap="round"/>
+  <path d="M329 462a22 22 0 0 1 22-22h184a23 23 0 0 1 23 23v78a23 23 0 0 1-23 23H351a22 22 0 0 1-22-22z" fill="url(#mint)"/>
+  <path d="M366 461h150a20 20 0 0 1 20 20v42a20 20 0 0 1-20 20H366z" fill="#193e46"/>
+  <path d="M370 456v92M514 456v92" stroke="#c3f9ec" stroke-width="11" stroke-linecap="round"/>
+  <path d="M557 502h181" stroke="#c3f9ec" stroke-width="27" stroke-linecap="round"/>
+  <circle cx="747" cy="502" r="37" fill="#173441" stroke="#f0b46f" stroke-width="15"/>
+  <path d="M301 502h26" stroke="#9bf0da" stroke-width="23" stroke-linecap="round"/>
+  <circle cx="817" cy="296" r="10" fill="#f0b46f"/>
+</svg>

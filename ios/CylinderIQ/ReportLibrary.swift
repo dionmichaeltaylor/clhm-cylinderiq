@@ -1,0 +1,391 @@
+import CryptoKit
+import Foundation
+import PDFKit
+import SwiftUI
+
+/// An immutable, locally archived report, not a transport receipt or release approval.
+struct ArchivedReport: Codable, Identifiable, Hashable {
+    enum Kind: String, Codable, CaseIterable, Hashable {
+        case disassembly, assembly, package
+
+        var title: String {
+            switch self {
+            case .disassembly: return "Disassembly inspection"
+            case .assembly: return "Assembly report"
+            case .package: return "Complete job package"
+            }
+        }
+
+        var symbol: String {
+            switch self {
+            case .disassembly: return "checklist"
+            case .assembly: return "wrench.and.screwdriver"
+            case .package: return "folder"
+            }
+        }
+    }
+
+    struct Metadata: Codable, Hashable {
+        let job: String
+        let kind: Kind
+        let revision: Int
+        let arrival: String?
+        let cylinderType: String?
+        let unit: String?
+        let customer: String?
+        let serial: String?
+        /// A stable UUID (or stable source identifier) for this inspection, not a per-save UUID.
+        let sourceID: String?
+        /// An optional digest of the immutable submitted snapshot, independent of renderer timestamps.
+        let snapshotDigest: String?
+        let isSample: Bool
+
+        init(job: String, kind: Kind, revision: Int, arrival: String? = nil,
+             cylinderType: String? = nil, unit: String? = nil, customer: String? = nil,
+             serial: String? = nil, sourceID: String? = nil, snapshotDigest: String? = nil,
+             isSample: Bool = false) {
+            self.job = job.trimmingCharacters(in: .whitespacesAndNewlines)
+            self.kind = kind
+            self.revision = revision
+            self.arrival = Self.cleaned(arrival, maximum: 80)
+            self.cylinderType = Self.cleaned(cylinderType, maximum: 180)
+            self.unit = Self.cleaned(unit, maximum: 120)
+            self.customer = Self.cleaned(customer, maximum: 180)
+            self.serial = Self.cleaned(serial, maximum: 120)
+            self.sourceID = Self.cleaned(sourceID, maximum: 128)
+            self.snapshotDigest = Self.cleaned(snapshotDigest, maximum: 128)
+            self.isSample = isSample || self.job == "00000" || self.job.hasPrefix("00000-")
+        }
+
+        private static func cleaned(_ value: String?, maximum: Int) -> String? {
+            guard let value else { return nil }
+            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return nil }
+            return String(trimmed.prefix(maximum))
+        }
+    }
+
+    let id: String
+    let metadata: Metadata
+    let savedAt: Date
+    let pageCount: Int
+    let byteCount: Int
+
+    var jobLabel: String {
+        metadata.job.isEmpty ? "Unlinked report" : "Job \(metadata.job)"
+    }
+}
+
+/// Uses a separate directory per immutable revision; a rename publishes both PDF and
+/// metadata together. Nothing is uploaded, shared, or placed into iCloud by this store.
+@MainActor
+final class ReportArchiveStore: ObservableObject {
+    static let shared = ReportArchiveStore()
+
+    @Published private(set) var reports: [ArchivedReport] = []
+    @Published private(set) var errorMessage: String?
+
+    private let files: FileManager
+    private let baseOverride: URL?
+    private let manifestName = "report.json"
+    private let pdfName = "report.pdf"
+    private let maximumBytes = 32 * 1024 * 1024
+    private let maximumPages = 250
+
+    enum ArchiveError: LocalizedError {
+        case invalidIdentity, invalidPDF, duplicateRevision, unreadableRecord
+
+        var errorDescription: String? {
+            switch self {
+            case .invalidIdentity:
+                return "A valid job and report revision are required. An unlinked report needs a stable inspection identifier."
+            case .invalidPDF:
+                return "The report PDF could not be verified, or exceeds the local archive limit (32 MB, 250 pages)."
+            case .duplicateRevision:
+                return "A different report already uses this revision. Save a correction as a new revision."
+            case .unreadableRecord:
+                return "A saved report could not be read. Check that the device is unlocked, then try again."
+            }
+        }
+    }
+
+    /// Override is useful for a local test folder; production uses private Application Support.
+    init(baseDirectory: URL? = nil, fileManager: FileManager = .default) {
+        self.baseOverride = baseDirectory
+        self.files = fileManager
+        reload()
+    }
+
+    @discardableResult
+    func archive(pdf: Data, metadata: ArchivedReport.Metadata) throws -> ArchivedReport {
+        let id = try identity(for: metadata)
+        let root = try directory()
+        let destination = root.appendingPathComponent(id, isDirectory: true)
+        if files.fileExists(atPath: destination.path) {
+            let existing = try readReport(in: destination)
+            guard existing.metadata == metadata else { throw ArchiveError.duplicateRevision }
+            if !reports.contains(where: { $0.id == existing.id }) {
+                reports = sort(reports + [existing])
+            }
+            return existing
+        }
+
+        guard pdf.count > 5, pdf.count <= maximumBytes,
+              pdf.starts(with: [0x25, 0x50, 0x44, 0x46, 0x2D]),
+              let document = PDFDocument(data: pdf), !document.isLocked,
+              (1...maximumPages).contains(document.pageCount) else {
+            throw ArchiveError.invalidPDF
+        }
+
+        let entry = ArchivedReport(id: id, metadata: metadata, savedAt: Date(),
+                                   pageCount: document.pageCount, byteCount: pdf.count)
+        let stage = root.appendingPathComponent(".staging-" + UUID().uuidString, isDirectory: true)
+        try files.createDirectory(at: stage, withIntermediateDirectories: false,
+                                  attributes: [.protectionKey: FileProtectionType.complete])
+        defer { try? files.removeItem(at: stage) }
+        try pdf.write(to: stage.appendingPathComponent(pdfName), options: [.atomic, .completeFileProtection])
+        let manifest = try JSONEncoder().encode(entry)
+        try manifest.write(to: stage.appendingPathComponent(manifestName),
+                           options: [.atomic, .completeFileProtection])
+        try files.moveItem(at: stage, to: destination)
+        reports = sort(reports.filter { $0.id != entry.id } + [entry])
+        return entry
+    }
+
+    /// Reload validates archive directories and skips corrupt entries without deleting them.
+    func reload() {
+        do {
+            let root = try directory()
+            let directories = try files.contentsOfDirectory(at: root,
+                                                            includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
+                                                            options: [.skipsHiddenFiles])
+            var loaded: [ArchivedReport] = []
+            var unreadable = false
+            for url in directories where Self.validID(url.lastPathComponent) {
+                do { loaded.append(try readReport(in: url)) }
+                catch { unreadable = true }
+            }
+            reports = sort(loaded)
+            errorMessage = unreadable ? "Some saved reports could not be read. No files were changed." : nil
+        } catch {
+            errorMessage = "The local archive is unavailable. Unlock the device and try again."
+        }
+    }
+
+    func pdfURL(for report: ArchivedReport) -> URL? {
+        guard Self.validID(report.id), let root = try? directory(),
+              reports.contains(where: { $0 == report }) else { return nil }
+        let url = root.appendingPathComponent(report.id, isDirectory: true)
+                      .appendingPathComponent(pdfName, isDirectory: false)
+        guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+              values.isRegularFile == true, values.isSymbolicLink != true else { return nil }
+        return url
+    }
+
+    private func identity(for metadata: ArchivedReport.Metadata) throws -> String {
+        let matched = metadata.job.range(of: #"^[0-9]{5}(-[0-9]{2})?$"#, options: .regularExpression) != nil
+        guard (1...1_000_000).contains(metadata.revision),
+              matched || (metadata.job.isEmpty && metadata.sourceID != nil) else {
+            throw ArchiveError.invalidIdentity
+        }
+        // Length-prefixed canonical fields avoid delimiter collisions. Do not use PDF
+        // bytes: the render can contain different creation timestamps after relaunch.
+        let fields = ["v1", metadata.isSample ? "sample" : "field", metadata.job,
+                      metadata.sourceID?.lowercased() ?? "",
+                      metadata.kind.rawValue, String(metadata.revision)]
+        let plain = fields.map { "\($0.utf8.count):\($0)" }.joined()
+        return SHA256.hash(data: Data(plain.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func validID(_ id: String) -> Bool {
+        id.utf8.count == 64 && id.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
+    }
+
+    private func directory() throws -> URL {
+        var directory: URL
+        if let baseOverride {
+            directory = baseOverride
+        } else {
+            let support = try files.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                        appropriateFor: nil, create: true)
+            directory = support.appendingPathComponent("CylinderIQ", isDirectory: true)
+                               .appendingPathComponent("ReportArchive", isDirectory: true)
+        }
+        if !files.fileExists(atPath: directory.path) {
+            try files.createDirectory(at: directory, withIntermediateDirectories: true,
+                                      attributes: [.protectionKey: FileProtectionType.complete])
+        }
+        let values = try directory.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey, .isExcludedFromBackupKey])
+        guard values.isDirectory == true, values.isSymbolicLink != true else {
+            throw ArchiveError.unreadableRecord
+        }
+        if values.isExcludedFromBackup != true {
+            var resource = URLResourceValues()
+            resource.isExcludedFromBackup = true
+            try directory.setResourceValues(resource)
+        }
+        return directory
+    }
+
+    private func readReport(in url: URL) throws -> ArchivedReport {
+        let values = try url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+        guard values.isDirectory == true, values.isSymbolicLink != true else { throw ArchiveError.unreadableRecord }
+        let manifest = url.appendingPathComponent(manifestName, isDirectory: false)
+        let attributes = try manifest.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey])
+        guard let size = attributes.fileSize, (1...8192).contains(size),
+              attributes.isRegularFile == true, attributes.isSymbolicLink != true else {
+            throw ArchiveError.unreadableRecord
+        }
+        let entry = try JSONDecoder().decode(ArchivedReport.self, from: Data(contentsOf: manifest))
+        let pdf = url.appendingPathComponent(pdfName, isDirectory: false)
+        let info = try pdf.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey])
+        guard entry.id == url.lastPathComponent, entry.id == (try identity(for: entry.metadata)),
+              (1...maximumPages).contains(entry.pageCount), (1...maximumBytes).contains(entry.byteCount),
+              info.isRegularFile == true, info.isSymbolicLink != true, info.fileSize == entry.byteCount else {
+            throw ArchiveError.unreadableRecord
+        }
+        return entry
+    }
+
+    private func sort(_ entries: [ArchivedReport]) -> [ArchivedReport] {
+        entries.sorted { lhs, rhs in
+            if lhs.savedAt == rhs.savedAt { return lhs.id < rhs.id }
+            return lhs.savedAt > rhs.savedAt
+        }
+    }
+}
+
+@MainActor
+struct ReportLibraryView: View {
+    @ObservedObject var store: ReportArchiveStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+
+    private var filtered: [ArchivedReport] {
+        let terms = query.split(whereSeparator: \.isWhitespace)
+        guard !terms.isEmpty else { return store.reports }
+        return store.reports.filter { report in
+            let m = report.metadata
+            let values: [String?] = [m.job, m.kind.title, m.arrival, m.cylinderType,
+                                     m.unit, m.customer, m.serial, m.isSample ? "sample" : nil]
+            let haystack = values.compactMap { $0 }.joined(separator: " ")
+            return terms.allSatisfy { haystack.localizedStandardContains(String($0)) }
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let error = store.errorMessage {
+                    Section {
+                        Label(error, systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(.orange)
+                        Button("Reload archive") { store.reload() }
+                    }
+                }
+                if filtered.isEmpty {
+                    Section {
+                        if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            ContentUnavailableView("No saved reports", systemImage: "doc.text",
+                                                   description: Text("Submitted inspection and assembly PDFs can be kept on this device."))
+                        } else {
+                            ContentUnavailableView("No matching reports", systemImage: "magnifyingglass",
+                                                   description: Text("Try the job number, unit, customer, or cylinder type."))
+                        }
+                    }
+                } else {
+                    Section {
+                        ForEach(filtered) { report in
+                            NavigationLink {
+                                ArchivedReportView(report: report, store: store)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Label(report.jobLabel, systemImage: report.metadata.kind.symbol)
+                                        .font(.headline)
+                                    Text("\(report.metadata.kind.title) • Revision \(report.metadata.revision)")
+                                        .font(.subheadline)
+                                    let descriptor = [report.metadata.cylinderType, report.metadata.unit]
+                                        .compactMap { $0 }.joined(separator: " • ")
+                                    if !descriptor.isEmpty {
+                                        Text(descriptor).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    if report.metadata.isSample {
+                                        Text("SAMPLE").font(.caption2.weight(.bold)).foregroundStyle(.orange)
+                                    }
+                                }
+                                .padding(.vertical, 4)
+                            }
+                        }
+                    } footer: {
+                        Text("Saved on this device only. The archive isn’t a backup and doesn’t confirm delivery.")
+                    }
+                }
+            }
+            .navigationTitle("Report Library")
+            .searchable(text: $query, prompt: "Search jobs and reports")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+            .refreshable { store.reload() }
+            .onAppear { store.reload() }
+        }
+    }
+}
+
+@MainActor
+private struct ArchivedReportView: View {
+    let report: ArchivedReport
+    @ObservedObject var store: ReportArchiveStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("\(report.metadata.kind.title) • Revision \(report.metadata.revision)")
+                    .font(.headline)
+                if let date = report.metadata.arrival {
+                    Text("Arrival: \(date)").font(.subheadline).foregroundStyle(.secondary)
+                }
+                if let kind = report.metadata.cylinderType {
+                    Text("Cylinder: \(kind)").font(.subheadline).foregroundStyle(.secondary)
+                }
+                Text("Saved \(report.savedAt.formatted(date: .abbreviated, time: .shortened))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if report.metadata.isSample {
+                    Label("Sample report", systemImage: "exclamationmark.circle")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.orange)
+                }
+            }
+            .padding()
+            Divider()
+            if let url = store.pdfURL(for: report) {
+                SavedPDFView(url: url)
+                    .id(url)
+                    .accessibilityLabel("Saved report PDF")
+            } else {
+                ContentUnavailableView("Report unavailable", systemImage: "doc.badge.exclamationmark",
+                                       description: Text("Unlock the device and reload the archive."))
+            }
+        }
+        .navigationTitle(report.jobLabel)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct SavedPDFView: UIViewRepresentable {
+    let url: URL
+
+    func makeUIView(context: Context) -> PDFView {
+        let view = PDFView()
+        view.displayMode = .singlePageContinuous
+        view.displayDirection = .vertical
+        view.autoScales = true
+        view.document = PDFDocument(url: url)
+        return view
+    }
+
+    func updateUIView(_ view: PDFView, context: Context) {}
+}

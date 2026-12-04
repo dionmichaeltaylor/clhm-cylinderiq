@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>CylinderIQ by CLHM · iPhone and iPad demo</title>
+<title>CylinderIQ by CLHM · Inspection workbench</title>
 <style>
 :root{--ink:#152e38;--muted:#4a6269;--accent:#00735e;--dark:#101b22;--line:#d2dfe0;--bg:#edf4f4;--white:#fff;--amber:#8a471c}
 *{box-sizing:border-box}body{margin:0;background:var(--dark);color:var(--ink);font:16px/1.45 system-ui,sans-serif}button,input,select,textarea{font:inherit}button{cursor:pointer;border:0;border-radius:9px;padding:.66rem .9rem;font-weight:700;min-height:44px;color:inherit;background:#e1ebeb}button:hover{filter:brightness(.96)}:focus-visible{outline:3px solid #5697ff;outline-offset:3px}button:disabled{cursor:default;opacity:.58}.primary{background:var(--accent);color:white}.link{background:none;color:var(--accent)}.danger{color:var(--amber)}
@@ -38,6 +38,8 @@ const parts=['Seal kit','Gland bushing','Rod-eye bushing','Tube-eye bushing','Pi
 const mediaNames={1:['Overall as received','Ports and unit tag'],2:['Overall after wash','Work-order marking'],3:['Bench securement','Components staged'],4:['Rod condition'],5:['Tube bore'],6:['Seal grooves'],7:['Piston condition'],8:['Rod thread end #1','Rod thread end #2','Rod-eye weld #1','Rod-eye weld #2','Head flange #1','Head flange #2','Eye flange #1','Eye flange #2']};
 const blank=()=>({values:{},photos:{},parts:{},none:false,other:'',reason:'',revisions:[]});
 const STORE='clhm-inspect-demo-v1';
+const insideApp=()=>!!window.webkit?.messageHandlers?.archiveCylinderIQ;
+let pendingArchive={};
 let data=blank(),index=0,review=false,view="home",manualNumber='',assemblyStep=0,urlMap={},banner='',hold=false,persistent=true;
 try{const old=localStorage.getItem(STORE);if(old){data=JSON.parse(old);review=data.revisions.length>0; if(!data.revisions.length||data.editing){for(const [k,v] of Object.entries(data.photos))if(v.startsWith('Session attachment'))delete data.photos[k]}}}catch{persistent=false}
 const $=id=>document.getElementById(id);
@@ -48,14 +50,16 @@ const previousFixture='00001-01';
 const canonJob=x=>String(x??'').trim().replace(/^(\d{5})$/,'$1-01');
 const priorMatches=v=>isDemo(v)&&canonJob(v.priorJob)===previousFixture;
 const isDemo=v=>v.job==="00000-01"&&v.customer==="Sample Mining"&&v.unit==="EX-17"&&v.serial==="DEMO-EX17-001"&&v.cyl==="Bucket";
+const sampleRecord=v=>!!v?.sampleData||isDemo(v?.values??{});
+const newLocalID=()=>globalThis.crypto?.randomUUID?.()??('inspection-'+Date.now()+'-'+Math.random().toString(36).slice(2));
 const locked=()=>data.revisions.length>0&&!data.editing;
-const save=()=>{try{localStorage.setItem(STORE,JSON.stringify(data))}catch{persistent=false}};
+const save=()=>{try{localStorage.setItem(STORE,JSON.stringify(data));persistent=true;return true}catch{persistent=false;return false}};
 const num=v=> String(v??'').trim()!==''&&Number.isFinite(Number(v))&&Number(v)>=0;
 const qty=v=>/^[1-9]\d*$/.test(String(v));
 function missing(i){
  const s=sections[i], issues=[];
  for(const f of s[2]) if(f.type==='number'?!num(data.values[f.id]):!String(data.values[f.id]??'').trim())issues.push({i,id:'f-'+f.id,text:(f.type==='number'?'Enter a valid reading for ':'Complete ')+f.label});
- for(let j=0;j<s[3];j++)if(!data.photos[i+'-'+j])issues.push({i,id:'media-'+j,text:'Attach photo: '+mediaNames[i][j]});
+ for(let j=0;j<s[3];j++)if(!data.photos[i+'-'+j]||(insideApp()&&!sampleRecord(data)&&!data.photoImages?.[i+'-'+j]))issues.push({i,id:'media-'+j,text:'Attach photo: '+mediaNames[i][j]});
  if(i===9){const chosen=Object.keys(data.parts);
  if(!data.none&&!chosen.length)issues.push({i,id:'part-0',text:'Select parts or choose No parts required'});
  for(const k of chosen)if(!qty(data.parts[k]))issues.push({i,id:'qty-'+k,text:'Enter a whole quantity for '+parts[k]});
@@ -73,7 +77,7 @@ function input(f){
 }
 function evidence(i){
  const all=mediaNames[i]||[], dis=locked();
- return all.map((n,j)=>{const k=i+'-'+j,f=data.photos[k], u=urlMap[k];return '<div class="media"><b>'+esc(n)+'</b><br><small>'+(f?esc(f):'Required photo')+'</small>'+(u?'<img src="'+u+'" alt="'+esc(n)+'">':'')+(dis?'':'<input id="media-'+j+'" aria-label="Attach '+esc(n)+'" data-media="'+k+'" type="file" accept="image/*"><br>'+btn(f?'Clear photo':'Use sample photo','sample:'+k,'link'))+'</div>'}).join('')+(dis?'':'<div class="media"><b>Optional video</b><br><small>'+esc(data.photos['video-'+i]||'Previewed for this session; not uploaded')+'</small>'+(urlMap['video-'+i]?'<video controls src="'+urlMap['video-'+i]+'"></video>':'')+'<input aria-label="Attach optional video" data-media="video-'+i+'" type="file" accept="video/*"></div>');
+ return all.map((n,j)=>{const k=i+'-'+j,f=data.photos[k], u=data.photoImages?.[k]??urlMap[k];return '<div class="media"><b>'+esc(n)+'</b><br><small>'+(f?esc(f):'Required photo')+'</small>'+(u?'<img src="'+u+'" alt="'+esc(n)+'">':'')+(dis?'':'<input id="media-'+j+'" aria-label="Attach '+esc(n)+'" data-media="'+k+'" type="file" accept="image/*"><br>'+(f||!insideApp()||sampleRecord(data)?btn(f?'Clear photo':'Use sample photo','sample:'+k,'link'):''))+'</div>'}).join('')+(dis?'':'<div class="media"><b>Optional video</b><br><small>'+esc(data.photos['video-'+i]||'Previewed for this session; not uploaded')+'</small>'+(urlMap['video-'+i]?'<video controls src="'+urlMap['video-'+i]+'"></video>':'')+'<input aria-label="Attach optional video" data-media="video-'+i+'" type="file" accept="video/*"></div>');
 }
 function partsView(){return '<div class="part"><label><input type="checkbox" data-none '+(data.none?'checked':'')+' '+(locked()?'disabled':'')+'> No parts or repairs required</label></div>'+parts.map((n,j)=>{
  const set=Object.hasOwn(data.parts,j),off=locked()||data.none;
@@ -85,20 +89,24 @@ function renderStart(){
  $('rail').innerHTML='<div class="intro">CLHM / Job setup</div>'+goBack;
  $('compact').innerHTML='<div class="overline">CLHM / Job setup</div>';
  if(view==='manual'){
-  $('main').innerHTML='<div class="overline">Start inspection</div><h1>Manual start</h1><p class="muted">Enter a work order number, or begin an unlinked draft if the job can’t be verified yet.</p><div class="card"><label class="label" for="manualJob">E2 work order number</label><input id="manualJob" data-manual value="'+esc(manualNumber)+'" inputmode="numeric" placeholder="Try 00000"><div class="actions">'+btn('Check job number','lookup','primary')+btn('Start unlinked draft','unlinked','link')+'</div>'+(banner?'<p role="status">'+esc(banner)+'</p>':'')+(known&&banner?identityCard()+btn('Confirm and start inspection','openTag','primary'):'')+'</div><div class="actions">'+goBack+'</div>';
+  $('main').innerHTML='<div class="overline">Start inspection</div><h1>Manual start</h1><p class="muted">Enter a work order number, or begin an unlinked draft if the job can’t be verified yet.</p><div class="card"><label class="label" for="manualJob">E2 work order number</label><input id="manualJob" data-manual value="'+esc(manualNumber)+'" inputmode="numeric" placeholder="'+(insideApp()?'e.g. 59024':'Try 00000')+'"><div class="actions">'+btn('Check job number','lookup','primary')+btn('Start unlinked draft','unlinked','link')+'</div>'+(banner?'<p role="status">'+esc(banner)+'</p>':'')+(known&&banner?identityCard()+btn('Confirm and start inspection','openTag','primary'):'')+'</div><div class="actions">'+goBack+'</div>';
  }else{
   $('main').innerHTML='<div class="overline">'+(view==='tag'?'Service coordinator':'Technician / job tag')+'</div><h1>'+(view==='tag'?'Prepare sample job tag':'Confirm the tagged job')+'</h1><p class="muted">'+(view==='tag'?'The coordinator confirms the equipment and job details, prints the tag and attaches it to the cylinder. This demo prints the sample job tag only.':'Check that the work order and cylinder details match the cylinder in front of you.')+'</p><div class="workspace"><section class="card">'+identityCard()+(view==='tag'?btn('Print sample QR tag','printTag','primary'):btn('Confirm and start inspection','openTag','primary'))+'</section><aside class="card"><h2>Sample job tag</h2><img width="152" height="152" src="sample-job-tag-qr.svg" alt="QR code for sample work order 00000-01"><p class="muted">This sample QR can be read by the native demo scanner. In a browser use Simulate QR launch.</p></aside></div><div class="actions">'+goBack+'</div>';
  }
 }
 function identityCard(){return '<h2>Job '+sampleJob.job+' · '+sampleJob.cyl+' cylinder</h2><p>'+sampleJob.customer+' · '+sampleJob.unit+'</p><p>'+sampleJob.brand+'<br>Serial: '+sampleJob.serial+'</p>'}
 function startDraft(prefill){
- if(hasDraft()){banner='A draft or submitted demo revision already exists. Resume it or reset the demo first.';view='form';review=locked()||!!data.editing;return}
- const t=data.template, sound=data.sound, roster=data.mailRoster;data=blank();data.template=t;data.sound=sound;data.mailRoster=roster;data.draftTemplate=snapshot(blueprint());data.values={...prefill};go(0);banner=prefill.customer?'Job and cylinder details carried in from the sample tag.':'Unlinked draft. Confirm the job before filing to Monday.';
+ if(hasDraft()){banner='An inspection is already open. Resume it or start a different job from the submitted report.';view='form';review=locked()||!!data.editing;return}
+ const t=data.template, sound=data.sound, roster=data.mailRoster;data=blank();data.localID=newLocalID();data.template=t;data.sound=sound;data.mailRoster=roster;data.draftTemplate=snapshot(blueprint());data.values={...prefill};go(0);banner=prefill.customer?'Job and cylinder details carried in from the sample tag.':'Unlinked draft. Confirm the job before filing to Monday.';
 }
 function renderHome(){
  const complete=sections.filter((_,i)=>!missing(i).length).length;
  $('rail').innerHTML='<div class="intro"><div class="overline">CLHM / Workbench</div><small>Inspection workspace</small></div>'+btn('<span>●</span> Job workspace','home','active')+btn('<span>01</span> '+(hasDraft()?'Resume inspection':'Start inspection'),'job');
  $('compact').innerHTML='<div class="overline">CLHM / Job workspace</div>';
+ if(insideApp()){
+   $('main').innerHTML='<div class="overline">CLHM / Inspection workbench</div><h1>Job workspace</h1><p class="muted">Record a real inspection or continue an existing job on this device.</p><section class="hero"><span class="tag">Local workbench</span><h2>'+ (hasDraft()?'Continue your inspection':'Start an inspection')+'</h2><p>Use Voice Lookup in the toolbar, or enter the E2 job number manually. Submitted PDFs are stored in Reports on this device.</p>'+btn(hasDraft()?'Continue inspection':'Enter job number','job','primary')+'</section><div class="workspace launch"><section class="card"><h2>Delivery</h2><p>Use Delivery in the toolbar to check whether your work services are connected. Local storage does not send or file anything externally.</p></section><section class="card"><h2>Training</h2><p>Fictional information only. Keep it separate from real job reports.</p>'+btn('Open sample inspection','sampleAll','link',hasDraft())+'</section></div>';
+   return;
+ }
  $('main').innerHTML='<div class="overline">Service desk / Cylinder inspections</div><h1>Job workspace</h1><p class="muted">Start with the verified customer, equipment and job in one place.</p><section class="hero"><span class="tag">Verified match · simulated</span><h2>EX-17 · Bucket cylinder</h2><p>Sample Mining · E2 00000-01 · DEMO-EX17-001</p>'+btn(hasDraft()?'Continue inspection':'Open prefilled sample inspection','job','primary')+'</section><div class="workspace launch"><section class="card"><h2>Start an inspection</h2><p>Start from the QR tag or enter the E2 job number manually.</p>'+btn('Simulate QR launch','scan','primary')+' '+btn('Start manually','manual','link')+'</section><section class="card"><h2>Service coordinator</h2><p>Preview the job and cylinder information that a printed tag will open.</p>'+btn('Prepare a sample QR tag','tag','link')+btn('Exception queue','queue','link')+btn('Form designer','designer','link')+btn('Internal recipients','recipients','link')+'</section></div><div class="workspace launch"><div class="card"><h2>Inspection progress</h2><p>'+complete+' of '+sections.length+' sections complete'+(locked()?' · Revision '+data.revisions.at(-1).rev+' submitted':'')+'</p><p class="muted">The sample starts with a missing reading, photo and quantity so you can try the pre-submit check.</p></div><div class="card"><h2>Previous visit</h2><p>18 Nov 2026 · Same unit and cylinder type</p><p class="muted">Compare prior readings in the Rod and Tube sections. Nothing is copied into the new inspection.</p></div></div><div class="notice">Fictional sample job only. No connection to live JobBOSS or Monday.com.</div>';
 }
 const prior={
@@ -194,23 +202,23 @@ function render(){
  $('rail').innerHTML='<div class="intro"><div class="overline">Disassembly workflow</div><small>Demo work order E2 00000</small></div>'+sections.map((s,i)=>btn('<span>'+String(i+1).padStart(2,'0')+'</span>'+esc(s[0])+'<span class="mark">'+(!missing(i).length?'✓':'')+'</span>','go:'+i,!review&&index===i?'active':'')).join('')+btn('<span>12</span>Review & submit','review',review?'active':'');
  $('compact').innerHTML='<label for="stepPicker">Inspection progress · '+sections.filter((_,i)=>!missing(i).length).length+' of '+sections.length+' sections complete</label><select id="stepPicker">'+sections.map((s,i)=>'<option value="'+i+'" '+(!review&&index===i?'selected':'')+'>'+String(i+1).padStart(2,'0')+' · '+esc(s[0])+(missing(i).length?'':' ✓')+'</option>').join('')+'<option value="review" '+(review?'selected':'')+'>Review & submit</option></select>';
  const heading=(t,d)=>'<div class="heading"><div><div class="overline">Hydraulic cylinder · Disassembly</div><h1>'+t+'</h1><p class="muted">'+d+'</p></div><span class="tag">'+(locked()?'Revision '+rev+' · submitted':persistent?'Draft saved locally':'Draft in this tab')+'</span></div>';
- const top='<div class="actions">'+btn('Job workspace','home','link')+btn('Load sample inspection','sampleAll','link',locked()||data.revisions.length>0)+btn('Reset demo','reset','link')+'</div>';
+ const top='<div class="actions">'+btn('Job workspace','home','link')+(insideApp()?(locked()?btn('Start a different job','newJob','link'):btn('Discard draft','reset','link')):btn('Load sample inspection','sampleAll','link',locked()||data.revisions.length>0)+btn('Reset demo','reset','link'))+'</div>';
  if(!review){
  const s=sections[index];
  $('main').innerHTML=heading(esc(s[0]),esc(s[1]))+(banner?'<div class="notice" role="status">'+esc(banner)+'</div>':'')+'<div class="workspace"><section class="card"><h2>'+(index===9?'Parts list':'Inspection details')+'</h2>'+(index===9?partsView():'<div class="pair">'+s[2].map(input).join('')+(index===10?extraFieldUI():'')+'</div>')+'</section><aside class="card"><h2>Evidence</h2><small>Demo only. Use sample evidence; do not attach customer material. Actual file previews are session-only.</small>'+evidence(index)+'<div id="comparison">'+comparison(index)+'</div></aside></div>'+(index===0?previousJob():'')+historyFlags(index)+'<div class="actions">'+btn('Back','back','link',index===0)+btn(index===10?'Review inspection':'Next section','next','primary')+'</div>'+top;return
  }
- let core=locked()?'<h2>Revision '+current.rev+' recorded</h2><p>Submitted in this demo. The report is read-only.</p>'+btn('Edit & resubmit','edit','primary')+' '+btn('Print disassembly report','print','link')+(canShare()?btn('Share disassembly PDF','shareDis','link'):'')+assemblyHandoffUI()+scopeView(current):('<h2>'+(issues.length?issues.length+' required items to fix':'Ready to '+(data.editing?'resubmit':'submit'))+'</h2>'+(data.editing?'<label for="reason" class="label">What changed?</label><textarea id="reason" data-reason>'+esc(data.reason)+'</textarea>':'')+(issues.length?'<div class="issues">'+issues.map((v,i)=>btn(esc(v.text)+' →','fix:'+i)).join('')+'</div>':'<p>All required fields and evidence are present. Technician sign-off only. This is not a QC or release check.</p>'));
- $('main').innerHTML=heading('Review & submit',esc(data.values.customer||'Demo job')+' · E2 '+esc(data.values.job||'00000')+(data.editing?' · Corrected revision '+rev:''))+(banner?'<div class="notice" role="status">'+esc(banner)+'</div>':'')+'<div class="workspace"><section class="card">'+core+(!locked()?btn('Review assistant preview','assist','link'):'')+'</section><aside class="card"><h2>Report filing (simulated)</h2><p>Monday.com · matching job’s Files section</p><p>Internal email on submit: <b>Not configured in this demo</b></p>'+(locked()?'<p>Monday: <b>'+esc(current.monday)+'</b></p>'+(current.monday==='Needs job match'?'<p>The report is saved in this demo. Filing waits for a verified job match.</p>'+(isDemo(current.record.values)?btn('Simulate verified match & retry','retry','link'):''):''):'<label><input type="checkbox" id="hold" '+(hold?'checked':'')+'> Simulate a missing Monday match</label>')+'<h2>Revision history</h2><ol class="history">'+data.revisions.map(x=>'<li><strong>Rev '+x.rev+'</strong> · '+(x===current?'Latest submitted':'Superseded')+'<br><small>'+esc(x.reason)+'</small></li>').join('')+'</ol></aside></div><div class="actions">'+btn('Back to inspection','go:10','link')+(locked()?'':btn(data.editing?'Resubmit revision '+rev:'Submit inspection','submit','primary',!!issues.length))+'</div>'+top;
+ let core=locked()?'<h2>Revision '+current.rev+' recorded</h2><p>Submitted. This revision is read-only.</p>'+btn('Edit & resubmit','edit','primary')+' '+btn('Print disassembly report','print','link')+(insideApp()?btn('Save PDF to Reports','archiveDis','link'):'')+(canShare()?btn('Share disassembly PDF','shareDis','link'):'')+assemblyHandoffUI()+scopeView(current):('<h2>'+(issues.length?issues.length+' required items to fix':'Ready to '+(data.editing?'resubmit':'submit'))+'</h2>'+(data.editing?'<label for="reason" class="label">What changed?</label><textarea id="reason" data-reason>'+esc(data.reason)+'</textarea>':'')+(issues.length?'<div class="issues">'+issues.map((v,i)=>btn(esc(v.text)+' →','fix:'+i)).join('')+'</div>':'<p>All required fields and evidence are present. Technician sign-off only. This is not a QC or release check.</p>'));
+ $('main').innerHTML=heading('Review & submit',esc(data.values.customer||'Demo job')+' · E2 '+esc(data.values.job||'00000')+(data.editing?' · Corrected revision '+rev:''))+(banner?'<div class="notice" role="status">'+esc(banner)+'</div>':'')+'<div class="workspace"><section class="card">'+core+(!locked()?btn('Review assistant preview','assist','link'):'')+'</section><aside class="card"><h2>Report filing (simulated)</h2><p>Monday.com · matching job’s Files section</p><p>Internal email on submit: <b>Not connected</b></p>'+(locked()?'<p>Monday: <b>'+esc(current.monday)+'</b></p>'+(current.monday==='Needs job match'?'<p>The report is saved in this demo. Filing waits for a verified job match.</p>'+(isDemo(current.record.values)?btn('Simulate verified match & retry','retry','link'):''):''):'<label><input type="checkbox" id="hold" '+(hold?'checked':'')+'> Simulate a missing Monday match</label>')+'<h2>Revision history</h2><ol class="history">'+data.revisions.map(x=>'<li><strong>Rev '+x.rev+'</strong> · '+(x===current?'Latest submitted':'Superseded')+'<br><small>'+esc(x.reason)+'</small></li>').join('')+'</ol></aside></div><div class="actions">'+btn('Back to inspection','go:10','link')+(locked()?'':btn(data.editing?'Resubmit revision '+rev:'Submit inspection','submit','primary',!!issues.length))+'</div>'+top;
 }
 function sample(){
  Object.values(urlMap).forEach(x=>URL.revokeObjectURL(x));urlMap={};hold=false;const d=blank(), s={job:'00000-01',priorJob:previousFixture,customer:'Sample Mining',unit:'EX-17',serial:'DEMO-EX17-001',brand:'Demo Excavation / EX-300',cyl:'Bucket',received:'2026-12-03',carrier:'Sample Mine Transport',receiveNote:'Ports protected. Unit tag legible.',tearNote:'Components labelled and staged.',rodOD:'90.000',rodOAL:'820.00',chromeL:'620.00',runout:'0.030',chromeType:'Hard chrome',rodRa:'0.36',rodX:'76.011',rodY:'76.030',rodBX:'60.140',rodBY:'60.240',tubeL:'670.00',tubeOD:'164.980',tubeX:'140.030',tubeY:'',tubeRa1:'0.34',tubeRa2:'0.39',tubeEyeX:'76.014',tubeEyeY:'76.024',tubeBX:'60.022',tubeBY:'60.031',headX:'90.120',headY:'90.150',pistonX:'139.620',pistonY:'139.641',stroke:'480.00',retracted:'860.00',extended:'1340.00',rodNote:'Longitudinal scoring. Recommend rechrome and bushing replacement.',tubeNote:'Light bore polish; retain pending fit review.',headNote:'Wiper lip damaged. Grooves appear intact.',pistonNote:'Light polish only; retain pending fit review.',symptom:'External leakage reported at the gland.',findings:'Quote rechrome, seal kit and rod-eye bushing. Root cause not confirmed.',tech:'Morgan Sample'};
- sections.forEach((z,i)=>{z[2].forEach(f=>{d.values[f.id]=s[f.id]??(f.id.includes('Unit')?'mm':f.id.startsWith('ndt')?'No reportable indications recorded':'Yes')});(mediaNames[i]||[]).forEach((label,j)=>{if(!(i===8&&j===3))d.photos[i+'-'+j]='Sample photo · '+label})});d.template=data.template;d.sound=data.sound;d.mailRoster=data.mailRoster;d.draftTemplate=snapshot(blueprint());d.values.priorJob=previousFixture;d.values.seen_rodScore=true;d.values.seen_wiperLip=true;d.parts={0:'',2:'1',4:'2',6:'1'};data=d;index=0;review=true;
+ d.sampleData=true;d.localID=newLocalID(); sections.forEach((z,i)=>{z[2].forEach(f=>{d.values[f.id]=s[f.id]??(f.id.includes('Unit')?'mm':f.id.startsWith('ndt')?'No reportable indications recorded':'Yes')});(mediaNames[i]||[]).forEach((label,j)=>{if(!(i===8&&j===3))d.photos[i+'-'+j]='Sample photo · '+label})});d.template=data.template;d.sound=data.sound;d.mailRoster=data.mailRoster;d.draftTemplate=snapshot(blueprint());d.values.priorJob=previousFixture;d.values.seen_rodScore=true;d.values.seen_wiperLip=true;d.parts={0:'',2:'1',4:'2',6:'1'};data=d;index=0;review=true;
 }
 const scrollTop=()=>{if(typeof window.scrollTo==='function')window.scrollTo(0,0)};
 const go=i=>{index=i;review=false;view='form';banner='';scrollTop()};
 function disassemblyHTML(x){
  const d=x.record;
- return '<h1>CLHM · Disassembly inspection</h1><p>Demo data only · Rev '+x.rev+' · E2 '+esc(d.values.job)+'</p>'+sections.map((s,i)=>'<section><h2>'+esc(s[0])+'</h2><table>'+s[2].map(f=>'<tr><td>'+esc(f.label)+'</td><td>'+esc(d.values[f.id])+'</td></tr>').join('')+(i===9?(d.none?'<tr><td>No parts required</td></tr>':Object.entries(d.parts).map(([k,n])=>'<tr><td>'+esc(k==parts.length-1?d.other:parts[k])+'</td><td>'+esc(n)+'</td></tr>').join('')):'')+'</table>'+Object.entries(d.photos).filter(([k])=>k.startsWith(i+'-')||k==='video-'+i).map(([,n])=>'<p><small>'+esc(n)+' · demo evidence reference</small></p>').join('')+'</section>').join('')+(d.template?.fieldLabel?'<p><b>'+esc(d.template.fieldLabel)+':</b> '+esc(d.values.extra)+'</p>':'')+'<p><b>Revision note:</b> '+esc(x.reason)+'</p>';
+ return '<h1>CLHM · Disassembly inspection</h1><p>'+(sampleRecord(d)?'TRAINING SAMPLE · ':'')+'Rev '+x.rev+' · E2 '+esc(d.values.job)+'</p>'+sections.map((s,i)=>'<section><h2>'+esc(s[0])+'</h2><table>'+s[2].map(f=>'<tr><td>'+esc(f.label)+'</td><td>'+esc(d.values[f.id])+'</td></tr>').join('')+(i===9?(d.none?'<tr><td>No parts required</td></tr>':Object.entries(d.parts).map(([k,n])=>'<tr><td>'+esc(k==parts.length-1?d.other:parts[k])+'</td><td>'+esc(n)+'</td></tr>').join('')):'')+'</table>'+Object.entries(d.photos).filter(([k])=>k.startsWith(i+'-')||k==='video-'+i).map(([k,n])=>safeImage(d.photoImages?.[k])?'<figure><img src="'+d.photoImages[k]+'" alt="'+esc(n)+'"><figcaption>'+esc(n)+'</figcaption></figure>':'<p><small>'+esc(n)+' · evidence reference</small></p>').join('')+'</section>').join('')+(d.template?.fieldLabel?'<p><b>'+esc(d.template.fieldLabel)+':</b> '+esc(d.values.extra)+'</p>':'')+'<p><b>Revision note:</b> '+esc(x.reason)+'</p>';
 }
 
 const asmStages=['Parts & bores','Assembly checks','Torque record','Pressure test','QC & reports'];
@@ -255,6 +263,7 @@ function asmIssues(stage){
  }
  for(const [id,label,kind] of asmFields[stage]){
   const v=a.values[id];
+  if(insideApp()&&!sampleRecord(x.record)&&asmPhotos[id]&&((a.photoImages?.[id]??[]).length<asmPhotos[id])){bad.push('Attach '+asmPhotos[id]+' photos for '+label);continue}
   if(kind==='number'?(asmPhotos[id]?!(/^\d+$/.test(String(v))&&Number(v)>=asmPhotos[id]):!num(v)||Number(v)<=0):!String(v??'').trim())bad.push('Complete '+label);
  }
  return bad;
@@ -277,7 +286,7 @@ function asmField(f){
  if(type==='select')control='<select'+att+'><option value="">Select…</option>'+asmOptions(id).map(o=>'<option '+(v===o?'selected':'')+'>'+esc(o)+'</option>').join('')+'</select>';
  else if(type==='textarea')control='<textarea'+att+'>'+esc(v)+'</textarea>';
  else control='<input'+att+' type="'+type+'" '+(type==='number'?'min="0" step="'+(asmPhotos[id]?'1':'any')+'" inputmode="decimal"':'')+' value="'+esc(v)+'">';
- return '<div class="field"><label for="as-'+id+'">'+esc(label)+'</label>'+control+(asmPhotos[id]?'<small>Record at least '+asmPhotos[id]+' labelled sample capture'+(asmPhotos[id]>1?'s':'')+'. Images are previewed for this session only.</small><div class="asmEvidence">'+(off?'':'<input type="file" accept="image/*" multiple data-asmphoto="'+id+'" aria-label="Attach '+esc(label)+'">')+(asmMedia[data.assembly.sourceRev+':'+id]||[]).map(a=>'<img alt="'+esc(a.name)+'" src="'+a.url+'">').join('')+'</div>':'')+'</div>';
+ return '<div class="field"><label for="as-'+id+'">'+esc(label)+'</label>'+control+(asmPhotos[id]?'<small>Record at least '+asmPhotos[id]+' labelled image'+(asmPhotos[id]>1?'s':'')+'. Photos are included in the saved report.</small><div class="asmEvidence">'+(off?'':'<input type="file" accept="image/*" multiple data-asmphoto="'+id+'" aria-label="Attach '+esc(label)+'">')+(data.assembly.photoImages?.[id]??asmMedia[data.assembly.sourceRev+':'+id]??[]).map(a=>'<img alt="'+esc(a.name)+'" src="'+a.url+'">').join('')+'</div>':'')+'</div>';
 }
 function assemblyHandoffUI(){
  const x=currentInspection(), y=latestAssembly();if(!x)return '';
@@ -295,13 +304,13 @@ function renderAssembly(){
  if(stage===4){
  const remaining=asmStages.flatMap((n,j)=>asmIssues(j).map(b=>({j,b})));
  const holds=asmHolds();
- reviewCard='<aside class="card"><h2>Before submitting</h2>'+(!isAsmSaveLocked()?(remaining.length?'<p>'+remaining.length+' items still need attention.</p><div class="issues">'+remaining.map(x=>btn(esc(x.b),'asstep:'+x.j)).join('')+'</div>':'<p>Required records entered. The app does not validate OEM limits or authorize release.</p>'):'<p>Assembly report recorded in the demo. No real upload or release.</p>')+(holds.length?'<div class="notice"><b>Hold</b><ul>'+holds.map(h=>'<li>'+esc(h)+'</li>').join('')+'</ul></div>':'')+(isAsmSaveLocked()?'<p>Monday Files: '+esc(latestAssembly()?.monday??'Pending')+' (demo)</p><p>Internal email on submit: <b>Not configured in this demo</b></p>'+btn('Print assembly report','printAsm','primary')+(canShare()?btn('Share assembly PDF','shareAsm','link'):'')+' '+(latestAssembly()?.outcome==='Meets recorded QC criteria'?btn('Print full job package','package','link')+(canShare()?btn('Share full package PDF','sharePackage','link'):''):'<p>Full package waits for a completed QC disposition.</p>'):'')+'</aside>';
+ reviewCard='<aside class="card"><h2>Before submitting</h2>'+(!isAsmSaveLocked()?(remaining.length?'<p>'+remaining.length+' items still need attention.</p><div class="issues">'+remaining.map(x=>btn(esc(x.b),'asstep:'+x.j)).join('')+'</div>':'<p>Required records entered. The app does not validate OEM limits or authorize release.</p>'):'<p>Assembly report recorded in the demo. No real upload or release.</p>')+(holds.length?'<div class="notice"><b>Hold</b><ul>'+holds.map(h=>'<li>'+esc(h)+'</li>').join('')+'</ul></div>':'')+(isAsmSaveLocked()?'<p>Monday Files: '+esc(latestAssembly()?.monday??'Pending')+' (demo)</p><p>Internal email on submit: <b>Not connected</b></p>'+btn('Print assembly report','printAsm','primary')+(insideApp()?btn('Save assembly PDF to Reports','archiveAsm','link'):'')+(canShare()?btn('Share assembly PDF','shareAsm','link'):'')+' '+(latestAssembly()?.outcome==='Meets recorded QC criteria'?btn('Print full job package','package','link')+(insideApp()?btn('Save package to Reports','archivePackage','link'):'')+(canShare()?btn('Share full package PDF','sharePackage','link'):''):'<p>Full package waits for a completed QC disposition.</p>'):'')+'</aside>';
  }
- $('main').innerHTML='<div class="heading"><div><div class="overline">Hydraulic cylinder · Assembly</div><h1>'+asmStages[stage]+'</h1><p>'+esc(x.record.values.customer)+' · '+esc(x.record.values.unit)+' · E2 '+esc(x.record.values.job)+'</p></div><span class="tag">'+(isAsmSaveLocked()?'Assembly recorded':'Sample data only')+'</span></div><div class="asmTrack" aria-hidden="true">'+asmStages.map((_,j)=>'<i class="'+(j===stage?'here':!asmIssues(j).length?'done':'')+'"></i>').join('')+'</div>'+(banner?'<div class="notice" role="status">'+esc(banner)+'</div>':'')+'<div class="workspace"><section class="card">'+list+'<div class="pair">'+asmFields[stage].map(asmField).join('')+'</div></section>'+ (reviewCard||'<aside class="card"><h2>Same job, separate report</h2><p>Disassembly revision '+x.rev+' remains unchanged. No finding, measurement, torque or test result has been copied into assembly.</p><p>Use approved job-specific procedures. The demo provides no real torque or pressure settings.</p>'+(isAsmSaveLocked()?'':btn('Load demo assembly entries','sampleAsm','link'))+'</aside>')+'</div><div class="actions">'+btn('Back to disassembly','review','link')+(stage<4?btn('Next stage','asstep:'+(stage+1),'primary'):(isAsmSaveLocked()?'':btn('Submit assembly report','submitAsm','primary')) )+'</div>';
+ $('main').innerHTML='<div class="heading"><div><div class="overline">Hydraulic cylinder · Assembly</div><h1>'+asmStages[stage]+'</h1><p>'+esc(x.record.values.customer)+' · '+esc(x.record.values.unit)+' · E2 '+esc(x.record.values.job)+'</p></div><span class="tag">'+(isAsmSaveLocked()?'Assembly recorded':'Sample data only')+'</span></div><div class="asmTrack" aria-hidden="true">'+asmStages.map((_,j)=>'<i class="'+(j===stage?'here':!asmIssues(j).length?'done':'')+'"></i>').join('')+'</div>'+(banner?'<div class="notice" role="status">'+esc(banner)+'</div>':'')+'<div class="workspace"><section class="card">'+list+'<div class="pair">'+asmFields[stage].map(asmField).join('')+'</div></section>'+ (reviewCard||'<aside class="card"><h2>Same job, separate report</h2><p>Disassembly revision '+x.rev+' remains unchanged. No finding, measurement, torque or test result has been copied into assembly.</p><p>Use approved job-specific procedures. The demo provides no real torque or pressure settings.</p>'+(isAsmSaveLocked()||(insideApp()&&!sampleRecord(x.record))?'':btn('Load sample assembly entries','sampleAsm','link'))+'</aside>')+'</div><div class="actions">'+btn('Back to disassembly','review','link')+(stage<4?btn('Next stage','asstep:'+(stage+1),'primary'):(isAsmSaveLocked()?'':btn('Submit assembly report','submitAsm','primary')) )+'</div>';
 }
 function sampleAssembly(){
  const a=data.assembly,x=currentInspection();
- if(!assemblyMatches()||isAsmSaveLocked())return;
+ if(!assemblyMatches()||isAsmSaveLocked()||(insideApp()&&!sampleRecord(x.record)))return;
  if(Object.keys(a.values).length||Object.keys(a.parts).length){banner='The sample loader is disabled once assembly entries exist. Your draft was not changed.';return}
  a.parts=Object.fromEntries(asmParts(x).map(l=>[l.k,'Matched'])); if(!asmParts(x).length)a.parts.none=true;
  a.values={boreWork:'New bushings',rodEye:'2',tubeEye:'2',boreNotes:'Fictional example. Eye work recorded.',clean:'Confirmed',dressed:'Confirmed',pistonPhoto:'2',glandPhoto:'2',tubePhoto:'1',assembledPhoto:'1',torqueRef:'DEMO ONLY — not an OEM document',glandSpec:'100',glandActual:'100',glandUnit:'N·m',pistonSpec:'150',pistonActual:'150',pistonUnit:'N·m',testRef:'DEMO ONLY — not a test procedure',pressureUnit:'psi',testTarget:'1000',retractedPressure:'1000',midPressure:'1000',extendedPressure:'1000',holdResult:'Held',leak:'No leakage observed',tech:'Morgan Sample',qcBy:'Casey Example',assemblyDate:'2026-12-04',date:'2026-12-04',qcResult:'Meets recorded QC criteria',qcNotes:'Illustrative entries only. No equipment assessed or released.'};
@@ -314,12 +323,12 @@ function saveAssembly(){
  const holds=asmHolds();
  if(holds.length&&data.assembly.values.qcResult!=='Hold for correction'){assemblyStep=4;banner='Record a hold disposition while these exceptions remain.';return}
  const x=currentInspection(),a=data.assembly;
- a.submitted=true;(data.assemblyReports??=[]).push({sourceRev:x.rev,identity:snapshot(x.record.values),parts:snapshot(asmParts(x)),entry:snapshot(a),outcome:a.values.qcResult,monday:isDemo(x.record.values)&&x.monday==='Simulated filed'?'Simulated filed':'Needs job match'});
+ a.submitted=true;(data.assemblyReports??=[]).push({sourceRev:x.rev,identity:snapshot(x.record.values),parts:snapshot(asmParts(x)),entry:snapshot(a),sampleData:sampleRecord(x.record),outcome:a.values.qcResult,monday:isDemo(x.record.values)&&x.monday==='Simulated filed'?'Simulated filed':'Needs job match'});
  assemblySound();banner=a.values.qcResult==='Hold for correction'?'Hold report recorded. No release.':'Assembly report captured separately. No actual upload or release.';
 }
 function assemblyHTML(r){
  const v=r.entry.values,job=r.identity;
- return '<h1>CLHM · Hydraulic Cylinder Assembly Report</h1><p><strong>DEMO ONLY · FICTIONAL VALUES · NOT A TEST PROCEDURE OR RELEASE RECORD</strong></p><p>E2 '+esc(job.job)+' · '+esc(job.customer)+' · '+esc(job.unit)+' · '+esc(job.cyl)+' cylinder</p><p>Disassembly source revision '+r.sourceRev+'</p><section><h2>Parts verification</h2><table>'+ (r.parts.length?r.parts.map(l=>'<tr><td>'+esc(l.q+' × '+l.name)+'</td><td>'+esc(r.entry.parts[l.k])+' '+esc(r.entry.notes[l.k]??'')+'</td></tr>').join(''):'<tr><td>No replacement parts listed</td><td>Confirmed</td></tr>')+'</table></section>'+asmStages.map((n,i)=>'<section><h2>'+n+'</h2><table>'+asmFields[i].map(([id,label])=>'<tr><td>'+esc(label)+'</td><td>'+esc(v[id])+'</td></tr>').join('')+'</table>'+asmFields[i].filter(([id])=>asmPhotos[id]).flatMap(([id,label])=>(asmMedia[r.sourceRev+':'+id]||[]).map(a=>'<figure><img alt="'+esc(label)+'" src="'+a.url+'"><figcaption>'+esc(label+' · '+a.name)+'</figcaption></figure>')).join('')+'</section>').join('');
+ return '<h1>CLHM · Hydraulic Cylinder Assembly Report</h1>'+(r.sampleData||isDemo(job)?'<p><strong>TRAINING SAMPLE · FICTIONAL VALUES · NOT A TEST PROCEDURE OR RELEASE RECORD</strong></p>':'')+'<p>E2 '+esc(job.job)+' · '+esc(job.customer)+' · '+esc(job.unit)+' · '+esc(job.cyl)+' cylinder</p><p>Disassembly source revision '+r.sourceRev+'</p><section><h2>Parts verification</h2><table>'+ (r.parts.length?r.parts.map(l=>'<tr><td>'+esc(l.q+' × '+l.name)+'</td><td>'+esc(r.entry.parts[l.k])+' '+esc(r.entry.notes[l.k]??'')+'</td></tr>').join(''):'<tr><td>No replacement parts listed</td><td>Confirmed</td></tr>')+'</table></section>'+asmStages.map((n,i)=>'<section><h2>'+n+'</h2><table>'+asmFields[i].map(([id,label])=>'<tr><td>'+esc(label)+'</td><td>'+esc(v[id])+'</td></tr>').join('')+'</table>'+asmFields[i].filter(([id])=>asmPhotos[id]).flatMap(([id,label])=>(r.entry.photoImages?.[id]??asmMedia[r.sourceRev+':'+id]??[]).map(a=>'<figure><img alt="'+esc(label)+'" src="'+a.url+'"><figcaption>'+esc(label+' · '+a.name)+'</figcaption></figure>')).join('')+'</section>').join('');
 }
 const canShare=()=>!!window.webkit?.messageHandlers?.shareCylinderIQ;
 function printDocuments(mode,purpose="print"){
@@ -329,11 +338,41 @@ function printDocuments(mode,purpose="print"){
  else if(mode==='package'&&a&&a.outcome==='Meets recorded QC criteria'){
  const src=data.revisions.find(i=>i.rev===a.sourceRev);
  if(!src)return;
- $('print').innerHTML='<h1>CLHM · Complete cylinder job package</h1><p>Demo only · E2 '+esc(a.identity.job)+'</p><ol><li>Disassembly inspection, revision '+src.rev+'</li><li>Assembly report and QC disposition</li></ol><div class="reportBreak">'+disassemblyHTML(src)+'</div><div class="reportBreak">'+assemblyHTML(a)+'</div>';
+ $('print').innerHTML='<h1>CLHM · Complete cylinder job package</h1><p>'+(sampleRecord(src.record)?'TRAINING SAMPLE · ':'')+'E2 '+esc(a.identity.job)+'</p><ol><li>Disassembly inspection, revision '+src.rev+'</li><li>Assembly report and QC disposition</li></ol><div class="reportBreak">'+disassemblyHTML(src)+'</div><div class="reportBreak">'+assemblyHTML(a)+'</div>';
  }else return;
- if(purpose==='share'&&canShare())window.webkit.messageHandlers.shareCylinderIQ.postMessage($('print').innerHTML);
+ if(purpose==='archive'){
+   if(!insideApp())return;
+   const source=mode==='disassembly'?x:data.revisions.find(i=>i.rev===a.sourceRev);
+   const v=source?.record.values;
+   const job=String(v?.job??'').trim();
+   if(!/^[0-9]{5}(-[0-9]{2})?$/.test(job)){banner='Enter the exact E2 job number before archiving.';return}
+   data.localID??=newLocalID();
+   const key=data.localID+':'+mode+':'+source.rev;
+   pendingArchive[key]=mode;
+   window.webkit.messageHandlers.archiveCylinderIQ.postMessage({
+     html:$('print').innerHTML, sourceID:data.localID, key, kind:mode, revision:source.rev, job,
+     arrival:v.received, cylinderType:v.cyl, unit:v.unit, customer:v.customer, serial:v.serial, isSample:sampleRecord(source.record)
+   });
+ }else if(purpose==='share'&&canShare())window.webkit.messageHandlers.shareCylinderIQ.postMessage($('print').innerHTML);
  else window.print();
 }
+
+window.archiveCylinderIQResult=(key,ok)=>{
+ if(!pendingArchive[key])return;
+ const mode=pendingArchive[key];
+ delete pendingArchive[key];
+ if(!String(key).startsWith(String(data.localID)+':'))return;
+ data.archived??={};
+ if(ok)data.archived[key]=true;
+ banner=ok?'Saved '+(mode==='package'?'complete package':mode+' PDF')+' to Reports on this device.':'Report could not be archived. Your inspection is still here; try Save PDF to Reports again.';
+ save();render();
+};
+window.openCylinderJob=(job)=>{
+ if(typeof job!=='string'||!/^[0-9]{5}(-[0-9]{2})?$/.test(job))return;
+ const current=String(data.values.job??'').trim();
+ if(hasDraft()&&canonJob(current)===canonJob(job)){act('job');return}
+ view='manual';manualNumber=job;banner='Job number entered. Confirm the equipment and customer before starting.';render();
+};
 
 function act(a){
  const [cmd,arg]=a.split(':');banner='';
@@ -354,7 +393,10 @@ function act(a){
  else if(cmd==='assembly'){openAssembly()}
  else if(cmd==='asstep'){assemblyStep=+arg;scrollTop()}
  else if(cmd==='sampleAsm'){sampleAssembly()}
- else if(cmd==='submitAsm'){saveAssembly()}
+ else if(cmd==='submitAsm'){const before=latestAssembly();saveAssembly();if(insideApp()&&latestAssembly()&&latestAssembly()!==before){printDocuments('assembly','archive');if(latestAssembly().outcome==='Meets recorded QC criteria')printDocuments('package','archive')}}
+ else if(cmd==='archiveDis'){printDocuments('disassembly','archive')}
+ else if(cmd==='archiveAsm'){printDocuments('assembly','archive')}
+ else if(cmd==='archivePackage'){printDocuments('package','archive')}
  else if(cmd==='printAsm'){printDocuments('assembly')}
  else if(cmd==='package'){printDocuments('package')}
  else if(['scan','manual','tag'].includes(cmd)){view=cmd;scrollTop()}
@@ -366,6 +408,7 @@ function act(a){
  else if(cmd==='checkPrior'){go(0)}
  else if(cmd==='prior'&&priorMatches(data.values)){view='prior';scrollTop()}
  else if(cmd==='home'){view='home';scrollTop()}
+ else if(cmd==='job'&&insideApp()&&!hasDraft()){view='manual';scrollTop()}
  else if(cmd==='job'){if(!hasDraft())sample();view='form';review=locked()||!!data.editing||review;if(!review)go(index);scrollTop()}
  else if(cmd==='compare'){view='form';review=false;go(+arg);setTimeout(()=>document.getElementById('comparison')?.scrollIntoView({block:'nearest'}),0)}
  else if(cmd==='scope'&&locked()){const report=scope(data.revisions.at(-1));if(typeof Blob!=='undefined'&&typeof URL.createObjectURL==='function'){const u=URL.createObjectURL(new Blob([report],{type:'text/plain;charset=utf-8'}));const a=document.createElement('a');a.href=u;a.download='CLHM-Inspect-Demo-Repair-Scope-Rev-'+data.revisions.at(-1).rev+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}}
@@ -375,23 +418,63 @@ function act(a){
  else if(cmd==='review'){view='form';review=true;scrollTop()}
  else if(cmd==='fix'){const issue=allIssues()[+arg];if(!issue)return;if(issue.i!==11)go(issue.i);render();$(issue.id)?.focus();return}
  else if(cmd==='sampleAll'){if(!data.revisions.length){sample();view='form';banner='Sample loaded with three deliberate gaps.'}}
- else if(cmd==='sample'&&!locked()){if(data.photos[arg])delete data.photos[arg];else data.photos[arg]='Sample photo · '+mediaNames[index][+arg.split('-')[1]];if(urlMap[arg])URL.revokeObjectURL(urlMap[arg]);delete urlMap[arg]}
- else if(cmd==='reset'){if(!window.confirm('Reset only this browser’s demo?'))return;Object.values(asmMedia).flat().forEach(a=>URL.revokeObjectURL(a.url));asmMedia={};Object.values(urlMap).forEach(x=>URL.revokeObjectURL(x));urlMap={};data=blank();index=0;review=false;view='home';hold=false}
- else if(cmd==='submit'&&!locked()&&!allIssues().length){const {values,parts,photos,none,other}=data;data.revisions.push({rev:data.revisions.length+1,reason:data.reason||'Initial submission',record:JSON.parse(JSON.stringify({values,parts,photos,none,other,template:data.draftTemplate})),monday:hold||!isDemo(values)?'Needs job match':'Simulated filed'});data.editing=false;banner='Demo revision recorded. No external upload occurred.'}
+ else if(cmd==='sample'&&!locked()){if(data.photos[arg]){delete data.photos[arg];if(data.photoImages)delete data.photoImages[arg]}else if(!insideApp()||sampleRecord(data))data.photos[arg]='Sample photo · '+mediaNames[index][+arg.split('-')[1]];if(urlMap[arg])URL.revokeObjectURL(urlMap[arg]);delete urlMap[arg]}
+ else if(cmd==='newJob'&&insideApp()&&locked()){if(!window.confirm('Close this job and start a different one? PDFs saved in Reports are kept.'))return;data=blank();pendingArchive={};view='manual';manualNumber='';banner='';index=0;review=false;hold=false}
+ else if(cmd==='reset'){if(!window.confirm(insideApp()?'Discard this draft? Archived PDFs are not removed.':'Reset only this browser’s demo?'))return;Object.values(asmMedia).flat().forEach(a=>URL.revokeObjectURL(a.url));asmMedia={};Object.values(urlMap).forEach(x=>URL.revokeObjectURL(x));urlMap={};data=blank();index=0;review=false;view='home';hold=false}
+ else if(cmd==='submit'&&!locked()&&!allIssues().length){const {values,parts,photos,none,other,sampleData,photoImages}=data;if(insideApp()&&!/^[0-9]{5}(-[0-9]{2})?$/.test(String(values.job??'').trim())){banner='Enter the exact E2 job number before submitting.';render();return}data.revisions.push({rev:data.revisions.length+1,reason:data.reason||'Initial submission',record:JSON.parse(JSON.stringify({values,parts,photos,none,other,sampleData,photoImages,template:data.draftTemplate})),monday:hold||!isDemo(values)?'Needs job match':'Simulated filed'});data.editing=false;banner=insideApp()?'Inspection recorded. Saving the PDF to Reports…':'Demo revision recorded. No external upload occurred.';if(insideApp())printDocuments('disassembly','archive')}
  else if(cmd==='edit'&&locked()){data.editing=true;data.reason='';data.values.tech='';hold=false;banner='Editing a copy. Note the change and sign again.'}
  else if(cmd==='retry'&&locked()&&data.revisions.at(-1).monday==='Needs job match'&&isDemo(data.revisions.at(-1).record.values)){data.revisions.at(-1).monday='Simulated filed';banner='Simulated Monday filing completed for the verified job.'}
  else if(cmd==='print')printDocuments('disassembly');
  save();render();
 }
+function safeImage(url){return typeof url==='string'&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(url)&&url.length<=120000}
+function localEvidenceJPEG(f){
+ return new Promise((resolve,reject)=>{
+  if(!f.type.startsWith('image/')||f.size>24_000_000){reject(Error('Unsupported photo'));return}
+  const url=URL.createObjectURL(f),img=new Image();
+  img.onerror=()=>{URL.revokeObjectURL(url);reject(Error('Could not open photo'))};
+  img.onload=()=>{
+   try{
+    const size=Math.max(img.naturalWidth,img.naturalHeight);
+    if(!size||size>18000)throw Error('Unsupported photo size');
+    const c=document.createElement('canvas'),ct=c.getContext('2d');
+    for(const max of [800,640,480]){
+     const scale=Math.min(1,max/size);c.width=Math.max(1,Math.round(img.naturalWidth*scale));c.height=Math.max(1,Math.round(img.naturalHeight*scale));
+     ct.fillStyle='#ffffff';ct.fillRect(0,0,c.width,c.height);ct.drawImage(img,0,0,c.width,c.height);
+     const dataURL=c.toDataURL('image/jpeg',0.66);
+     if(safeImage(dataURL)){resolve(dataURL);return}
+    }
+    reject(Error('Photo exceeds size limit'));
+   }catch(e){reject(e)}finally{URL.revokeObjectURL(url)}
+  };
+  img.src=url;
+ });
+}
+async function storeEvidence(target,field,files,assembly){
+ try{
+  const photos=await Promise.all(files.map(async f=>({name:f.name.slice(0,100),url:await localEvidenceJPEG(f)})));
+  if(target!==(assembly?data.assembly:data)||(assembly?isAsmSaveLocked():locked()))return;
+  target.photoImages??={};const prior=target.photoImages[field],old=assembly?target.values[field]:target.photos[field];
+  target.photoImages[field]=assembly?photos:photos[0].url;
+  if(assembly)target.values[field]=String(photos.length);else target.photos[field]='Photo · '+photos[0].name;
+  if(!save()){
+   if(prior)target.photoImages[field]=prior;else delete target.photoImages[field];
+   if(assembly){if(old!==undefined)target.values[field]=old;else delete target.values[field]}
+   else if(old!==undefined)target.photos[field]=old;else delete target.photos[field];
+   banner='Could not save the photo on this device. Try a smaller image.';
+  }else{banner='Photo evidence saved on this device.'}
+ }catch{banner='Could not read this photo. Try a JPEG or PNG image.'}
+ render();
+}
 document.addEventListener('click',e=>{const b=e.target.closest('button[data-act]');if(b&&!b.disabled)act(b.dataset.act)});
 document.addEventListener('change',e=>{
  const t=e.target,d=t.dataset;if(t.id==='asmPicker'){act('asstep:'+t.value);return}
- if(view==='assembly'&&!isAsmSaveLocked()&&assemblyMatches()){if(d.asmphoto!==undefined){const fs=Array.from(t.files||[]).filter(f=>f.type.startsWith('image/')).slice(0,8);if(!fs.length)return;const k=data.assembly.sourceRev+':'+d.asmphoto;(asmMedia[k]||[]).forEach(a=>URL.revokeObjectURL(a.url));asmMedia[k]=fs.map(f=>({name:f.name,url:URL.createObjectURL(f)}));data.assembly.values[d.asmphoto]=String(fs.length);save();render();return}if(d.aspart!==undefined){data.assembly.parts[d.aspart]=t.value;save();render();return}if(d.asnone!==undefined){data.assembly.parts.none=t.checked;save();return}}
+ if(view==='assembly'&&!isAsmSaveLocked()&&assemblyMatches()){if(d.asmphoto!==undefined){const fs=Array.from(t.files||[]).filter(f=>f.type.startsWith('image/')).slice(0,8);if(!fs.length)return;if(insideApp()){void storeEvidence(data.assembly,d.asmphoto,fs,true);return}const k=data.assembly.sourceRev+':'+d.asmphoto;(asmMedia[k]||[]).forEach(a=>URL.revokeObjectURL(a.url));asmMedia[k]=fs.map(f=>({name:f.name,url:URL.createObjectURL(f)}));data.assembly.values[d.asmphoto]=String(fs.length);save();render();return}if(d.aspart!==undefined){data.assembly.parts[d.aspart]=t.value;save();render();return}if(d.asnone!==undefined){data.assembly.parts.none=t.checked;save();return}}
  if(t.id==='stepPicker'){act(t.value==='home'?'home':t.value==='review'?'review':'go:'+t.value);return}if(t.id==='hold'){hold=t.checked;return} if(locked())return;
  if(d.fault!==undefined){data.values['seen_'+d.fault]=t.checked}
  else if(d.part!==undefined){if(t.checked&&!data.none)data.parts[d.part]='';else delete data.parts[d.part]}
  else if(d.none!==undefined){data.none=t.checked;if(t.checked){data.parts={};data.other=''}}
- else if(d.media&&t.files[0]){const f=t.files[0],type=d.media.startsWith('video-')?'video/':'image/';if(!f.type.startsWith(type)){banner='Choose a supported '+type.slice(0,-1)+' file.'}else{if(urlMap[d.media])URL.revokeObjectURL(urlMap[d.media]);urlMap[d.media]=URL.createObjectURL(f);data.photos[d.media]='Session attachment · '+f.name}}
+ else if(d.media&&t.files[0]){const f=t.files[0],type=d.media.startsWith('video-')?'video/':'image/';if(!f.type.startsWith(type)){banner='Choose a supported '+type.slice(0,-1)+' file.'}else if(insideApp()&&type==='image/'){void storeEvidence(data,d.media,[f],false);return}else{if(urlMap[d.media])URL.revokeObjectURL(urlMap[d.media]);urlMap[d.media]=URL.createObjectURL(f);data.photos[d.media]='Session attachment · '+f.name}}
  else if(d.val===undefined&&d.qty===undefined&&d.reason===undefined&&d.other===undefined)return;
  save();if(d.fault!==undefined||d.part!==undefined||d.none!==undefined||d.media)render();
 });

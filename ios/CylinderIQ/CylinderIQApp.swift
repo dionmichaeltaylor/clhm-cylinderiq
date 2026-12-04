@@ -1,41 +1,68 @@
 import SwiftUI
 import UIKit
 import WebKit
-import VisionKit
 import AuthenticationServices
 import CryptoKit
 
 @main
 struct CylinderIQApp: App {
-    @State private var scanRequest = false
-    @State private var deliverySheet = false
+    private enum Sheet: String, Identifiable {
+        case delivery, reportLibrary, voice
+        var id: String { rawValue }
+    }
+    @State private var sheet: Sheet?
+    @State private var requestedJob: String?
+    @StateObject private var reportStore = ReportArchiveStore.shared
+    private let navy = Color(red: 0.063, green: 0.106, blue: 0.133)
+
     var body: some Scene {
         WindowGroup {
-            CylinderWorkbench(scanRequest: $scanRequest)
+            CylinderWorkbench(requestedJob: $requestedJob)
                 .safeAreaInset(edge: .top, spacing: 0) {
-                    HStack {
-                        Text("CylinderIQ").font(.headline).foregroundStyle(.white)
-                        Spacer()
-                        Button("Delivery test") { deliverySheet = true }.foregroundStyle(.mint)
-                        Button { scanRequest = true } label: {
-                            Label("Scan QR", systemImage: "qrcode.viewfinder")
-                                .padding(.vertical, 5)
+                    HStack(spacing: 16) {
+                        if let mark = UIImage(named: "CylinderIQMark") {
+                            Image(uiImage: mark).resizable().frame(width: 28, height: 28)
+                                .clipShape(RoundedRectangle(cornerRadius: 6)).accessibilityHidden(true)
                         }
-                        .tint(Color(red: 0.48, green: 0.89, blue: 0.77))
+                        Text("CylinderIQ").font(.headline).foregroundStyle(.white)
+                        Spacer(minLength: 0)
+                        Button { sheet = .reportLibrary } label: {
+                            Label("Reports", systemImage: "folder").labelStyle(.iconOnly).frame(minWidth: 42, minHeight: 44)
+                        }.accessibilityLabel("Saved reports")
+                        Button { sheet = .delivery } label: {
+                            Label("Delivery", systemImage: "tray.and.arrow.up").labelStyle(.iconOnly).frame(minWidth: 42, minHeight: 44)
+                        }.accessibilityLabel("Report delivery")
+                        Button { sheet = .voice } label: {
+                            Label("Ask", systemImage: "mic").frame(minHeight: 44)
+                        }.accessibilityLabel("Voice lookup")
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 5)
-                    .background(Color(red: 0.063, green: 0.106, blue: 0.133))
+                    .tint(Color(red: 0.48, green: 0.89, blue: 0.77))
+                    .padding(.horizontal, 14)
+                    .background(navy)
                 }
-                .background(Color(red: 0.063, green: 0.106, blue: 0.133))
+                .background(navy)
                 .statusBarHidden(false)
-                .sheet(isPresented: $deliverySheet) { DeliveryPilotView() }
+                .sheet(item: $sheet) { active in
+                    switch active {
+                    case .delivery: DeliveryPilotView()
+                    case .reportLibrary: ReportLibraryView(store: reportStore)
+                    case .voice:
+                        JobVoiceLookupView(records: reportStore.reports.filter { !$0.metadata.isSample }.map { report in
+                            let m = report.metadata
+                            return JobVoiceRecord(id: report.id, jobNumber: m.job, arrivalDate: m.arrival,
+                                                  cylinderType: m.cylinderType, unit: m.unit, serial: m.serial, customer: m.customer, savedAt: report.savedAt)
+                        }, onOpenJob: { job in
+                            sheet = nil
+                            requestedJob = job
+                        })
+                    }
+                }
         }
     }
 }
 
 struct CylinderWorkbench: UIViewRepresentable {
-    @Binding var scanRequest: Bool
+    @Binding var requestedJob: String?
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> WKWebView {
@@ -43,9 +70,10 @@ struct CylinderWorkbench: UIViewRepresentable {
         config.websiteDataStore = .default()
         config.defaultWebpagePreferences.allowsContentJavaScript = true
         config.allowsInlineMediaPlayback = true
-        config.applicationNameForUserAgent = "CylinderIQ-Demo"
+        config.applicationNameForUserAgent = "CylinderIQ"
         let bridge = config.userContentController
         bridge.add(context.coordinator, name: "printCylinderIQ")
+        bridge.add(context.coordinator, name: "archiveCylinderIQ")
         bridge.addUserScript(WKUserScript(source: """
             window.print = function() {
                 const report = document.getElementById('print');
@@ -65,96 +93,35 @@ struct CylinderWorkbench: UIViewRepresentable {
             context.coordinator.reportWebView = view
             view.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent())
         } else {
-            view.loadHTMLString("<h1>Prototype resources are missing</h1>", baseURL: nil)
+            view.loadHTMLString("<h1>CylinderIQ resources are missing</h1>", baseURL: nil)
         }
         return view
     }
 
     func updateUIView(_ view: WKWebView, context: Context) {
-        guard scanRequest else { return }
+        guard let e2 = requestedJob,
+              e2.range(of: #"^[0-9]{5}(-[0-9]{2})?$"#, options: .regularExpression) != nil else { return }
         DispatchQueue.main.async {
-            guard scanRequest else { return }
-            scanRequest = false
-            context.coordinator.presentScanner(from: view)
+            guard requestedJob == e2 else { return }
+            requestedJob = nil
+            view.callAsyncJavaScript("window.openCylinderJob(e2)", arguments: ["e2": e2], in: nil, contentWorld: .page, completionHandler: nil)
         }
     }
     static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
         view.configuration.userContentController.removeScriptMessageHandler(forName: "printCylinderIQ")
+        view.configuration.userContentController.removeScriptMessageHandler(forName: "archiveCylinderIQ")
         view.stopLoading()
         view.uiDelegate = nil
         view.navigationDelegate = nil
     }
 
-    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, DataScannerViewControllerDelegate {
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
         var bundleRoot: URL?
-        weak var scannerWebView: WKWebView?
         weak var reportWebView: WKWebView?
 
         private class PDFPages: UIPrintPageRenderer {
             override var paperRect: CGRect { CGRect(x: 0, y: 0, width: 612, height: 792) }
             override var printableRect: CGRect { paperRect.insetBy(dx: 36, dy: 36) }
-        }
-
-        private func sharePDF(_ formatter: UIPrintFormatter) {
-            guard let webView = reportWebView, let vc = webView.window?.rootViewController else { return }
-            let pages = PDFPages()
-            pages.addPrintFormatter(formatter, startingAtPageAt: 0)
-            let count = pages.numberOfPages
-            guard (1...60).contains(count) else { return }
-            pages.prepare(forDrawingPages: NSRange(location: 0, length: count))
-            let pdf = UIGraphicsPDFRenderer(bounds: pages.paperRect).pdfData { context in
-                for i in 0..<count {
-                    context.beginPage()
-                    pages.drawPage(at: i, in: pages.paperRect)
-                }
-            }
-            let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-            let url = folder.appendingPathComponent("CylinderIQ-DEMO-report.pdf")
-            do {
-                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                try pdf.write(to: url, options: [.atomic, .completeFileProtection])
-            } catch {
-                try? FileManager.default.removeItem(at: folder)
-                let alert = UIAlertController(title: "Couldn’t prepare PDF", message: "Try Print report instead.", preferredStyle: .alert)
-                alert.addAction(UIAlertAction(title: "OK", style: .default))
-                vc.present(alert, animated: true)
-                return
-            }
-            let share = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-            share.popoverPresentationController?.sourceView = webView
-            share.popoverPresentationController?.sourceRect = CGRect(x: webView.bounds.midX, y: webView.bounds.midY, width: 1, height: 1)
-            share.completionWithItemsHandler = { _, _, _, _ in try? FileManager.default.removeItem(at: folder) }
-            vc.present(share, animated: true)
-        }
-
-        func presentScanner(from webView: WKWebView) {
-            guard let presenter = webView.window?.rootViewController,
-                  presenter.presentedViewController == nil else { return }
-            guard DataScannerViewController.isSupported && DataScannerViewController.isAvailable else {
-                let alert = UIAlertController(title: "QR scanning unavailable", message: "Use Start manually or Simulate QR launch in the workbench.", preferredStyle: .alert)
-                alert.addAction(UIAlertAction(title: "OK", style: .default))
-                presenter.present(alert, animated: true)
-                return
-            }
-            scannerWebView = webView
-            let scanner = DataScannerViewController(recognizedDataTypes: [.barcode(symbologies: [.qr])], qualityLevel: .balanced, recognizesMultipleItems: false, isGuidanceEnabled: true, isHighlightingEnabled: true)
-            scanner.delegate = self
-            let controller = UINavigationController(rootViewController: scanner)
-            scanner.navigationItem.title = "Scan the CylinderIQ sample tag"
-            scanner.navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak controller] _ in controller?.dismiss(animated: true) })
-            presenter.present(controller, animated: true) { [weak scanner] in try? scanner?.startScanning() }
-        }
-        func dataScanner(_ dataScanner: DataScannerViewController, didTapOn item: RecognizedItem) {
-            guard case .barcode(let barcode) = item, let payload = barcode.payloadStringValue else { return }
-            let demoTags: Set<String> = ["cylinderiq://job/CLHM-DEMO-EX17", "https://clhm-inspect-device-demo.clmw-6888.chatgpt.site/?tag=CLHM-DEMO-EX17"]
-            guard demoTags.contains(payload) else {
-                let alert = UIAlertController(title: "Tag not recognized", message: "Only the fictional CylinderIQ tag is enabled in this build. Try manual start.", preferredStyle: .alert)
-                alert.addAction(UIAlertAction(title: "OK", style: .default))
-                dataScanner.present(alert, animated: true)
-                return
-            }
-            dataScanner.stopScanning()
-            dataScanner.dismiss(animated: true) { [weak self] in self?.scannerWebView?.evaluateJavaScript("act('scan')") }
         }
 
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
@@ -165,13 +132,57 @@ struct CylinderWorkbench: UIViewRepresentable {
             decisionHandler(isLocal ? .allow : .cancel)
         }
 
+        private func saveArchive(_ payload: [String: Any], view: WKWebView) {
+            guard let key = payload["key"] as? String, key.utf8.count <= 180 else { return }
+            func finish(_ saved: Bool) {
+                view.callAsyncJavaScript("window.archiveCylinderIQResult(key, saved)", arguments: ["key":key,"saved":saved],
+                                         in: nil, contentWorld: .page, completionHandler: nil)
+            }
+            guard let html = payload["html"] as? String, !html.isEmpty, html.utf8.count < 16_000_000,
+                  let kindName = payload["kind"] as? String, let kind = ArchivedReport.Kind(rawValue: kindName),
+                  let revision = payload["revision"] as? Int, revision > 0,
+                  let job = payload["job"] as? String, let source = payload["sourceID"] as? String,
+                  key == source + ":" + kindName + ":" + String(revision),
+                  job.range(of: #"^[0-9]{5}(-[0-9]{2})?$"#, options: .regularExpression) != nil else { finish(false); return }
+            let formatter = UIMarkupTextPrintFormatter(markupText: """
+                <!doctype html><html><head><meta charset="utf-8"><style>
+                body{font:10pt -apple-system;color:#14242b}h1,h2{color:#0a5d4c}
+                h2{font-size:14pt;page-break-after:avoid}table{width:100%;border-collapse:collapse}
+                td{width:50%;padding:4pt;border-bottom:1px solid #ddd}tr{page-break-inside:avoid}
+                figure{page-break-inside:avoid}img{max-width:250pt;max-height:170pt}
+                .reportBreak{page-break-before:always}
+                </style></head><body>\(html)</body></html>
+                """)
+            let pages = PDFPages()
+            pages.addPrintFormatter(formatter, startingAtPageAt: 0)
+            let count = pages.numberOfPages
+            guard (1...100).contains(count) else { finish(false); return }
+            pages.prepare(forDrawingPages: NSRange(location: 0, length: count))
+            let pdf = UIGraphicsPDFRenderer(bounds: pages.paperRect).pdfData { context in
+                for page in 0..<count { context.beginPage(); pages.drawPage(at: page, in: pages.paperRect) }
+            }
+            let hash = SHA256.hash(data: Data(html.utf8)).map { String(format: "%02x", $0) }.joined()
+            let meta = ArchivedReport.Metadata(job:job,kind:kind,revision:revision,
+                arrival:payload["arrival"] as? String,cylinderType:payload["cylinderType"] as? String,
+                unit:payload["unit"] as? String,customer:payload["customer"] as? String,serial:payload["serial"] as? String,
+                sourceID:source,snapshotDigest:hash,isSample:payload["isSample"] as? Bool ?? false)
+            do { _ = try ReportArchiveStore.shared.archive(pdf:pdf,metadata:meta); finish(true) }
+            catch { finish(false) }
+        }
+
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-            guard ["printCylinderIQ", "shareCylinderIQ"].contains(message.name), message.frameInfo.isMainFrame,
-                  message.frameInfo.request.url?.isFileURL == true,
-                  let html = message.body as? String, html.utf8.count < 4_000_000 else { return }
+            guard message.frameInfo.isMainFrame, let source = message.frameInfo.request.url,
+                  source.isFileURL, source.lastPathComponent == "index.html",
+                  source.deletingLastPathComponent().standardizedFileURL == bundleRoot else { return }
+            if message.name == "archiveCylinderIQ", let payload = message.body as? [String: Any], let view = reportWebView {
+                saveArchive(payload, view: view)
+                return
+            }
+            guard message.name == "printCylinderIQ", let html = message.body as? String,
+                  html.utf8.count < 16_000_000 else { return }
             let printer = UIPrintInteractionController.shared
             let info = UIPrintInfo(dictionary: nil)
-            info.jobName = "CylinderIQ — Demo report"
+            info.jobName = "CylinderIQ inspection"
             info.outputType = .general
             printer.printInfo = info
             let formatter = UIMarkupTextPrintFormatter(markupText: """
@@ -180,7 +191,7 @@ struct CylinderWorkbench: UIViewRepresentable {
                 td{padding:4pt;border-bottom:1px solid #ddd}.reportBreak{page-break-before:always}
                 </style></head><body>\(html)</body></html>
                 """)
-            if message.name == "shareCylinderIQ" { sharePDF(formatter); return }
+            
             printer.printFormatter = formatter
             printer.present(animated: true)
         }
@@ -192,7 +203,7 @@ struct CylinderWorkbench: UIViewRepresentable {
             }
             let dialog = UIAlertController(title: "CylinderIQ", message: message, preferredStyle: .alert)
             dialog.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in completionHandler(false) })
-            dialog.addAction(UIAlertAction(title: "Reset demo", style: .destructive) { _ in completionHandler(true) })
+            dialog.addAction(UIAlertAction(title: "Continue", style: .destructive) { _ in completionHandler(true) })
             presenter.present(dialog, animated: true)
         }
     }
@@ -529,7 +540,7 @@ private struct DeliveryPilotView: View {
         NavigationStack {
             Form {
                 Section("Delivery pilot") {
-                    Text("Runs with a clearly labelled sample PDF. This test never sends your inspection or messages a customer.")
+                    Text("Inspection PDFs are saved in Reports. The connection test is separate and sends only a labelled sample to approved internal recipients.")
                     Button("Preview without sending") { pilot.simulate() }.disabled(pilot.busy)
                     if let config = pilot.config {
                         TextField("E2 job number", text: $pilot.jobInput)
@@ -544,7 +555,7 @@ private struct DeliveryPilotView: View {
                             Button("Run internal test for E2 " + match.e2) { confirm = true }.disabled(pilot.busy)
                         }
                     } else {
-                        Label("Live test is not configured in this build.", systemImage: "lock")
+                        Label("Not connected. Reports are saved on this device; nothing is sent or filed online.", systemImage: "lock")
                     }
                 }
                 if pilot.config != nil {
@@ -588,7 +599,7 @@ private struct DeliveryPilotView: View {
                     if !pilot.note.isEmpty { Text(pilot.note).font(.footnote) }
                 }
             }
-            .navigationTitle("Test report delivery")
+            .navigationTitle("Report delivery")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.disabled(pilot.busy) } }
             .interactiveDismissDisabled(pilot.busy)
             .confirmationDialog("File a sample PDF and send to the approved CLHM test recipients?", isPresented: $confirm, titleVisibility: .visible) {

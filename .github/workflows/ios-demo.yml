@@ -1,4 +1,4 @@
-name: Build CylinderIQ iOS demo (internal delivery, history, and advisory tools)
+name: Build CylinderIQ iPhone and iPad (on-device reports and voice lookup)
 on:
   workflow_dispatch:
   push:
@@ -22,12 +22,16 @@ jobs:
           node backend/test.mjs
           node backend/advisory.test.mjs
           node backend/gmail-pilot.test.mjs
+      - name: Verify offline voice lookup rules
+        run: |
+          swiftc ios/CylinderIQ/JobVoiceLookup.swift ios/tests/JobVoiceLookupFixtures.swift -o /tmp/cylinderiq-voice
+          /tmp/cylinderiq-voice
       - name: Build unsigned universal device app
         run: bash ios/scripts/build-demo.sh
       - name: Save unsigned artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: CylinderIQ-integrated-pilot-unsigned
+          name: CylinderIQ-workbench-unsigned
           path: build/CylinderIQ-unsigned.ipa
           if-no-files-found: error
           retention-days: 7
