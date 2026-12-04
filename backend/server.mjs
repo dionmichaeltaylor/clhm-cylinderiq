@@ -21,7 +21,7 @@ export function settings(env){
  const config={tenant:env.ENTRA_TENANT_ID,client:env.ENTRA_API_CLIENT_ID,mobile:env.ENTRA_MOBILE_CLIENT_ID,
   principals:(env.PILOT_USER_OBJECT_IDS||'').split(',').map(x=>x.trim()).filter(Boolean),
   clientSecret:env.ENTRA_API_CLIENT_SECRET, monday:env.MONDAY_API_TOKEN,
-  board:env.MONDAY_PILOT_BOARD_ID,job:env.MONDAY_PILOT_E2,
+  board:env.MONDAY_PILOT_BOARD_ID,job:env.MONDAY_PILOT_E2,boardPicker:env.PILOT_ALLOW_BOARD_JOB_PICKER==='true',
   e2Column:env.MONDAY_E2_COLUMN_ID,fileColumn:env.MONDAY_FILES_COLUMN_ID,
   mailTo:list(env.PILOT_MAIL_RECIPIENTS??DEFAULT_STAFF.join(',')), verifiedExtraStaff:list(env.PILOT_VERIFIED_EXTRA_STAFF), rosterAdmins:list(env.PILOT_ROSTER_ADMIN_OBJECT_IDS), version:env.MONDAY_API_VERSION,
   enforceRoster:true, journal:env.PILOT_RECEIPT_DIR, sendEnabled:env.ENABLE_INTERNAL_TEST_MAIL==='true', sender:env.SERVICE_MAILBOX, mailClient:env.MAIL_APP_CLIENT_ID, mailSecret:env.MAIL_APP_CLIENT_SECRET};
@@ -86,8 +86,9 @@ export function service(config, request=fetch){
   return {jwt:m[1],oid:claims.oid};
  }
  const mdHeaders={Authorization:config.monday,'API-Version':config.version};
+ const eligibleJob=e2=>safeId(e2,E2)&&(e2===config.job||config.boardPicker===true);
  async function job(e2){
-  if(e2!==config.job)throw fail(404,'This E2 job is not enabled for the pilot.');
+  if(!eligibleJob(e2))throw fail(404,'This E2 job is not enabled for the pilot.');
   const r=await checked('https://api.monday.com/v2',{method:'POST',headers:{...mdHeaders,'Content-Type':'application/json'},
    body:JSON.stringify({query:LIST,variables:{board:config.board,columns:[{column_id:config.e2Column,column_values:[e2]}]}})});
   if(r.errors?.length)throw fail(502,'Monday job lookup failed.');
@@ -107,7 +108,7 @@ export function service(config, request=fetch){
   return pdf;
  }
  async function fileTest(input){
-  if(input.confirmation!=='FILE TEST ONLY'||input.e2!==config.job||!['disassembly','assembly','package'].includes(input.kind)||!UUID.test(input.receiptId??''))throw fail(400,'Confirm the named test job and report type.');
+  if(input.confirmation!=='FILE TEST ONLY'||!eligibleJob(input.e2)||!['disassembly','assembly','package'].includes(input.kind)||!UUID.test(input.receiptId??''))throw fail(400,'Confirm the named test job and report type.');
   const pdf=getPdf(input.pdfBase64);
   const name=`TEST-CylinderIQ-${input.e2}-${input.kind}-${input.receiptId.toLowerCase()}.pdf`;
   if(active.has(name))throw fail(409,'This report is already in progress; do not retry yet.');
@@ -130,7 +131,7 @@ export function service(config, request=fetch){
   }finally{active.delete(name)}
  }
  async function draftMail(input,user){
-  if(input.confirmation!=='DRAFT INTERNAL TEST'||input.e2!==config.job||!UUID.test(input.receiptId??''))throw fail(400,'Confirm this is an internal pilot draft.');
+  if(input.confirmation!=='DRAFT INTERNAL TEST'||!eligibleJob(input.e2)||!UUID.test(input.receiptId??''))throw fail(400,'Confirm this is an internal pilot draft.');
   if(!config.clientSecret||!pilotRecipients.length)throw fail(503,'The internal Outlook pilot is not configured.');
   const key='draft:'+user.oid+':'+input.receiptId;
   if(draftReceipts.has(key))return draftReceipts.get(key);
@@ -159,7 +160,7 @@ export function service(config, request=fetch){
  async function sendInternalTest(input,user,addresses=pilotRecipients){
   if(!config.sendEnabled||!safeId(config.mailClient,UUID)||config.mailClient===config.client||!config.mailSecret||
      !/^[a-z0-9._%+-]+@clmw\.ca$/i.test(config.sender??'')||!validRoster(addresses))throw fail(503,'App-mailbox test sending is disabled.');
-  if(input.confirmation!=='SEND INTERNAL TEST'||input.e2!==config.job||!UUID.test(input.receiptId??''))throw fail(400,'Confirm the exact internal test email.');
+  if(input.confirmation!=='SEND INTERNAL TEST'||!eligibleJob(input.e2)||!UUID.test(input.receiptId??''))throw fail(400,'Confirm the exact internal test email.');
   const key='send:'+user.oid+':'+input.receiptId.toLowerCase();
   if(draftReceipts.has(key))return draftReceipts.get(key);
   if(active.has(key))throw fail(409,'This email is already in progress. Do not retry.');
@@ -207,7 +208,7 @@ export function service(config, request=fetch){
   return result;
  }
  async function submitTest(input,user){
-  if(!config.journal||input.confirmation!=='RUN INTERNAL TEST'||input.e2!==config.job||!UUID.test(input.receiptId??''))throw fail(400,'Confirm the named internal test job.');
+  if(!config.journal||input.confirmation!=='RUN INTERNAL TEST'||!eligibleJob(input.e2)||!UUID.test(input.receiptId??''))throw fail(400,'Confirm the named internal test job.');
   const {selected}=await currentRoster();
   if(!config.sendEnabled||!safeId(config.mailClient,UUID)||config.mailClient===config.client||!config.mailSecret||
      !/^[a-z0-9._%+-]+@clmw\.ca$/i.test(config.sender??'')||!validRoster(selected))throw fail(503,'Internal delivery is not configured.');
@@ -215,7 +216,7 @@ export function service(config, request=fetch){
   await job(input.e2);
   const receiptId=input.receiptId.toLowerCase();
   const common={e2:input.e2,kind:'disassembly',receiptId,pdfBase64:fixturePdf(input.e2,receiptId)};
-  const key=input.e2+'-'+receiptId;
+  const key=config.board+'-'+input.e2+'-'+receiptId;
   const [monday,email]=await Promise.all([
     once(key+'-monday',()=>fileTest({...common,confirmation:'FILE TEST ONLY'})),
     once(key+'-email',()=>sendInternalTest({...common,confirmation:'SEND INTERNAL TEST'},user,selected))
@@ -233,7 +234,7 @@ export function service(config, request=fetch){
    let chunks=[],n=0;for await(const b of req){n+=b.length;if(n>3_000_000)throw fail(413,'Pilot payload too large.');chunks.push(b)}
    let input;try{input=JSON.parse(Buffer.concat(chunks))}catch{throw fail(400,'Invalid JSON.')}
    if(!input||Array.isArray(input)||typeof input!=='object')throw fail(400,'Invalid request.');
-   if(req.url==='/v1/job/lookup'){const j=await job(input.e2);return reply(200,{id:j.id,title:j.title})}
+   if(req.url==='/v1/job/lookup'){const j=await job(input.e2);return reply(200,{e2:input.e2,id:j.id,title:j.title})}
    if(req.url.startsWith('/v1/roster/'))return reply(200,await manageRoster(input,who,req.url.endsWith('/update')));
    return reply(200,await submitTest(input,who));
   }catch(e){return reply(e.status??502,{error:e.status?e.message:'The integration could not verify this operation.'})}
