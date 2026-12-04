@@ -2,6 +2,7 @@ import CryptoKit
 import Foundation
 import PDFKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// An immutable, locally archived report, not a transport receipt or release approval.
 struct ArchivedReport: Codable, Identifiable, Hashable {
@@ -189,6 +190,24 @@ final class ReportArchiveStore: ObservableObject {
         return url
     }
 
+    /// Export only the exact revision visible in this scoped archive. Never re-render
+    /// from an editable snapshot or substitute a new revision.
+    func pdfDataForExport(of report: ArchivedReport) throws -> Data {
+        guard let url = pdfURL(for: report),
+              let fileSize = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+              (1...maximumBytes).contains(fileSize), fileSize == report.byteCount else {
+            throw ArchiveError.unreadableRecord
+        }
+        let bytes = try Data(contentsOf: url)
+        guard bytes.count == report.byteCount,
+              bytes.starts(with: [0x25, 0x50, 0x44, 0x46, 0x2D]),
+              let document = PDFDocument(data: bytes), !document.isLocked,
+              document.pageCount == report.pageCount else {
+            throw ArchiveError.invalidPDF
+        }
+        return bytes
+    }
+
     func latestEditableInspection(for report: ArchivedReport) -> String? {
         guard let sourceID = report.metadata.sourceID, let root = try? directory() else { return nil }
         let related = reports.filter {
@@ -372,6 +391,25 @@ private struct ArchivedReportView: View {
     let canDeliver: Bool
     let onResume: ((String) -> Void)?
     @State private var resumeError = false
+    @State private var isExporting = false
+    @State private var exportDocument: SavedReportExportDocument?
+    @State private var exportStatus: ExportStatus?
+
+    private enum ExportStatus {
+        case saved, failed
+
+        var text: String {
+            switch self {
+            case .saved: return "PDF saved to Files."
+            case .failed: return "The PDF could not be saved. Unlock the device and try again."
+            }
+        }
+    }
+
+    private var exportFilename: String {
+        let sample = report.metadata.isSample ? "SAMPLE " : ""
+        return "\(sample)\(report.jobLabel) - \(report.metadata.kind.title) - Rev \(report.metadata.revision)"
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -402,6 +440,30 @@ private struct ArchivedReportView: View {
                 }.padding(.horizontal).padding(.bottom, 8)
             }
             if let url = store.pdfURL(for: report) {
+                Button {
+                    exportStatus = nil
+                    do {
+                        exportDocument = SavedReportExportDocument(pdf: try store.pdfDataForExport(of: report))
+                        isExporting = true
+                    } catch {
+                        exportDocument = nil
+                        exportStatus = .failed
+                    }
+                } label: {
+                    Label("Save PDF to Files", systemImage: "square.and.arrow.down")
+                }
+                .disabled(isExporting)
+                .padding(.horizontal).padding(.bottom, 4)
+                Text("Choose On My iPad or On My iPhone for a device copy. The copy stays in Files outside this app.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal).padding(.bottom, 8)
+                if let exportStatus {
+                    Text(exportStatus.text)
+                        .font(.caption)
+                        .foregroundStyle(exportStatus == .failed ? Color.orange : Color.secondary)
+                        .padding(.horizontal).padding(.bottom, 8)
+                }
                 if canDeliver && !report.metadata.isSample {
                     NavigationLink("File and email internally") { ArchivedReportDeliveryView(report: report, url: url) }
                         .padding(.horizontal).padding(.bottom, 8)
@@ -416,11 +478,42 @@ private struct ArchivedReportView: View {
         }
         .navigationTitle(report.jobLabel)
         .navigationBarTitleDisplayMode(.inline)
+        .fileExporter(isPresented: $isExporting, document: exportDocument, contentType: .pdf,
+                      defaultFilename: exportFilename) { result in
+            exportDocument = nil
+            switch result {
+            case .success: exportStatus = .saved
+            case .failure: exportStatus = .failed
+            }
+        }
+        .onDisappear {
+            if !isExporting { exportDocument = nil }
+        }
         .alert("Editable record unavailable", isPresented: $resumeError) {
             Button("OK", role: .cancel) {}
         } message: {
             Text("The latest PDF is still saved. This report does not have a compatible editable record.")
         }
+    }
+}
+
+private struct SavedReportExportDocument: FileDocument {
+    static let readableContentTypes: [UTType] = [.pdf]
+    let pdf: Data
+
+    init(pdf: Data) {
+        self.pdf = pdf
+    }
+
+    init(configuration: ReadConfiguration) throws {
+        guard let bytes = configuration.file.regularFileContents else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        self.pdf = bytes
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: pdf)
     }
 }
 

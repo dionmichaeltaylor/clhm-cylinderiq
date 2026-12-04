@@ -1,4 +1,4 @@
-name: Build Carol Lake Inspects CLHM preview
+name: Build Carol Lake Inspects with Save to Files
 on:
   workflow_dispatch:
   push:
