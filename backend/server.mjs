@@ -211,9 +211,11 @@ export function service(config, request=fetch){
   let h;
   try{h=await open(lock,'wx',0o600)}catch(e){if(e.code==='EEXIST')return await known()??{status:'verify-before-retry'};throw e}
   try{await h.sync()}finally{await h.close()}
+  const lockDir=await open(config.journal,'r');try{await lockDir.sync()}finally{await lockDir.close()}
   let result;
   try{result=await operation()}catch{result={status:'verify-before-retry'}}
-  await writeFile(dest+'.tmp',JSON.stringify(result),{flag:'wx',mode:0o600});
+  const record=await open(dest+'.tmp','wx',0o600);
+  try{await record.writeFile(JSON.stringify(result));await record.sync()}finally{await record.close()}
   await rename(dest+'.tmp',dest);
   const directory=await open(config.journal,'r');try{await directory.sync()}finally{await directory.close()}
   return result;
