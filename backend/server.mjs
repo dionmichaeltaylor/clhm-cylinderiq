@@ -22,7 +22,7 @@ const LIST=`query MatchJob($board:ID!,$columns:[ItemsPageByColumnValuesQuery!]!)
 const UPLOAD=`mutation AttachInspection($item:ID!,$column:String!,$file:File!){add_file_to_column(item_id:$item,column_id:$column,file:$file){id name}}`;
 
 export function settings(env){
- const config={contextBoards:parseMondayContext(env),production:env.ENABLE_PRODUCTION_REPORTS==='true',outlookReport:outlookReportConfig(env),gmail:gmailPilotConfig(env),advisoryEnv:{PILOT_ENABLE_AI:env.PILOT_ENABLE_AI,PILOT_AI_MODEL:env.PILOT_AI_MODEL,OPENAI_API_KEY:env.OPENAI_API_KEY},tenant:env.ENTRA_TENANT_ID,client:env.ENTRA_API_CLIENT_ID,mobile:env.ENTRA_MOBILE_CLIENT_ID,
+ const config={lookupOnly:env.CYLINDERIQ_MODE==='lookup',contextBoards:parseMondayContext(env),production:env.ENABLE_PRODUCTION_REPORTS==='true',outlookReport:outlookReportConfig(env),gmail:gmailPilotConfig(env),advisoryEnv:{PILOT_ENABLE_AI:env.PILOT_ENABLE_AI,PILOT_AI_MODEL:env.PILOT_AI_MODEL,OPENAI_API_KEY:env.OPENAI_API_KEY},tenant:env.ENTRA_TENANT_ID,client:env.ENTRA_API_CLIENT_ID,mobile:env.ENTRA_MOBILE_CLIENT_ID,
   principals:(env.PILOT_USER_OBJECT_IDS||'').split(',').map(x=>x.trim()).filter(Boolean),
   clientSecret:env.ENTRA_API_CLIENT_SECRET, monday:env.MONDAY_API_TOKEN,
   historyPath:env.PILOT_HISTORY_INDEX_PATH, mondayOrigin:env.MONDAY_WORKSPACE_ORIGIN, board:env.MONDAY_PILOT_BOARD_ID,job:env.MONDAY_PILOT_E2,boardPicker:env.PILOT_ALLOW_BOARD_JOB_PICKER==='true',
@@ -34,9 +34,11 @@ export function settings(env){
     !safeId(config.board,ID)||!safeId(config.job,E2)||
     ![config.e2Column,config.fileColumn].every(x=>safeId(x,COL))||
     !config.monday||!/^\d{4}-\d{2}$/.test(config.version??''))throw fail(503,'Pilot configuration is incomplete.');
+ if(config.lookupOnly&&(config.production||config.gmail||config.sendEnabled||config.outlookReport||config.clientSecret||config.advisoryEnv.PILOT_ENABLE_AI==='true'))throw fail(503,'Write and external advisory providers must be disabled for read-only mode.');
+ if(config.lookupOnly&&(!config.contextBoards.length||!/^https:\/\/[a-z0-9-]+\.monday\.com$/.test(config.mondayOrigin??'')))throw fail(503,'Approved lookup boards and workspace are required.');
  if(config.production&&!config.outlookReport)throw fail(503,'Production requires the dedicated Outlook report mailbox.');
  if(config.gmail&&config.sendEnabled)throw fail(503,'Choose one pilot email provider. Disable the other sender.');
- if(!isAbsolute(config.journal??''))throw fail(503,'Configure a persistent absolute receipt directory.');
+ if(!config.lookupOnly&&!isAbsolute(config.journal??''))throw fail(503,'Configure a persistent absolute receipt directory.');
  if(!config.rosterAdmins.every(x=>safeId(x,UUID)&&config.principals.includes(x))||!config.verifiedExtraStaff.every(x=>STAFF.test(x)))throw fail(503,'Roster configuration is invalid.');
  return config;
 }
@@ -281,6 +283,7 @@ export function service(config, request=fetch){
   try{
    if(req.url==='/health'&&req.method==='GET')return reply(200,{status:'ready'});
    if(req.method!=='POST'||!['/v1/job/lookup','/v1/delivery/test','/v1/roster/read','/v1/roster/update','/v1/history/read','/v1/advisory','/v1/delivery/report','/v1/job/context'].includes(req.url))return reply(404,{error:'Not found'});
+   if(config.lookupOnly&&req.url!=='/v1/job/context')return reply(404,{error:'Not found'});
    const who=await auth(req.headers.authorization);
    if(req.url==='/v1/delivery/report'){
     if(!config.production)throw fail(503,'Live report delivery is not connected.');
@@ -307,5 +310,6 @@ export function service(config, request=fetch){
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const app=service(settings(process.env));
- http.createServer(app.handle).listen(Number(process.env.PORT||8080),'127.0.0.1');
+ const bind=process.env.CYLINDERIQ_BIND==='0.0.0.0'?'0.0.0.0':'127.0.0.1';
+ http.createServer({requestTimeout:90_000,headersTimeout:15_000},app.handle).listen(Number(process.env.PORT||8080),bind);
 }
