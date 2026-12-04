@@ -1,4 +1,4 @@
-name: Build CylinderIQ iOS demo (camera and PDF share)
+name: Build CylinderIQ iOS demo (internal recipient preview)
 on:
   workflow_dispatch:
   push:
