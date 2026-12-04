@@ -93,13 +93,13 @@ function renderStart(){
 function identityCard(){return '<h2>Job '+sampleJob.job+' · '+sampleJob.cyl+' cylinder</h2><p>'+sampleJob.customer+' · '+sampleJob.unit+'</p><p>'+sampleJob.brand+'<br>Serial: '+sampleJob.serial+'</p>'}
 function startDraft(prefill){
  if(hasDraft()){banner='A draft or submitted demo revision already exists. Resume it or reset the demo first.';view='form';review=locked()||!!data.editing;return}
- const t=data.template, sound=data.sound;data=blank();data.template=t;data.sound=sound;data.draftTemplate=snapshot(blueprint());data.values={...prefill};go(0);banner=prefill.customer?'Job and cylinder details carried in from the sample tag.':'Unlinked draft. Confirm the job before filing to Monday.';
+ const t=data.template, sound=data.sound, roster=data.mailRoster;data=blank();data.template=t;data.sound=sound;data.mailRoster=roster;data.draftTemplate=snapshot(blueprint());data.values={...prefill};go(0);banner=prefill.customer?'Job and cylinder details carried in from the sample tag.':'Unlinked draft. Confirm the job before filing to Monday.';
 }
 function renderHome(){
  const complete=sections.filter((_,i)=>!missing(i).length).length;
  $('rail').innerHTML='<div class="intro"><div class="overline">CLHM / Workbench</div><small>Inspection workspace</small></div>'+btn('<span>●</span> Job workspace','home','active')+btn('<span>01</span> '+(hasDraft()?'Resume inspection':'Start inspection'),'job');
  $('compact').innerHTML='<div class="overline">CLHM / Job workspace</div>';
- $('main').innerHTML='<div class="overline">Service desk / Cylinder inspections</div><h1>Job workspace</h1><p class="muted">Start with the verified customer, equipment and job in one place.</p><section class="hero"><span class="tag">Verified match · simulated</span><h2>EX-17 · Bucket cylinder</h2><p>Sample Mining · E2 00000-01 · DEMO-EX17-001</p>'+btn(hasDraft()?'Continue inspection':'Open prefilled sample inspection','job','primary')+'</section><div class="workspace launch"><section class="card"><h2>Start an inspection</h2><p>Start from the QR tag or enter the E2 job number manually.</p>'+btn('Simulate QR launch','scan','primary')+' '+btn('Start manually','manual','link')+'</section><section class="card"><h2>Service coordinator</h2><p>Preview the job and cylinder information that a printed tag will open.</p>'+btn('Prepare a sample QR tag','tag','link')+btn('Exception queue','queue','link')+btn('Form designer','designer','link')+'</section></div><div class="workspace launch"><div class="card"><h2>Inspection progress</h2><p>'+complete+' of '+sections.length+' sections complete'+(locked()?' · Revision '+data.revisions.at(-1).rev+' submitted':'')+'</p><p class="muted">The sample starts with a missing reading, photo and quantity so you can try the pre-submit check.</p></div><div class="card"><h2>Previous visit</h2><p>18 Nov 2026 · Same unit and cylinder type</p><p class="muted">Compare prior readings in the Rod and Tube sections. Nothing is copied into the new inspection.</p></div></div><div class="notice">Fictional sample job only. No connection to live JobBOSS or Monday.com.</div>';
+ $('main').innerHTML='<div class="overline">Service desk / Cylinder inspections</div><h1>Job workspace</h1><p class="muted">Start with the verified customer, equipment and job in one place.</p><section class="hero"><span class="tag">Verified match · simulated</span><h2>EX-17 · Bucket cylinder</h2><p>Sample Mining · E2 00000-01 · DEMO-EX17-001</p>'+btn(hasDraft()?'Continue inspection':'Open prefilled sample inspection','job','primary')+'</section><div class="workspace launch"><section class="card"><h2>Start an inspection</h2><p>Start from the QR tag or enter the E2 job number manually.</p>'+btn('Simulate QR launch','scan','primary')+' '+btn('Start manually','manual','link')+'</section><section class="card"><h2>Service coordinator</h2><p>Preview the job and cylinder information that a printed tag will open.</p>'+btn('Prepare a sample QR tag','tag','link')+btn('Exception queue','queue','link')+btn('Form designer','designer','link')+btn('Internal recipients','recipients','link')+'</section></div><div class="workspace launch"><div class="card"><h2>Inspection progress</h2><p>'+complete+' of '+sections.length+' sections complete'+(locked()?' · Revision '+data.revisions.at(-1).rev+' submitted':'')+'</p><p class="muted">The sample starts with a missing reading, photo and quantity so you can try the pre-submit check.</p></div><div class="card"><h2>Previous visit</h2><p>18 Nov 2026 · Same unit and cylinder type</p><p class="muted">Compare prior readings in the Rod and Tube sections. Nothing is copied into the new inspection.</p></div></div><div class="notice">Fictional sample job only. No connection to live JobBOSS or Monday.com.</div>';
 }
 const prior={
  4:{unit:'rodUnit',rows:[['Rod OD','rodOD',90.009],['Rod runout','runout',.020],['Rod-eye bore X','rodX',76.007],['Rod-eye bore Y','rodY',76.012]]},
@@ -164,6 +164,10 @@ function renderHelpers(){
  $('rail').innerHTML='<div class="intro">CLHM / Coordinator workspace</div>'+btn('Job workspace','home','link');
  $('compact').innerHTML='<div class="overline">CLHM / Coordinator workspace</div>';
  const back='<div class="actions">'+btn(view==='assist'?'Back to review':'Back to job workspace',view==='assist'?'review':'home','link')+'</div>';
+ if(view==='recipients'){
+  const assigned=data.mailRoster??['Coordinator (sample)','Ray (sample)','Kris (sample)','Matthew Walsh (sample)'];
+  $('main').innerHTML='<div class="overline">Coordinator area · local preview</div><h1>Internal report recipients</h1><p>Submit sends to the approved CLHM list only when the live app mailbox is configured. Customer email is not an option.</p><section class="card"><h2>Default internal list</h2><ul class="history">'+assigned.map((x,i)=>'<li>'+esc(x)+' '+(data.mailRoster?btn('Remove','removeRecipient:'+i,'link'):'')+'</li>').join('')+'</ul><label class="label" for="addRecipient">Add a fictional CLHM address</label><input id="addRecipient" type="email" placeholder="sample.name@clmw.ca" maxlength="110"><div class="actions">'+btn('Add preview recipient','addRecipient','primary')+'</div><small>Preview only: domain-filtered locally. Live changes require an authorized coordinator and a verified company directory match.</small>'+(banner?'<p role="status">'+esc(banner)+'</p>':'')+'</section>'+back;return
+ }
  if(view==='queue'){
   const problems=helpers();
   $('main').innerHTML='<div class="overline">Coordinator area · demo</div><h1>Exception queue</h1><p>See what needs a decision before moving the job forward.</p><section class="card">'+(problems.length?'<ul>'+problems.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'<p>No pending items in this demo session.</p>')+'</section>'+back; return
@@ -182,7 +186,7 @@ function extraFieldUI(){
 
 function render(){
  if(view==='home'){renderHome();return}
- if(['queue','designer','assist'].includes(view)){renderHelpers();return}
+ if(['queue','designer','assist','recipients'].includes(view)){renderHelpers();return}
  if(view==='prior'){renderPrior();return}
  if(view==='assembly'){renderAssembly();return}
  if(['manual','scan','tag'].includes(view)){renderStart();return}
@@ -200,7 +204,7 @@ function render(){
 }
 function sample(){
  Object.values(urlMap).forEach(x=>URL.revokeObjectURL(x));urlMap={};hold=false;const d=blank(), s={job:'00000-01',priorJob:previousFixture,customer:'Sample Mining',unit:'EX-17',serial:'DEMO-EX17-001',brand:'Demo Excavation / EX-300',cyl:'Bucket',received:'2026-12-03',carrier:'Sample Mine Transport',receiveNote:'Ports protected. Unit tag legible.',tearNote:'Components labelled and staged.',rodOD:'90.000',rodOAL:'820.00',chromeL:'620.00',runout:'0.030',chromeType:'Hard chrome',rodRa:'0.36',rodX:'76.011',rodY:'76.030',rodBX:'60.140',rodBY:'60.240',tubeL:'670.00',tubeOD:'164.980',tubeX:'140.030',tubeY:'',tubeRa1:'0.34',tubeRa2:'0.39',tubeEyeX:'76.014',tubeEyeY:'76.024',tubeBX:'60.022',tubeBY:'60.031',headX:'90.120',headY:'90.150',pistonX:'139.620',pistonY:'139.641',stroke:'480.00',retracted:'860.00',extended:'1340.00',rodNote:'Longitudinal scoring. Recommend rechrome and bushing replacement.',tubeNote:'Light bore polish; retain pending fit review.',headNote:'Wiper lip damaged. Grooves appear intact.',pistonNote:'Light polish only; retain pending fit review.',symptom:'External leakage reported at the gland.',findings:'Quote rechrome, seal kit and rod-eye bushing. Root cause not confirmed.',tech:'Morgan Sample'};
- sections.forEach((z,i)=>{z[2].forEach(f=>{d.values[f.id]=s[f.id]??(f.id.includes('Unit')?'mm':f.id.startsWith('ndt')?'No reportable indications recorded':'Yes')});(mediaNames[i]||[]).forEach((label,j)=>{if(!(i===8&&j===3))d.photos[i+'-'+j]='Sample photo · '+label})});d.template=data.template;d.sound=data.sound;d.draftTemplate=snapshot(blueprint());d.values.priorJob=previousFixture;d.values.seen_rodScore=true;d.values.seen_wiperLip=true;d.parts={0:'',2:'1',4:'2',6:'1'};data=d;index=0;review=true;
+ sections.forEach((z,i)=>{z[2].forEach(f=>{d.values[f.id]=s[f.id]??(f.id.includes('Unit')?'mm':f.id.startsWith('ndt')?'No reportable indications recorded':'Yes')});(mediaNames[i]||[]).forEach((label,j)=>{if(!(i===8&&j===3))d.photos[i+'-'+j]='Sample photo · '+label})});d.template=data.template;d.sound=data.sound;d.mailRoster=data.mailRoster;d.draftTemplate=snapshot(blueprint());d.values.priorJob=previousFixture;d.values.seen_rodScore=true;d.values.seen_wiperLip=true;d.parts={0:'',2:'1',4:'2',6:'1'};data=d;index=0;review=true;
 }
 const scrollTop=()=>{if(typeof window.scrollTo==='function')window.scrollTo(0,0)};
 const go=i=>{index=i;review=false;view='form';banner='';scrollTop()};
@@ -336,7 +340,15 @@ function act(a){
  if(cmd==='shareDis')printDocuments('disassembly','share');
  else if(cmd==='shareAsm')printDocuments('assembly','share');
  else if(cmd==='sharePackage')printDocuments('package','share');
- else if(['queue','designer','assist'].includes(cmd)){view=cmd;scrollTop()}
+ else if(cmd==='addRecipient'){
+  const addr=$('addRecipient').value.trim().toLowerCase();
+  const roster=data.mailRoster??['Coordinator (sample)','Ray (sample)','Kris (sample)','Matthew Walsh (sample)'];
+  if(!/^[a-z0-9._%+-]+@clmw\.ca$/.test(addr))banner='Only CLHM addresses are permitted.';
+  else if(roster.includes(addr)||roster.length>=8)banner='Already listed or the pilot list is full.';
+  else{data.mailRoster=[...roster,addr];banner='Added to the local preview. Nothing was emailed.'}
+ }else if(cmd==='removeRecipient'){
+  const roster=data.mailRoster;if(roster&&Number.isInteger(+arg)&&+arg>=0&&+arg<roster.length)roster.splice(+arg,1);
+ }else if(['queue','designer','assist','recipients'].includes(cmd)){view=cmd;scrollTop()}
  else if(cmd==='publishForm'){const label=$('designerLabel').value.trim().slice(0,60), required=$('designerRequired').checked;const rev=blueprint().rev+1;data.template={rev,fieldLabel:label,required:!!label&&required};banner='Template version '+rev+' published locally. Existing inspections keep their original fields.'}
  else if(cmd==='sound'){data.sound=!data.sound;if(data.sound)assemblySound()}
  else if(cmd==='assembly'){openAssembly()}
