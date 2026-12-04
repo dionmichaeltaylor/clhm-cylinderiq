@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { service, settings } from './server.mjs';
-const cfg={tenant:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',client:'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',mobile:'cccccccc-cccc-cccc-cccc-cccccccccccc',principals:['dddddddd-dddd-dddd-dddd-dddddddddddd'],board:'100',job:'00000',e2Column:'e2',fileColumn:'files',monday:'dummy-only',version:'2026-10',mailTo:'test@clmw.ca'};
+const cfg={tenant:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',client:'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',mobile:'cccccccc-cccc-cccc-cccc-cccccccccccc',principals:['dddddddd-dddd-dddd-dddd-dddddddddddd'],board:'100',job:'00000',e2Column:'e2',fileColumn:'files',monday:'dummy-only',version:'2026-10',mailTo:['test@clmw.ca','sample@clmw.ca','example@clmw.ca','qa@clmw.ca']};
 const sample={e2:'00000',kind:'assembly',receiptId:'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee',confirmation:'FILE TEST ONLY',pdfBase64:Buffer.from('%PDF-1.5\nfictional\n%%EOF').toString('base64')};
 let files=[], uploads=0, ambiguous=false, outbound=0;
 const fake=async (url,opt)=>{
  if(url==='https://api.monday.com/v2'){const item={id:'101',name:'Example test job',state:'active',board:{id:'100'},column_values:[{id:'e2',text:'00000'},{id:'files',type:'file',value:JSON.stringify({files})}]}; return Response.json({data:{items_page_by_column_values:{cursor:null,items:ambiguous?[item,item]:[item]}}})}
  if(url==='https://api.monday.com/v2/file'){uploads++;const file=opt.body.get('pdf');assert.ok(file.name.startsWith('TEST-CylinderIQ-'));files.push({name:file.name,assetId:102});return Response.json({data:{add_file_to_column:{id:'102',name:file.name}}})}
  if(url.endsWith('/token'))return Response.json({access_token:'fake'});
- if(url.endsWith('/sendMail')){outbound++;const v=JSON.parse(opt.body);assert.equal(v.message.toRecipients[0].emailAddress.address,'test@clmw.ca');assert.equal(v.message.attachments.length,1);return new Response(null,{status:202})}
+ if(url.endsWith('/sendMail')){outbound++;const v=JSON.parse(opt.body);assert.equal(v.message.toRecipients.length,4);assert.equal(v.message.toRecipients[0].emailAddress.address,'test@clmw.ca');assert.equal(v.message.attachments.length,1);return new Response(null,{status:202})}
  throw Error('Unexpected external endpoint');
 };
 const app=service(cfg,fake);
