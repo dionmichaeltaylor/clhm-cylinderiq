@@ -234,6 +234,12 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
 }
 
+private struct PilotJob: Decodable {
+    let e2: String
+    let id: String
+    let title: String
+}
+
 private struct DeliveryRoster: Decodable {
     let selected: [String]
     let allowed: [String]
@@ -247,6 +253,10 @@ private struct DeliveryRoster: Decodable {
     @Published var email = "Not run"
     @Published var reference = ""
     @Published var roster: DeliveryRoster?
+    @Published var matchedJob: PilotJob?
+    @Published var jobInput = ""
+    @Published var jobNote = ""
+    private var testToken: String?
     @Published var selectedStaff: Set<String> = []
     @Published var rosterNote = ""
     private var rosterToken: String?
@@ -343,6 +353,34 @@ private struct DeliveryRoster: Decodable {
             rosterNote = "Save not verified. Reload the roster before trying again."
         }
     }
+    var validJobInput: Bool {
+        jobInput.trimmingCharacters(in: .whitespacesAndNewlines).range(of: #"^[0-9]{5}(-[0-9]{2})?$"#, options: .regularExpression) != nil
+    }
+    func findJob() async {
+        guard let config, validJobInput, !busy else { return }
+        let e2 = jobInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        busy = true; matchedJob = nil
+        jobNote = "Checking the approved Monday board…"
+        defer { busy = false; browser = nil }
+        do {
+            let bearer = try await authorize(config)
+            var request = URLRequest(url: config.origin.appendingPathComponent("v1").appendingPathComponent("job").appendingPathComponent("lookup"), timeoutInterval: 30)
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.setValue("Bearer " + bearer, forHTTPHeaderField: "Authorization")
+            request.httpBody = try JSONEncoder().encode(["e2":e2])
+            let (data,response) = try await http.data(for: request)
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Failure() }
+            let job = try JSONDecoder().decode(PilotJob.self, from: data)
+            guard job.e2 == e2 else { throw Failure() }
+            testToken = bearer
+            matchedJob = job
+            jobNote = "Exact match: " + job.title
+        } catch {
+            testToken = nil
+            jobNote = "No approved unique match verified. Nothing was filed or sent."
+        }
+    }
     func simulate() {
         reference = "PREVIEW"
         monday = "Simulated file receipt"
@@ -350,23 +388,24 @@ private struct DeliveryRoster: Decodable {
         note = "No network request. No file was uploaded and no email was sent."
     }
     func send() async {
-        guard let config, !busy else { return }
+        guard let config, let job = matchedJob, job.e2 == jobInput.trimmingCharacters(in: .whitespacesAndNewlines), !busy else { return }
         busy = true
         defer { busy = false; browser = nil }
-        let key = "delivery-pilot-v1|\(config.origin.absoluteString)|\(config.e2)"
+        let key = "delivery-pilot-v1|\(config.origin.absoluteString)|\(job.e2)"
         let receipt = UserDefaults.standard.string(forKey: key) ?? UUID().uuidString.lowercased()
         UserDefaults.standard.set(receipt, forKey: key)
         reference = receipt
         note = "Signing in with your CLHM account…"
         monday = "Waiting"; email = "Waiting"
         do {
-            let token = try await authorize(config)
+            let token: String
+            if let cached = testToken { token = cached } else { token = try await authorize(config) }
             note = "Checking the approved job and recording delivery results…"
             var request = URLRequest(url: config.origin.appendingPathComponent("v1").appendingPathComponent("delivery").appendingPathComponent("test"), timeoutInterval: 90)
             request.httpMethod = "POST"
             request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = try JSONEncoder().encode(["e2":config.e2,"receiptId":receipt,"confirmation":"RUN INTERNAL TEST"])
+            request.httpBody = try JSONEncoder().encode(["e2":job.e2,"receiptId":receipt,"confirmation":"RUN INTERNAL TEST"])
             let (data, response) = try await http.data(for: request)
             guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Failure() }
             let result = try JSONDecoder().decode(DeliveryReceipt.self, from: data)
@@ -375,6 +414,7 @@ private struct DeliveryRoster: Decodable {
             email = result.email.status == "accepted-by-outlook" ? "Accepted by Outlook. Check your inbox." : "Not verified. Check the sender mailbox."
             note = "The same receipt is reused if you check again."
         } catch {
+            testToken = nil
             monday = "Not verified"; email = "Not verified"
             note = "Sign-in or delivery could not be verified. Check both destinations before trying again."
         }
@@ -392,7 +432,17 @@ private struct DeliveryPilotView: View {
                     Text("Runs with a clearly labelled sample PDF. This test never sends your inspection or messages a customer.")
                     Button("Preview without sending") { pilot.simulate() }.disabled(pilot.busy)
                     if let config = pilot.config {
-                        Button("Run internal test for E2 " + config.e2) { confirm = true }.disabled(pilot.busy)
+                        TextField("E2 job number", text: $pilot.jobInput)
+                            .keyboardType(.numbersAndPunctuation)
+                            .autocorrectionDisabled()
+                            .disabled(pilot.busy)
+                            .onAppear { if pilot.jobInput.isEmpty { pilot.jobInput = config.e2 } }
+                        Button("Verify Monday job") { Task { await pilot.findJob() } }
+                            .disabled(pilot.busy || !pilot.validJobInput)
+                        if !pilot.jobNote.isEmpty { Text(pilot.jobNote).font(.footnote) }
+                        if let match = pilot.matchedJob, match.e2 == pilot.jobInput.trimmingCharacters(in: .whitespacesAndNewlines) {
+                            Button("Run internal test for E2 " + match.e2) { confirm = true }.disabled(pilot.busy)
+                        }
                     } else {
                         Label("Live test is not configured in this build.", systemImage: "lock")
                     }
