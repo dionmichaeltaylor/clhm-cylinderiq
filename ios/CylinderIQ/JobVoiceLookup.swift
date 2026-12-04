@@ -433,12 +433,15 @@ struct JobVoiceLookupView: View {
     let records: [JobVoiceRecord]
     private let onOpenJob: ((String) -> Void)?
     private let onMondayLookup: ((String) async throws -> [MondayJobReadout])?
+    private let onStartFromMonday: ((MondayJobReadout) -> Void)?
 
     init(records: [JobVoiceRecord], onOpenJob: ((String) -> Void)? = nil,
-         onMondayLookup: ((String) async throws -> [MondayJobReadout])? = nil) {
+         onMondayLookup: ((String) async throws -> [MondayJobReadout])? = nil,
+         onStartFromMonday: ((MondayJobReadout) -> Void)? = nil) {
         self.records = records
         self.onOpenJob = onOpenJob
         self.onMondayLookup = onMondayLookup
+        self.onStartFromMonday = onStartFromMonday
     }
     @StateObject private var controller = JobVoiceLookupController()
     @State private var selectedID: String?
@@ -517,6 +520,14 @@ struct JobVoiceLookupView: View {
                                 if let status = card.status { Text("Status: " + status) }
                                 if card.source.scheme == "https", card.source.host?.hasSuffix(".monday.com") == true {
                                     Link("Open Monday item", destination:card.source)
+                                }
+                                if let onStartFromMonday {
+                                    Button("Use this job to start inspection") {
+                                        controller.stop()
+                                        dismiss()
+                                        onStartFromMonday(card)
+                                    }
+                                    .buttonStyle(.bordered)
                                 }
                             }
                             .padding(.vertical, 3)

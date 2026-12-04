@@ -13,13 +13,14 @@ struct CylinderIQApp: App {
     @State private var sheet: Sheet?
     @State private var requestedJob: String?
     @State private var reopenedInspection: String?
+    @State private var selectedMondayJob: MondayJobReadout?
     @StateObject private var reportStore = ReportArchiveStore.shared
     @StateObject private var jobDirectory = DeliveryPilot()
     private let navy = Color(red: 0.063, green: 0.106, blue: 0.133)
 
     var body: some Scene {
         WindowGroup {
-            CylinderWorkbench(requestedJob: $requestedJob, reopenedInspection: $reopenedInspection)
+            CylinderWorkbench(requestedJob: $requestedJob, reopenedInspection: $reopenedInspection, selectedMondayJob: $selectedMondayJob)
                 .safeAreaInset(edge: .top, spacing: 0) {
                     HStack(spacing: 16) {
                         if let mark = UIImage(named: "CylinderIQMark") {
@@ -60,7 +61,10 @@ struct CylinderIQApp: App {
                             requestedJob = job
                         }, onMondayLookup: jobDirectory.config?.mondayLookupEnabled == true ? { job in
                             try await jobDirectory.readMondayJobContext(job)
-                        } : nil)
+                        } : nil, onStartFromMonday: { card in
+                            sheet = nil
+                            selectedMondayJob = card
+                        })
                     }
                 }
         }
@@ -70,6 +74,7 @@ struct CylinderIQApp: App {
 struct CylinderWorkbench: UIViewRepresentable {
     @Binding var requestedJob: String?
     @Binding var reopenedInspection: String?
+    @Binding var selectedMondayJob: MondayJobReadout?
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> WKWebView {
@@ -111,6 +116,18 @@ struct CylinderWorkbench: UIViewRepresentable {
                 guard reopenedInspection == snapshot else { return }
                 reopenedInspection = nil
                 view.callAsyncJavaScript("window.reopenCylinderInspection(snapshot)", arguments: ["snapshot": snapshot],
+                                         in: nil, in: .page, completionHandler: nil)
+            }
+            return
+        }
+        if let card = selectedMondayJob {
+            DispatchQueue.main.async {
+                guard selectedMondayJob?.id == card.id else { return }
+                selectedMondayJob = nil
+                let fields = ["job":card.jobNumber, "customer":card.customer, "unit":card.unit,
+                              "serial":card.serial, "cyl":card.cylinderType, "received":card.arrivalDate]
+                    .compactMapValues { $0 }
+                view.callAsyncJavaScript("window.startCylinderFromMonday(fields)", arguments: ["fields":fields],
                                          in: nil, in: .page, completionHandler: nil)
             }
             return
