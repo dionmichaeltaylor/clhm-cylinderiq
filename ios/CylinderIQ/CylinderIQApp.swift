@@ -41,7 +41,6 @@ struct CylinderWorkbench: UIViewRepresentable {
         config.applicationNameForUserAgent = "CylinderIQ-Demo"
         let bridge = config.userContentController
         bridge.add(context.coordinator, name: "printCylinderIQ")
-        bridge.add(context.coordinator, name: "shareCylinderIQ")
         bridge.addUserScript(WKUserScript(source: """
             window.print = function() {
                 const report = document.getElementById('print');
@@ -76,7 +75,6 @@ struct CylinderWorkbench: UIViewRepresentable {
     }
     static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
         view.configuration.userContentController.removeScriptMessageHandler(forName: "printCylinderIQ")
-        view.configuration.userContentController.removeScriptMessageHandler(forName: "shareCylinderIQ")
         view.stopLoading()
         view.uiDelegate = nil
         view.navigationDelegate = nil
