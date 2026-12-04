@@ -49,5 +49,15 @@ try{
  assert.equal((await service(enabled,broken).submitTest(second,u)).email.status,'verify-before-retry');
  assert.equal((await service(enabled,fake).submitTest(second,u)).email.status,'verify-before-retry');
  assert.equal(outbound,before[1]+1);
+ const rosterApp=service({...enabled,enforceRoster:true,mailTo:['dtaylor@clmw.ca'],rosterAdmins:['demo'],verifiedExtraStaff:['verifiedstaff@clmw.ca']},fake);
+ await assert.rejects(rosterApp.manageRoster({}, {oid:'outsider'},false),e=>e.status===403);
+ const initial=await rosterApp.manageRoster({},u,false);
+ assert.ok(initial.allowed.includes('verifiedstaff@clmw.ca'));
+ await assert.rejects(rosterApp.manageRoster({selected:['customer@clmw.ca'],version:initial.version},u,true),e=>e.status===400);
+ await assert.rejects(rosterApp.manageRoster({selected:['customer@example.com'],version:initial.version},u,true),e=>e.status===400);
+ const saved=await rosterApp.manageRoster({selected:['verifiedstaff@clmw.ca'],version:initial.version},u,true);
+ assert.deepEqual((await rosterApp.manageRoster({},u,false)).selected,['verifiedstaff@clmw.ca']);
+ await assert.rejects(rosterApp.manageRoster({selected:['dtaylor@clmw.ca'],version:initial.version},u,true),e=>e.status===409);
+ assert.notEqual(saved.version,initial.version);
  console.log('PASS: one-action fixture delivery, customer exclusion, independent results, durable no-replay after restart or ambiguous mail.');
 }finally{await rm(journal,{recursive:true,force:true})}
