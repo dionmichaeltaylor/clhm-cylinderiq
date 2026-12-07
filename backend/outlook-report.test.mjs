@@ -1,4 +1,8 @@
 import assert from 'node:assert/strict';
+import {service} from './server.mjs';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import { fixturePdf } from './gmail-pilot.mjs';
 import { MAX_OUTLOOK_REPORT_PDF_BYTES, outlookReportConfig, sendOutlookReport } from './outlook-report.mjs';
 
@@ -29,6 +33,7 @@ const token = 'https://login.microsoftonline.com/' + config.tenant + '/oauth2/v2
 
 function makeFake(pdf, flags = {}) {
   const calls = [];
+  const expectedName = flags.sampleEmail ? 'TEST-CylinderIQ-91001-01-assembly-r2.pdf' : name;
   let requestMessage, nextOffset = 0, uploaded = false;
   const request = async (url, opt) => {
     calls.push({url, method:opt.method});
@@ -59,6 +64,7 @@ function makeFake(pdf, flags = {}) {
     if (url === graph) {
       requestMessage = JSON.parse(opt.body);
       assert.match(requestMessage.subject,new RegExp(receiptId));
+      if(flags.sampleEmail) assert.match(requestMessage.subject,/^\[TEST\]/);
       assert.deepEqual(requestMessage.toRecipients,recipients.map(address=>({emailAddress:{address}})));
       assert.deepEqual(requestMessage.bccRecipients,[]);
       assert.deepEqual(requestMessage.ccRecipients,[]);
@@ -67,7 +73,7 @@ function makeFake(pdf, flags = {}) {
     if (url === draft+'/attachments') {
       assert.equal(opt.method,'POST');
       const att = JSON.parse(opt.body);
-      assert.equal(att.name,name);
+      assert.equal(att.name,expectedName);
       assert.equal(att.contentType,'application/pdf');
       assert.deepEqual(Buffer.from(att.contentBytes,'base64'),pdf);
       uploaded = true;
@@ -88,7 +94,7 @@ function makeFake(pdf, flags = {}) {
     if (url.startsWith(draft+'/attachments?$select=')) {
       assert.equal(opt.method,'GET');
       assert.ok(uploaded);
-      return Response.json({value:[{id:'ATTACHMENT001',name,contentType:'application/pdf',size:pdf.length - (flags.wrongSize ? 1:0),isInline:false}]});
+      return Response.json({value:[{id:'ATTACHMENT001',name:expectedName,contentType:'application/pdf',size:pdf.length - (flags.wrongSize ? 1:0),isInline:false}]});
     }
     if (url === draft+'/send') {
       assert.equal(opt.method,'POST');
@@ -133,3 +139,23 @@ for (const changes of [
 ]) await assert.rejects(sendOutlookReport(config,{...baseInput,...changes},noNetwork),{status:400});
 
 console.log('PASS: Outlook scoped transport, small and 12 MiB paths, exact draft verification, no bearer on upload host, external recipient and redirect guards, and one-attempt send.');
+
+const journal = await mkdtemp(join(tmpdir(),'clhm-saved-email-'));
+try {
+ const flags={sampleEmail:true};
+ const f=makeFake(small,flags);
+ const data={...baseInput,e2:'91001-01',recipients:['unapproved@clmw.ca','client@example.org']};
+ const options={savedPdfEmailTest:true,outlookReport:config,journal,mailTo:['unapproved@clmw.ca']};
+ const a=service(options,f.request);
+ await assert.rejects(service({...options,savedPdfEmailTest:false},f.request).emailSavedSample(data),{status:503});
+ await assert.rejects(a.emailSavedSample({...data,e2:'59024'}),{status:400});
+ assert.equal(f.calls.length,0);
+ assert.deepEqual(await a.emailSavedSample(data),{receiptId,email:{status:'accepted-by-outlook'}});
+ assert.deepEqual(await service(options,f.request).emailSavedSample(data),{receiptId,email:{status:'accepted-by-outlook'}});
+ const other='0f728d6c-3975-4c61-8c23-9c7f14571241';
+ assert.deepEqual(await service(options,f.request).emailSavedSample({...data,receiptId:other}),{receiptId:other,email:{status:'accepted-by-outlook'}});
+ await assert.rejects(a.emailSavedSample({...data,revision:3}),{status:409});
+ assert.equal(f.calls.filter(v=>v.url===draft+'/send').length,1);
+ assert.equal(f.calls.some(v=>v.url.includes('monday.com')),false);
+ console.log('PASS: archived PDF test, exact fixed CLMW recipients despite attempted overrides, production-job rejection, and no Monday/double send.');
+} finally { await rm(journal,{recursive:true,force:true}); }

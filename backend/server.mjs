@@ -23,7 +23,7 @@ const LIST=`query MatchJob($board:ID!,$columns:[ItemsPageByColumnValuesQuery!]!)
 const UPLOAD=`mutation AttachInspection($item:ID!,$column:String!,$file:File!){add_file_to_column(item_id:$item,column_id:$column,file:$file){id name}}`;
 
 export function settings(env, { mondayOAuth, staffAccess } = {}){
- const config={mondayOAuth,staffAccess,lookupOnly:['lookup','lookup-ai'].includes(env.CYLINDERIQ_MODE),advisoryPilot:env.CYLINDERIQ_MODE==='lookup-ai',contextBoards:parseMondayContext(env),production:env.ENABLE_PRODUCTION_REPORTS==='true',outlookReport:outlookReportConfig(env),gmail:gmailPilotConfig(env),advisoryEnv:{PILOT_ENABLE_AI:env.PILOT_ENABLE_AI,PILOT_AI_MODEL:env.PILOT_AI_MODEL,OPENAI_API_KEY:env.OPENAI_API_KEY},tenant:env.ENTRA_TENANT_ID,client:env.ENTRA_API_CLIENT_ID,mobile:env.ENTRA_MOBILE_CLIENT_ID,
+ const config={mondayOAuth,staffAccess,lookupOnly:['lookup','lookup-ai'].includes(env.CYLINDERIQ_MODE),advisoryPilot:env.CYLINDERIQ_MODE==='lookup-ai',contextBoards:parseMondayContext(env),production:env.ENABLE_PRODUCTION_REPORTS==='true',savedPdfEmailTest:env.ENABLE_SAVED_PDF_EMAIL_TEST==='true',outlookReport:outlookReportConfig(env),gmail:gmailPilotConfig(env),advisoryEnv:{PILOT_ENABLE_AI:env.PILOT_ENABLE_AI,PILOT_AI_MODEL:env.PILOT_AI_MODEL,OPENAI_API_KEY:env.OPENAI_API_KEY},tenant:env.ENTRA_TENANT_ID,client:env.ENTRA_API_CLIENT_ID,mobile:env.ENTRA_MOBILE_CLIENT_ID,
   principals:(env.PILOT_USER_OBJECT_IDS||'').split(',').map(x=>x.trim()).filter(Boolean),
   clientSecret:env.ENTRA_API_CLIENT_SECRET, monday:env.MONDAY_API_TOKEN,
   historyPath:env.PILOT_HISTORY_INDEX_PATH, mondayOrigin:env.MONDAY_WORKSPACE_ORIGIN, board:env.MONDAY_PILOT_BOARD_ID,job:env.MONDAY_PILOT_E2,boardPicker:env.PILOT_ALLOW_BOARD_JOB_PICKER==='true',
@@ -44,6 +44,7 @@ export function settings(env, { mondayOAuth, staffAccess } = {}){
  if(config.advisoryPilot&&(!config.staffAccess||!config.mondayOAuth||!config.contextBoards.every(board=>board.division==='clhm')||
     config.advisoryEnv.PILOT_ENABLE_AI!=='true'||!safeId(config.advisoryEnv.PILOT_AI_MODEL,/^[a-z0-9][a-z0-9._:-]{0,95}$/i)||
     !String(config.advisoryEnv.OPENAI_API_KEY??'').trim()))throw fail(503,'The CLHM advisory pilot requires approved staff, CLHM-only boards, and a configured provider.');
+ if(config.savedPdfEmailTest&&(!config.outlookReport||config.lookupOnly))throw fail(503,'Saved PDF email testing requires the scoped Outlook mailbox.');
  if(config.production&&!config.outlookReport)throw fail(503,'Production requires the dedicated Outlook report mailbox.');
  if(config.gmail&&config.sendEnabled)throw fail(503,'Choose one pilot email provider. Disable the other sender.');
  if(!config.lookupOnly&&!isAbsolute(config.journal??''))throw fail(503,'Configure a persistent absolute receipt directory.');
@@ -296,6 +297,23 @@ export function service(config, request=fetch){
   ]);
   return {receiptId,monday,email};
  }
+ async function emailSavedSample({e2,kind,revision,receiptId,pdf}){
+  if(!config.savedPdfEmailTest||!config.outlookReport||!config.journal)throw fail(503,'Internal PDF email testing is not connected.');
+  if(!/^91[0-9]{3}-[0-9]{2}$/.test(e2??'')||!['disassembly','assembly','package'].includes(kind)||
+     !Number.isSafeInteger(revision)||revision<1||revision>999||!safeId(receiptId,UUID))
+    throw fail(400,'Only archived fictional CLHM shop-workspace reports can use the email test.');
+  if(!Buffer.isBuffer(pdf)||pdf.length>MAX_OUTLOOK_REPORT_PDF_BYTES||pdf.subarray(0,5).toString()!=='%PDF-'||
+     !pdf.subarray(-4096).includes(Buffer.from('%%EOF')))throw fail(400,'The test PDF is invalid or too large.');
+  const id=receiptId.toLowerCase(),hash=createHash('sha256').update(pdf).digest('hex');
+  const identity=await once('saved-pdf-test-'+id+'-identity',async()=>({e2,kind,revision,hash}));
+  if(identity.hash!==hash||identity.e2!==e2||identity.kind!==kind||identity.revision!==revision)
+    throw fail(409,'This test receipt already belongs to another report or needs reconciliation.');
+  // Separate from the configurable production roster: no client or roster override can add a recipient.
+  const recipients=[...DEFAULT_STAFF];
+  const email=await once('saved-pdf-test-'+e2+'-'+kind+'-'+revision+'-'+hash+'-mail',()=>
+   sendOutlookReport(config.outlookReport,{e2,receiptId:id,kind,revision,pdf,recipients,isTest:true},request));
+  return {receiptId:id,email:{status:email.status}};
+ }
  async function readBytes(req,max){
   const chunks=[];let n=0;
   for await(const chunk of req){n+=chunk.length;if(n>max)throw fail(413,'Attachment too large.');chunks.push(chunk)}
@@ -346,10 +364,19 @@ export function service(config, request=fetch){
     return reply(200,{staff:await config.staffAccess.setEnabled(data.oid,data.enabled)});
    }
    if(req.url==='/health'&&req.method==='GET')return reply(200,{status:'ready'});
-   if(req.method!=='POST'||!['/v1/job/lookup','/v1/delivery/test','/v1/roster/read','/v1/roster/update','/v1/history/read','/v1/advisory','/v1/delivery/report','/v1/job/context'].includes(req.url))return reply(404,{error:'Not found'});
+   if(req.method!=='POST'||!['/v1/job/lookup','/v1/delivery/test','/v1/roster/read','/v1/roster/update','/v1/history/read','/v1/advisory','/v1/delivery/report','/v1/delivery/saved-pdf-test','/v1/job/context'].includes(req.url))return reply(404,{error:'Not found'});
    const pilotAdvisory=config.advisoryPilot&&req.url==='/v1/advisory';
    if(config.lookupOnly&&req.url!=='/v1/job/context'&&!pilotAdvisory)return reply(404,{error:'Not found'});
    const who=await auth(req.headers.authorization);
+   if(req.url==='/v1/delivery/saved-pdf-test'){
+    if(!config.savedPdfEmailTest)throw fail(503,'Internal PDF email testing is not connected.');
+    if(req.headers['content-type']!=='application/pdf'||req.headers['x-cylinderiq-confirmation']!=='SEND INTERNAL SAMPLE PDF')
+     throw fail(415,'An explicitly confirmed sample PDF is required.');
+    if(Number(req.headers['content-length'])>MAX_OUTLOOK_REPORT_PDF_BYTES)throw fail(413,'Attachment too large.');
+    const pdf=await readBytes(req,MAX_OUTLOOK_REPORT_PDF_BYTES);
+    return reply(200,await emailSavedSample({e2:req.headers['x-cylinderiq-e2'],kind:req.headers['x-cylinderiq-kind'],
+      revision:Number(req.headers['x-cylinderiq-revision']),receiptId:req.headers['x-cylinderiq-receipt'],pdf}));
+   }
    if(req.url==='/v1/delivery/report'){
     if(!config.production)throw fail(503,'Live report delivery is not connected.');
     if(req.headers['content-type']!=='application/pdf'||req.headers['x-cylinderiq-confirmation']!=='SEND INTERNAL REPORT')throw fail(415,'An explicitly confirmed inspection PDF is required.');
@@ -378,11 +405,10 @@ export function service(config, request=fetch){
    return reply(200,await submitTest(input,who));
   }catch(e){return reply(e.status??502,{error:e.status?e.message:'The integration could not verify this operation.'})}
  }
- return {handle,job,fileTest,draftMail,sendInternalTest,submitTest,submitProduction,manageRoster,lookupHistory,auth};
+ return {handle,job,fileTest,draftMail,sendInternalTest,submitTest,submitProduction,emailSavedSample,manageRoster,lookupHistory,auth};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const app=service(settings(process.env));
  const bind=process.env.CYLINDERIQ_BIND==='0.0.0.0'?'0.0.0.0':'127.0.0.1';
  http.createServer({requestTimeout:90_000,headersTimeout:15_000},app.handle).listen(Number(process.env.PORT||8080),bind);
 }
-

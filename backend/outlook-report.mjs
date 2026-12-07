@@ -70,7 +70,7 @@ export async function sendOutlookReport(config, input, request = fetch) {
   if (!configured(config)) throw fail(503, 'Outlook report transport is not configured.', 'configuration');
   // The caller owns the authorization, verified job/revision, validation/rasterization
   // of the PDF, and the approved recipient roster. None may come from an arbitrary client choice.
-  const { e2, receiptId, kind, revision, pdf, recipients, verifiedExtraStaff = [] } = input ?? {};
+  const { e2, receiptId, kind, revision, pdf, recipients, verifiedExtraStaff = [], isTest = false } = input ?? {};
   if (!exact(e2, E2) || !exact(receiptId, UUID) ||
       typeof kind !== 'string' || !Object.hasOwn(LABELS, kind) || !Number.isSafeInteger(revision) || revision < 1 || revision > 10000 ||
       !validPdf(pdf)) {
@@ -88,9 +88,9 @@ export async function sendOutlookReport(config, input, request = fetch) {
   const selected = [...recipients];
   const report = Buffer.from(pdf);
   const id = receiptId.toLowerCase();
-  const name = `CylinderIQ-${e2}-${kind}-r${revision}.pdf`;
+  const name = `${isTest ? "TEST-" : ""}CylinderIQ-${e2}-${kind}-r${revision}.pdf`;
   // Full receipt is visible in the shared mailbox for human reconciliation after interruption.
-  const subject = `CylinderIQ | ${LABELS[kind]} | E2 ${e2} | Rev ${revision} | ${id}`;
+  const subject = `${isTest ? "[TEST] " : ""}CylinderIQ | ${LABELS[kind]} | E2 ${e2} | Rev ${revision} | ${id}`;
   const graphBase = 'https://graph.microsoft.com/v1.0/users/' + encodeURIComponent(config.mailbox) + '/messages';
   const tokenEndpoint = 'https://login.microsoftonline.com/' + config.tenant + '/oauth2/v2.0/token';
   const call = (url, options) => request(url, { ...options, redirect: 'error', signal: AbortSignal.timeout(25_000) });
@@ -122,7 +122,7 @@ export async function sendOutlookReport(config, input, request = fetch) {
     const response = await graph(graphBase, {
       method: 'POST', body: JSON.stringify({
         subject,
-        body: { contentType: 'Text', content: `The attached ${LABELS[kind].toLowerCase()} is for internal CLHM use only. E2 ${e2}, revision ${revision}.` },
+        body: { contentType: 'Text', content: `${isTest ? "Fictional test report. Do not use for production.\n\n" : ""}The attached ${LABELS[kind].toLowerCase()} is for internal CLHM use only. E2 ${e2}, revision ${revision}.` },
         toRecipients: selected.map(address => ({ emailAddress: { address } })),
         ccRecipients: [], bccRecipients: [],
       }),

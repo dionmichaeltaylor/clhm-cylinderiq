@@ -552,6 +552,11 @@ private struct ArchivedReportView: View {
                         .foregroundStyle(exportStatus == .failed ? Color.orange : Color.secondary)
                         .padding(.horizontal).padding(.bottom, 8)
                 }
+                if report.metadata.isSample && report.metadata.job.range(of: #"^91[0-9]{3}-[0-9]{2}$"#, options: .regularExpression) != nil {
+                    NavigationLink { SavedSampleEmailView(report: report, url: url) } label: {
+                        Label("Email test PDF", systemImage: "envelope.badge.shield.half.filled")
+                    }.padding(.horizontal).padding(.bottom, 8)
+                }
                 if canDeliver && !report.metadata.isSample {
                     NavigationLink("File and email internally") { ArchivedReportDeliveryView(report: report, url: url) }
                         .padding(.horizontal).padding(.bottom, 8)

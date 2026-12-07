@@ -389,3 +389,23 @@ if(process.env.INSPECTS_RENDER_FIXTURES) {
     fs.writeFileSync(out+'/'+name+'-legacy.html',payload.archivalIdentityHTML);
   }
 }
+
+// Dashboard queries preserve the local register, scope results, and prioritize holds.
+const queueFixtures = Object.freeze([
+ {job:'91025-01',customer:'Sample A',unit:'DEMO-A',serial:'PIN-25',cyl:'Steering',stage:'parts'},
+ {job:'91015-01',customer:'Sample B',unit:'DEMO-B',serial:'PIN-15',cyl:'Bucket',stage:'held'},
+ {job:'91005-01',customer:'Sample A',unit:'DEMO-C',serial:'PIN-05',cyl:'Bucket',stage:'complete'}
+]);
+const q = (query,category) => shop('JSON.stringify(shopResults('+JSON.stringify(queueFixtures)+','+JSON.stringify(query)+','+JSON.stringify(category)+').map(x=>x.job))');
+assert.deepEqual(JSON.parse(q('','all')),['91015-01','91025-01','91005-01']);
+assert.deepEqual(JSON.parse(q('sample a','handoff')),['91025-01']);
+assert.deepEqual(JSON.parse(q('PIN-05','filed')),['91005-01']);
+assert.deepEqual(JSON.parse(q(' BUCKET   DEMO-B ','hold')),['91015-01']);
+assert.deepEqual(JSON.parse(q('DEMO-B','filed')),[]);
+const originalRows = shop('JSON.stringify(readShop())');
+shop("view='home';act('shopFilter:hold')");
+assert.match(testNodes.main.innerHTML,/Shop overview/);
+assert.match(testNodes.main.innerHTML,/aria-pressed="true"/);
+assert.match(testNodes.main.innerHTML,/Fictional jobs only/);
+assert.equal(shop('JSON.stringify(readShop())'),originalRows);
+console.log('PASS: dashboard searches, accurate stage classification, hold-first order, and no register mutations.');

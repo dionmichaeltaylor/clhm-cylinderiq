@@ -1,4 +1,4 @@
-name: Build Carol Lake Inspects - branded shop reports
+name: Build Carol Lake Inspects - CLHM shop overview
 on:
   workflow_dispatch:
   push:

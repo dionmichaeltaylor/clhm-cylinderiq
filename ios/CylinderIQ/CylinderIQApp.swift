@@ -169,13 +169,13 @@ private struct InspectionLaunch: View {
                         Button {
                             shopTest = true
                         } label: {
-                            Label("Open CLHM Shop Test", systemImage: "wrench.and.screwdriver")
+                            Label("Open CLHM Shop Workspace", systemImage: "wrench.and.screwdriver")
                                 .frame(maxWidth: .infinity, minHeight: 41)
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(InspectionDivision.clhm.accent)
                         .foregroundStyle(.black)
-                        Text("Full local workflow with fictional jobs. No Monday, email, or work sign-in needed.")
+                        Text("Try the shop workflow with fictional jobs: intake, inspection, assembly and reports. No sign-in required.")
                             .font(.footnote).foregroundStyle(.white.opacity(0.78))
                         Button("Explore sample inspection") { preview = true }
                             .buttonStyle(.bordered)
@@ -451,7 +451,7 @@ private struct DivisionWorkspace: View {
                 Button(action: onExit) {
                     Image(systemName: "chevron.backward").frame(minWidth: 44, minHeight: 44)
                 }.accessibilityLabel(isPreview ? "Close sample preview" : "Choose another company")
-                Text(localShop ? "CLHM Shop Test" : isPreview ? "Sample inspection" : division.name)
+                Text(localShop ? "CLHM Shop Workspace" : isPreview ? "Sample inspection" : division.name)
                     .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
                     .lineLimit(1).minimumScaleFactor(0.75)
                 Spacer(minLength: 0)
@@ -472,15 +472,23 @@ private struct DivisionWorkspace: View {
                         }.accessibilityLabel("Inspection assistant")
                     }
                     Button { sheet = .reports } label: {
-                        Image(systemName: "folder").frame(minWidth: 44, minHeight: 44)
+                        ViewThatFits(in: .horizontal) {
+                            Label("Reports", systemImage: "folder").font(.subheadline.weight(.semibold))
+                                .padding(.horizontal, 6).fixedSize()
+                            Image(systemName: "folder")
+                        }.frame(minWidth: 44, minHeight: 44)
                     }.accessibilityLabel("Saved reports")
                     Button { sheet = .voice } label: {
-                        Image(systemName: "mic").frame(minWidth: 44, minHeight: 44)
-                    }.accessibilityLabel("Voice lookup")
+                        ViewThatFits(in: .horizontal) {
+                            Label("Find Job", systemImage: "magnifyingglass").font(.subheadline.weight(.semibold))
+                                .padding(.horizontal, 6).fixedSize()
+                            Image(systemName: "magnifyingglass")
+                        }.frame(minWidth: 44, minHeight: 44)
+                    }.accessibilityLabel("Find job by voice or typing")
                 }
             }
             if isPreview {
-                Label(localShop ? "Offline test workspace. Nothing sends or syncs." : "Sample data only. No customer reports or live connections.", systemImage: "eye")
+                Label(localShop ? "Offline practice. Reports stay local unless you confirm an approved email test." : "Sample data only. No customer reports or live connections.", systemImage: "eye")
                     .font(.caption).foregroundStyle(.white.opacity(0.78)).padding(.bottom, 8)
             }
         }
@@ -831,6 +839,7 @@ private struct DeliveryConfig: Decodable {
     let api: UUID
     let e2: String
     let productionEnabled: Bool?
+    let savedPdfEmailTestEnabled: Bool?
     let mondayLookupEnabled: Bool?
     let staffAccessEnabled: Bool?
     let advisoryEnabled: Bool?
@@ -1318,6 +1327,57 @@ private struct InspectionAccessIdentity: Decodable {
         return decoded.records
     }
 
+    var savedSampleEmailConfigured: Bool { config?.savedPdfEmailTestEnabled == true }
+
+    func emailSavedSample(_ report: ArchivedReport, url: URL) async {
+        guard let config, savedSampleEmailConfigured, !busy, report.metadata.isSample,
+              report.byteCount <= 12 * 1024 * 1024,
+              report.metadata.job.range(of: #"^91[0-9]{3}-[0-9]{2}$"#, options: .regularExpression) != nil else { return }
+        let m = report.metadata
+        let key = "internal-sample-email:v1|" + config.origin.absoluteString + "|" + report.id
+        let receipt = UserDefaults.standard.string(forKey: key) ?? UUID().uuidString.lowercased()
+        UserDefaults.standard.set(receipt, forKey: key)
+        reference = receipt
+        busy = true
+        note = "Verifying work sign-in for the internal PDF test…"
+        defer { busy = false; browser = nil }
+        do {
+            let bearer = try await authorize(config)
+            var request = URLRequest(url: config.origin.appendingPathComponent("v1")
+                .appendingPathComponent("delivery").appendingPathComponent("saved-pdf-test"), timeoutInterval: 120)
+            request.httpMethod = "POST"
+            request.setValue("application/pdf", forHTTPHeaderField: "Content-Type")
+            request.setValue("Bearer " + bearer, forHTTPHeaderField: "Authorization")
+            request.setValue("SEND INTERNAL SAMPLE PDF", forHTTPHeaderField: "X-CylinderIQ-Confirmation")
+            request.setValue(m.job, forHTTPHeaderField: "X-CylinderIQ-E2")
+            request.setValue(m.kind.rawValue, forHTTPHeaderField: "X-CylinderIQ-Kind")
+            request.setValue(String(m.revision), forHTTPHeaderField: "X-CylinderIQ-Revision")
+            request.setValue(receipt, forHTTPHeaderField: "X-CylinderIQ-Receipt")
+            let (body, result) = try await http.upload(for: request, fromFile: url)
+            guard let httpResponse = result as? HTTPURLResponse else { throw Failure() }
+            if httpResponse.statusCode == 503 {
+                note = "Email is not connected on the server. Your PDF is still saved."
+                return
+            }
+            guard httpResponse.statusCode == 200 else { throw Failure() }
+            struct EmailTestReceipt: Decodable {
+                struct Leg: Decodable { let status: String }
+                let receiptId: String
+                let email: Leg
+            }
+            let checked = try JSONDecoder().decode(EmailTestReceipt.self, from: body)
+            guard checked.receiptId == receipt else { throw Failure() }
+            if checked.email.status == "accepted-by-outlook" {
+                email = "Accepted by Outlook"
+                note = "Outlook accepted this exact PDF. Check the approved inboxes to confirm delivery."
+            } else {
+                note = "Email not verified. Check the sender mailbox before retrying; the same test PDF will not be sent twice automatically."
+            }
+        } catch {
+            note = "Email not verified. Your PDF is still saved. Check the sender mailbox before retrying."
+        }
+    }
+
     func deliverSavedReport(_ report: ArchivedReport, url: URL) async {
         guard let config, config.productionEnabled == true, !report.metadata.isSample, !busy else { return }
         let m = report.metadata
@@ -1600,3 +1660,48 @@ struct ArchivedReportDeliveryView: View {
     }
 }
 
+
+@MainActor
+struct SavedSampleEmailView: View {
+    let report: ArchivedReport
+    let url: URL
+    @StateObject private var delivery = DeliveryPilot()
+    @State private var confirm = false
+    @State private var previewed = false
+
+    private let recipients = ["dtaylor@clmw.ca", "rbortanog@clmw.ca", "klee@clmw.ca", "mwalsh@clmw.ca"]
+    var body: some View {
+        List {
+            Section("Saved attachment") {
+                Label(report.metadata.kind.title, systemImage: "doc.richtext")
+                Text("\(report.jobLabel) · Revision \(report.metadata.revision) · \(report.pageCount) pages")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                Text("Uses the exact archived PDF. No Monday filing or customer email.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            Section("Fixed internal test recipients") {
+                ForEach(recipients, id: \.self) { Text($0) }
+            }
+            Section("Email test") {
+                if !delivery.savedSampleEmailConfigured {
+                    Label("Live email is not connected", systemImage: "envelope.badge.shield.half.filled")
+                    Button("Preview without sending") { previewed = true }
+                    if previewed {
+                        Text("Preview only. This PDF and the four listed recipients are ready for the internal test. No email was sent.")
+                    }
+                } else if report.byteCount > 12 * 1024 * 1024 {
+                    Text("This PDF is over 12 MiB. It remains available in Reports and can still be saved to Files.")
+                } else if delivery.email != "Accepted by Outlook" {
+                    Button("Send internal test PDF") { confirm = true }.disabled(delivery.busy)
+                }
+                if !delivery.note.isEmpty { Text(delivery.note).font(.footnote) }
+            }
+        }
+        .navigationTitle("Email test PDF")
+        .navigationBarBackButtonHidden(delivery.busy)
+        .interactiveDismissDisabled(delivery.busy)
+        .confirmationDialog("Send this fictional PDF to the four approved CLMW addresses?", isPresented: $confirm) {
+            Button("Confirm internal test") { Task { await delivery.emailSavedSample(report, url: url) } }
+        }
+    }
+}
