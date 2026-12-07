@@ -1,4 +1,4 @@
-name: Build Carol Lake Inspects - CLHM shop overview
+name: Build Carol Lake Inspects - Gmail PDF pilot
 on:
   workflow_dispatch:
   push:

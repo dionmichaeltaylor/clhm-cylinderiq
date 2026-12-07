@@ -1,5 +1,4 @@
-// TEST-only provider. The authenticated caller supplies recipients from the durable
-// admin roster and invokes this transaction inside its existing receipt journal.
+// Two test-only transports. They use the same send-only authorization; the saved PDF route uses a fixed recipient list and durable deduplication.
 import { randomUUID } from 'node:crypto';
 
 export const GMAIL_SEND_SCOPE = 'https://www.googleapis.com/auth/gmail.send';
@@ -34,7 +33,7 @@ export function gmailPilotConfig(env) {
 }
 
 // A fixed, synthetic PDF. Only routing metadata is interpolated, both from bounded
-// ASCII formats verified here. Never accept email subjects, text, PDFs or media from clients.
+// ASCII formats verified here. Never accept email subjects, text, PDFs or media for this routing fixture.
 export function fixturePdf(e2, receiptId) {
   if (!exact(e2, E2) || !exact(receiptId, UUID)) throw fail(400, 'Invalid Gmail pilot reference.');
   const label = 'CYLINDERIQ - INTERNAL DELIVERY TEST ONLY';
@@ -57,7 +56,7 @@ export function fixturePdf(e2, receiptId) {
   return Buffer.from(pdf).toString('base64');
 }
 
-function mimeMessage(sender, e2, receiptId, addresses, pdfBase64) {
+function mimeMessage(sender, e2, receiptId, addresses, pdfBase64, reportLabel = null) {
   const boundary = 'cylinderiq-test-' + randomUUID();
   const short = receiptId.slice(0, 8);
   const name = 'TEST-CylinderIQ-' + e2 + '-' + receiptId + '.pdf';
@@ -75,7 +74,8 @@ function mimeMessage(sender, e2, receiptId, addresses, pdfBase64) {
     'Content-Type: text/plain; charset=us-ascii',
     'Content-Transfer-Encoding: 7bit',
     '',
-    'Internal delivery test only. The PDF is fictional and contains no inspection results.',
+    reportLabel ? 'Fictional shop-workspace ' + reportLabel + ' PDF attached. Not a production record.' :
+      'Internal delivery test only. The PDF is a generated routing fixture.',
     'No action needed. This message was sent only to approved CLHM staff.',
     '',
     '--' + boundary,
@@ -105,6 +105,26 @@ export async function sendGmailPilotTest(config, input, request = fetch) {
 
   const pdf = fixturePdf(e2, receiptId.toLowerCase());
   const raw = Buffer.from(mimeMessage(config.sender, e2, receiptId.toLowerCase(), recipients, pdf)).toString('base64url');
+  return gmailSendRaw(config, receiptId, recipients.length, raw, request);
+}
+
+export async function sendGmailSavedPdf(config, input, request = fetch) {
+  if (!configured(config)) throw fail(503, 'Gmail test transport is not configured.');
+  const {e2,receiptId,kind,revision,pdf}=input??{};
+  const kinds={disassembly:'disassembly',assembly:'assembly',package:'combined job package'};
+  if(!exact(e2,/^91[0-9]{3}-[0-9]{2}$/)||!exact(receiptId,UUID)||
+     !Object.hasOwn(kinds,kind)||!Number.isSafeInteger(revision)||revision<1||revision>999||
+     !Buffer.isBuffer(pdf)||pdf.length>12*1024*1024||pdf.subarray(0,5).toString()!=='%PDF-'||
+     !pdf.subarray(-4096).includes(Buffer.from('%%EOF'))) {
+    throw fail(400,'Choose an archived fictional CLHM PDF under 12 MiB.');
+  }
+  // No client, editable roster, or environment override may specify recipients.
+  const raw=Buffer.from(mimeMessage(config.sender,e2,receiptId.toLowerCase(),DEFAULT_STAFF,
+     pdf.toString('base64'),kinds[kind]+' (revision '+revision+')')).toString('base64url');
+  return gmailSendRaw(config,receiptId,DEFAULT_STAFF.length,raw,request);
+}
+
+async function gmailSendRaw(config, receiptId, recipientCount, raw, request) {
   let token;
   try {
     const response = await request(GOOGLE_TOKEN_ENDPOINT, {
@@ -142,7 +162,7 @@ export async function sendGmailPilotTest(config, input, request = fetch) {
     if (!response.ok) throw new Error();
     const accepted = await response.json();
     if (!exact(accepted?.id, /^[A-Za-z0-9_-]{1,160}$/)) throw new Error();
-    return { status: 'accepted-by-gmail', recipientCount: recipients.length, receiptId: receiptId.toLowerCase(), providerMessageId: accepted.id };
+    return { status: 'accepted-by-gmail', recipientCount, receiptId: receiptId.toLowerCase(), providerMessageId: accepted.id };
   } catch {
     throw fail(502, 'Gmail acceptance is not confirmed. Check the dedicated mailbox Sent folder before retrying.');
   }

@@ -1367,9 +1367,10 @@ private struct InspectionAccessIdentity: Decodable {
             }
             let checked = try JSONDecoder().decode(EmailTestReceipt.self, from: body)
             guard checked.receiptId == receipt else { throw Failure() }
-            if checked.email.status == "accepted-by-outlook" {
-                email = "Accepted by Outlook"
-                note = "Outlook accepted this exact PDF. Check the approved inboxes to confirm delivery."
+            if ["accepted-by-gmail", "accepted-by-outlook"].contains(checked.email.status) {
+                email = "Accepted"
+                let provider = checked.email.status == "accepted-by-gmail" ? "Gmail" : "Outlook"
+                note = provider + " accepted this exact PDF. Check the approved inboxes to confirm delivery."
             } else {
                 note = "Email not verified. Check the sender mailbox before retrying; the same test PDF will not be sent twice automatically."
             }
@@ -1679,6 +1680,9 @@ struct SavedSampleEmailView: View {
                 Text("Uses the exact archived PDF. No Monday filing or customer email.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
+            Section("Gmail test sender") {
+                Text("clmwglobal@gmail.com")
+            }
             Section("Fixed internal test recipients") {
                 ForEach(recipients, id: \.self) { Text($0) }
             }
@@ -1691,7 +1695,7 @@ struct SavedSampleEmailView: View {
                     }
                 } else if report.byteCount > 12 * 1024 * 1024 {
                     Text("This PDF is over 12 MiB. It remains available in Reports and can still be saved to Files.")
-                } else if delivery.email != "Accepted by Outlook" {
+                } else if delivery.email != "Accepted" {
                     Button("Send internal test PDF") { confirm = true }.disabled(delivery.busy)
                 }
                 if !delivery.note.isEmpty { Text(delivery.note).font(.footnote) }

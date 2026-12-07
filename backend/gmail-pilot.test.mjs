@@ -104,3 +104,56 @@ await assert.rejects(sendGmailPilotTest(config, input, async () => {
 assert.equal(calls, 2);
 
 console.log('PASS: dedicated Gmail configuration, send-only scope, verified staff allowlist, fixture-only MIME, exact sender, and no transport retries.');
+
+const {settings,service}=await import('./server.mjs');
+const {mkdtemp,rm}=await import('node:fs/promises');
+const {tmpdir}=await import('node:os');
+const {join}=await import('node:path');
+const journal=await mkdtemp(join(tmpdir(),'clhm-gmail-pdf-'));
+try {
+  const env={...testEnv,CYLINDERIQ_MODE:'email-test',ENABLE_SAVED_PDF_EMAIL_TEST:'true',
+    ENTRA_TENANT_ID:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+    ENTRA_API_CLIENT_ID:'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+    ENTRA_MOBILE_CLIENT_ID:'cccccccc-cccc-cccc-cccc-cccccccccccc',
+    PILOT_USER_OBJECT_IDS:'dddddddd-dddd-dddd-dddd-dddddddddddd',PILOT_RECEIPT_DIR:journal};
+  const cfg=settings(env);
+  assert.equal(cfg.monday,undefined);
+  assert.equal(cfg.emailOnly,true);
+  assert.throws(()=>settings({...env,MONDAY_API_TOKEN:'should-not-be-configured'}),/must not include other services/);
+  const e2='91001-01',receiptId=input.receiptId.toLowerCase();
+  const pdf=Buffer.from('%PDF-1.4\nFictional archived CLHM letterhead & evidence sample\n%%EOF\n');
+  const requestLog=[];
+  const fake=async (url,opt)=>{
+    requestLog.push(url);
+    if(url==='https://oauth2.googleapis.com/token')return tokenOk();
+    assert.equal(url,'https://gmail.googleapis.com/gmail/v1/users/'+encodeURIComponent(sender)+'/messages/send');
+    const mime=Buffer.from(JSON.parse(opt.body).raw,'base64url').toString();
+    const headers=mime.split('\r\n\r\n')[0].replace(/\r\n /g,' ');
+    assert.match(headers,/From: CylinderIQ Test <clmwglobal@gmail\.com>/);
+    const recipients=/^To: (.*)$/m.exec(headers)[1].split(', ');
+    assert.deepEqual(recipients,approved);
+    assert.doesNotMatch(headers,/^Cc:|^Bcc:/mi);
+    assert.doesNotMatch(mime,/outsider@example.org|unapproved@clmw.ca/);
+    const attachment=/Content-Disposition: attachment;[^\r\n]+\r\n\r\n([\sA-Za-z0-9+/=]+)\r\n--cylinderiq-test-/.exec(mime)[1];
+    assert.deepEqual(Buffer.from(attachment,'base64'),pdf);
+    return Response.json({id:'FAKE_GMAIL_ACCEPTED'});
+  };
+  const a=service(cfg,fake);
+  const probe=async url=>{
+    const result={};
+    await a.handle({url,method:'POST',headers:{}},{
+      setHeader(){},set statusCode(v){result.status=v},end(text){result.body=JSON.parse(text)}
+    });
+    return result.status;
+  };
+  assert.equal(await probe('/v1/job/lookup'),404);
+  assert.equal(await probe('/v1/delivery/report'),404);
+  assert.equal(await probe('/v1/delivery/saved-pdf-test'),401);
+  const archived={e2,receiptId,kind:'disassembly',revision:3,pdf,recipients:['outsider@example.org','unapproved@clmw.ca']};
+  await assert.rejects(a.emailSavedSample({...archived,e2:'59024'}),{status:400});
+  const accepted={receiptId,email:{status:'accepted-by-gmail'}};
+  assert.deepEqual(await a.emailSavedSample(archived),accepted);
+  assert.deepEqual(await service(cfg,fake).emailSavedSample(archived),accepted);
+  assert.equal(requestLog.length,2);
+  console.log('PASS: Gmail-only mode requires no Monday, authenticates the mail route, sends the exact archived test PDF to four fixed addresses, and prevents replay.');
+} finally { await rm(journal,{recursive:true,force:true}); }

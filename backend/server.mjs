@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { mkdir, open, readFile, rename, writeFile } from 'node:fs/promises';
 import { join, isAbsolute } from 'node:path';
 import { createAdvisory } from './advisory.mjs';
-import { gmailPilotConfig, sendGmailPilotTest, fixturePdf } from './gmail-pilot.mjs';
+import { gmailPilotConfig, sendGmailPilotTest, sendGmailSavedPdf, fixturePdf } from './gmail-pilot.mjs';
 import { mondayContext, parseMondayContext } from './monday-job-context.mjs';
 import { isStaffDivision } from './staff-access.mjs';
 import { outlookReportConfig, sendOutlookReport, MAX_OUTLOOK_REPORT_PDF_BYTES } from './outlook-report.mjs';
@@ -23,7 +23,7 @@ const LIST=`query MatchJob($board:ID!,$columns:[ItemsPageByColumnValuesQuery!]!)
 const UPLOAD=`mutation AttachInspection($item:ID!,$column:String!,$file:File!){add_file_to_column(item_id:$item,column_id:$column,file:$file){id name}}`;
 
 export function settings(env, { mondayOAuth, staffAccess } = {}){
- const config={mondayOAuth,staffAccess,lookupOnly:['lookup','lookup-ai'].includes(env.CYLINDERIQ_MODE),advisoryPilot:env.CYLINDERIQ_MODE==='lookup-ai',contextBoards:parseMondayContext(env),production:env.ENABLE_PRODUCTION_REPORTS==='true',savedPdfEmailTest:env.ENABLE_SAVED_PDF_EMAIL_TEST==='true',outlookReport:outlookReportConfig(env),gmail:gmailPilotConfig(env),advisoryEnv:{PILOT_ENABLE_AI:env.PILOT_ENABLE_AI,PILOT_AI_MODEL:env.PILOT_AI_MODEL,OPENAI_API_KEY:env.OPENAI_API_KEY},tenant:env.ENTRA_TENANT_ID,client:env.ENTRA_API_CLIENT_ID,mobile:env.ENTRA_MOBILE_CLIENT_ID,
+ const config={mondayOAuth,staffAccess,emailOnly:env.CYLINDERIQ_MODE==='email-test',lookupOnly:['lookup','lookup-ai'].includes(env.CYLINDERIQ_MODE),advisoryPilot:env.CYLINDERIQ_MODE==='lookup-ai',contextBoards:parseMondayContext(env),production:env.ENABLE_PRODUCTION_REPORTS==='true',savedPdfEmailTest:env.ENABLE_SAVED_PDF_EMAIL_TEST==='true',outlookReport:outlookReportConfig(env),gmail:gmailPilotConfig(env),advisoryEnv:{PILOT_ENABLE_AI:env.PILOT_ENABLE_AI,PILOT_AI_MODEL:env.PILOT_AI_MODEL,OPENAI_API_KEY:env.OPENAI_API_KEY},tenant:env.ENTRA_TENANT_ID,client:env.ENTRA_API_CLIENT_ID,mobile:env.ENTRA_MOBILE_CLIENT_ID,
   principals:(env.PILOT_USER_OBJECT_IDS||'').split(',').map(x=>x.trim()).filter(Boolean),
   clientSecret:env.ENTRA_API_CLIENT_SECRET, monday:env.MONDAY_API_TOKEN,
   historyPath:env.PILOT_HISTORY_INDEX_PATH, mondayOrigin:env.MONDAY_WORKSPACE_ORIGIN, board:env.MONDAY_PILOT_BOARD_ID,job:env.MONDAY_PILOT_E2,boardPicker:env.PILOT_ALLOW_BOARD_JOB_PICKER==='true',
@@ -32,9 +32,12 @@ export function settings(env, { mondayOAuth, staffAccess } = {}){
   enforceRoster:true, journal:env.PILOT_RECEIPT_DIR, sendEnabled:env.ENABLE_INTERNAL_TEST_MAIL==='true', sender:env.SERVICE_MAILBOX, mailClient:env.MAIL_APP_CLIENT_ID, mailSecret:env.MAIL_APP_CLIENT_SECRET};
  if(![config.tenant,config.client,config.mobile].every(x=>safeId(x,UUID))||
     !config.principals.length||!config.principals.every(x=>safeId(x,UUID))||
-    !safeId(config.board,ID)||!safeId(config.job,E2)||
+    (!config.emailOnly&&(!safeId(config.board,ID)||!safeId(config.job,E2)||
     ![config.e2Column,config.fileColumn].every(x=>safeId(x,COL))||
-    (!config.monday&&!config.mondayOAuth)||!/^\d{4}-\d{2}$/.test(config.version??''))throw fail(503,'Pilot configuration is incomplete.');
+    (!config.monday&&!config.mondayOAuth)||!/^\d{4}-\d{2}$/.test(config.version??''))))throw fail(503,'Pilot configuration is incomplete.');
+ if(config.emailOnly&&(!config.savedPdfEmailTest||!config.gmail||config.outlookReport||config.production||config.monday||
+    config.mondayOAuth||config.staffAccess||config.contextBoards.length||config.sendEnabled||config.clientSecret||
+    config.advisoryEnv.PILOT_ENABLE_AI==='true'))throw fail(503,'Gmail-only PDF test mode must not include other services.');
  if(config.lookupOnly&&(config.production||config.gmail||config.sendEnabled||config.outlookReport||config.clientSecret||(!config.advisoryPilot&&config.advisoryEnv.PILOT_ENABLE_AI==='true')))throw fail(503,'Write and external advisory providers must be disabled for read-only mode.');
  if(config.mondayOAuth&&(!config.lookupOnly||config.monday||!['begin','callback','accessToken'].every(k=>typeof config.mondayOAuth[k]==='function')))throw fail(503,'OAuth requires read-only mode with no static token.');
  if(!config.staffAccess&&config.contextBoards.some(board=>board.division))throw fail(503,'Division lookup requires verified staff access.');
@@ -44,7 +47,7 @@ export function settings(env, { mondayOAuth, staffAccess } = {}){
  if(config.advisoryPilot&&(!config.staffAccess||!config.mondayOAuth||!config.contextBoards.every(board=>board.division==='clhm')||
     config.advisoryEnv.PILOT_ENABLE_AI!=='true'||!safeId(config.advisoryEnv.PILOT_AI_MODEL,/^[a-z0-9][a-z0-9._:-]{0,95}$/i)||
     !String(config.advisoryEnv.OPENAI_API_KEY??'').trim()))throw fail(503,'The CLHM advisory pilot requires approved staff, CLHM-only boards, and a configured provider.');
- if(config.savedPdfEmailTest&&(!config.outlookReport||config.lookupOnly))throw fail(503,'Saved PDF email testing requires the scoped Outlook mailbox.');
+ if(config.savedPdfEmailTest&&((!config.outlookReport&&!config.gmail)||config.lookupOnly||(config.outlookReport&&config.gmail)))throw fail(503,'Saved PDF email testing requires exactly one approved sender.');
  if(config.production&&!config.outlookReport)throw fail(503,'Production requires the dedicated Outlook report mailbox.');
  if(config.gmail&&config.sendEnabled)throw fail(503,'Choose one pilot email provider. Disable the other sender.');
  if(!config.lookupOnly&&!isAbsolute(config.journal??''))throw fail(503,'Configure a persistent absolute receipt directory.');
@@ -298,7 +301,7 @@ export function service(config, request=fetch){
   return {receiptId,monday,email};
  }
  async function emailSavedSample({e2,kind,revision,receiptId,pdf}){
-  if(!config.savedPdfEmailTest||!config.outlookReport||!config.journal)throw fail(503,'Internal PDF email testing is not connected.');
+  if(!config.savedPdfEmailTest||(!config.gmail&&!config.outlookReport)||!config.journal)throw fail(503,'Internal PDF email testing is not connected.');
   if(!/^91[0-9]{3}-[0-9]{2}$/.test(e2??'')||!['disassembly','assembly','package'].includes(kind)||
      !Number.isSafeInteger(revision)||revision<1||revision>999||!safeId(receiptId,UUID))
     throw fail(400,'Only archived fictional CLHM shop-workspace reports can use the email test.');
@@ -311,7 +314,8 @@ export function service(config, request=fetch){
   // Separate from the configurable production roster: no client or roster override can add a recipient.
   const recipients=[...DEFAULT_STAFF];
   const email=await once('saved-pdf-test-'+e2+'-'+kind+'-'+revision+'-'+hash+'-mail',()=>
-   sendOutlookReport(config.outlookReport,{e2,receiptId:id,kind,revision,pdf,recipients,isTest:true},request));
+   config.gmail ? sendGmailSavedPdf(config.gmail,{e2,receiptId:id,kind,revision,pdf},request) :
+    sendOutlookReport(config.outlookReport,{e2,receiptId:id,kind,revision,pdf,recipients,isTest:true},request));
   return {receiptId:id,email:{status:email.status}};
  }
  async function readBytes(req,max){
@@ -365,6 +369,7 @@ export function service(config, request=fetch){
    }
    if(req.url==='/health'&&req.method==='GET')return reply(200,{status:'ready'});
    if(req.method!=='POST'||!['/v1/job/lookup','/v1/delivery/test','/v1/roster/read','/v1/roster/update','/v1/history/read','/v1/advisory','/v1/delivery/report','/v1/delivery/saved-pdf-test','/v1/job/context'].includes(req.url))return reply(404,{error:'Not found'});
+   if(config.emailOnly&&req.url!=='/v1/delivery/saved-pdf-test')return reply(404,{error:'Not found'});
    const pilotAdvisory=config.advisoryPilot&&req.url==='/v1/advisory';
    if(config.lookupOnly&&req.url!=='/v1/job/context'&&!pilotAdvisory)return reply(404,{error:'Not found'});
    const who=await auth(req.headers.authorization);
