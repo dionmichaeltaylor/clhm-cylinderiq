@@ -8,7 +8,9 @@ const run=(s)=>vm.runInContext(s,ctx);
 run("act('sampleAll')");
 assert.equal(run('allIssues().length'),3);assert.match(nodes.main.innerHTML,/3 required/);
 run("act('submit')");assert.equal(run('data.revisions.length'),0);
-run("act('fix:0')");assert.equal(run('index'),5);assert.equal(nodes['f-tubeY'].focused,true);
+run("act('fix:0')");assert.equal(run('index'),4);assert.match(nodes.main.innerHTML,/NDT results[\s\S]*Rod thread-end result[\s\S]*Rod-eye weld result[\s\S]*Rod-eye weld #2 \(NDT\)/);
+run("act('go:8')");assert.doesNotMatch(nodes.main.innerHTML,/weld|NDT results/);
+run("act('review');act('fix:1')");assert.equal(run('index'),5);assert.match(nodes.main.innerHTML,/Head-flange weld result/);assert.equal(nodes['f-tubeY'].focused,true);
 handlers.input({target:{dataset:{val:'tubeY'},value:'140.047'}});
 run("act('review');act('fix:0');act('sample:8-3');act('review');act('fix:0')");
 assert.equal(run('index'),9);
@@ -459,6 +461,12 @@ bentIn:checks({rodUnit:'in',runout:'0.015',pistonNote:'Wear on one side.'}),
   kept:f('no cracks found in rod','No cracks were found in the rod.'),
   dropped:f('rod scored. gland leaking','The rod is scored.'),
   safe:f('rod polished','The rod was polished and is safe.'),
+  plain:f('No noteable damage','There is no notable damage.'),
+  undamaged:f('No noteable damage','The cylinder is undamaged.'),
+  places:f('No noteable damage','No damage was found on the rod or tube.'),
+  doubt:f('Maybe some scraping on tube','There may be some scraping on the tube.'),
+  certain:f('Maybe some scraping on tube','There is some scraping on the tube.'),
+  basic:basicTidy('no noteable damage')+basicTidy('Cylinder looks like it’s in ok shape. maybe some scraping on tube'),
   shorter:f('Rod: Scoring.\\nTube: Light polish.','The rod has scoring.',false)
  };
  return JSON.stringify(out);
@@ -470,13 +478,13 @@ for(const x of [helper.chrome,helper.chromeMark])assert.deepEqual(x,['Chrome dam
 assert.deepEqual(helper.chromeDone,[]);assert.deepEqual(helper.chromeNone,[]);
 assert.equal(helper.bent.length,2);assert.match(helper.bent.join(),/gland bushing.*piston/);assert.match(helper.bentIn.join('|'),/Runout is 0.015 in\. .*bent rod\.\|The rod looks bent. Inspect the gland bushing/);
 assert.equal(helper.bentMm.length,1);assert.match(helper.bentMm[0],/0.381 mm/);assert.deepEqual(helper.straight,[]);
-assert.match(helper.bushing.join(),/Inspect the rod chrome/);assert.match(helper.bore.join(),/wear rings/);assert.match(helper.piston.join(),/Inspect the tube bore/);assert.match(helper.dirt.join(),/Metal or dirt/);
+assert.match(helper.bushing.join(),/Inspect the rod chrome/);assert.match(helper.bore.join(),/wear rings/);assert.match(helper.piston.join(),/Inspect the tube bore/);assert.match(helper.dirt.join(),/Contamination was found/);
 for(const x of [helper.bushing,helper.bore,helper.piston,helper.dirt])assert.equal(x.length,1);
 assert.deepEqual(helper.linksDone,[]);assert.deepEqual(helper.linksNone,[]);
 assert.equal(helper.crack.length,1);assert.match(helper.crack[0],/Rod-eye weld has an NDT result/);
-assert.match(helper.limit.join(),/out of round by 0.1 mm. Your limit is 0.05 mm/);assert.match(helper.limitInch.join(),/0.076 mm/);
+assert.match(helper.limit.join(),/out of round by 0.1 mm. Your limit is 0.05 mm/);assert.match(helper.limitInch.join(),/out of round by 0.003 in. Your limit is 0.002 in/);
 assert.match(helper.gap.join(),/clearance is 0.15 mm. Your limit is 0.1 mm/);
-assert.deepEqual(helper.facts,{tidy:true,number:false,unit:false,added:false,flipped:false,kept:true,dropped:false,safe:false,shorter:true});
+assert.deepEqual(helper.facts,{tidy:true,number:false,unit:false,added:false,flipped:false,kept:true,dropped:false,safe:false,plain:true,undamaged:true,places:false,doubt:true,certain:false,basic:'No notable damage.Cylinder looks like it’s in ok shape. Maybe some scraping on tube.',shorter:true});
 console.log('PASS: shop assistant checks readings, limits, units and parts; drafts that change a fact are refused.');
 const watch=JSON.parse(run(`(()=>{
  const keep={data,jobHistory,watchNotes};
@@ -492,6 +500,12 @@ assert.deepEqual(watch.items,['Check wiper|Shop note for ex-300 Bucket cylinders
 assert.equal(watch.same.length,2);assert.match(watch.page,/Rod: scoring/);assert.doesNotMatch(watch.page,/pitting|wiper/);
 assert.ok(run('jobHistory.length')>0); // submitting a job adds it to the history
 console.log('PASS: watch-for uses shop notes and past jobs, keeps practice jobs apart, and flags recurring issues.');
+const ndt=JSON.parse(run(`(()=>{const jpg='data:image/jpeg;base64,AAAA',d={...blank(),values:{job:'1',ndtRod:'Rod NDT text',ndtEye:'Eye NDT text'},photos:{'4-0':'a','8-3':'b','8-7':'c','8-x9':'d'},photoImages:{'4-0':jpg,'8-3':jpg,'8-7':jpg,'8-x9':jpg}};
+ const html=styledDisassembly({rev:1,reason:'',record:d},false),part=(a,b)=>html.slice(html.indexOf('>'+a+'<'),b?html.indexOf('>'+b+'<'):undefined);
+ return JSON.stringify({rod:part('Rod inspection','Tube inspection'),tube:part('Tube inspection','Head / gland'),dims:part('Critical dimensions'),n:html.split(jpg).length-1})})()`));
+assert.match(ndt.rod,/Rod NDT text/);assert.match(ndt.rod,/Rod-eye weld #2 \(NDT\)/);assert.doesNotMatch(ndt.rod,/Eye flange/);
+assert.match(ndt.tube,/Eye NDT text/);assert.match(ndt.tube,/Eye flange #2 \(NDT\)/);
+assert.match(ndt.dims,/Extra photo/);assert.doesNotMatch(ndt.dims,/NDT text/);assert.equal(ndt.n,4); // every photo once
 console.log('PASS: extra photos, notes and video stills in the report; missing photos listed; each photo stored once.');
 console.log('PASS: branded disassembly, assembly and package; parts filtering, long notes, photo guards, revision identity and QC hold presentation.');
 if(process.env.INSPECTS_RENDER_FIXTURES) {
