@@ -163,6 +163,7 @@ assert.equal(archives[0].arrival,"2026-12-03");
 assert.match(archives[0].html,/TRAINING SAMPLE/);
 assert.doesNotMatch(archives[0].html,/Previous job #|Observations from previous/);
 const firstKey=archives[0].key;
+assert.equal(archives[0].emailOnSubmit,true);
 run("act('archiveDis')");
 assert.equal(archives.length,1);
 assert.equal(archives[0].exportToFiles,true);
@@ -203,6 +204,8 @@ assert.match(nodes.main.innerHTML,/finish saving this inspection/);
 run("act('exportDis')");
 assert.equal(archives.at(-1).key,dis.key);
 assert.equal(archives.at(-1).exportToFiles,true);
+assert.equal(dis.emailOnSubmit,true);
+assert.equal(archives.at(-1).emailOnSubmit,false); // saving a copy never emails
 run("window.archiveCylinderIQResult(disKey,true);act('home')");
 assert.match(nodes.main.innerHTML,/Start assembly/);
 run("act('newJob');window.reopenCylinderInspection(disSnapshot,true)");
@@ -220,6 +223,7 @@ assert.equal(asm.kind,'assembly');
 assert.equal(asm.exportToFiles,true);
 assert.equal(pkg.kind,'package');
 assert.equal(pkg.exportToFiles,false);
+assert.equal(asm.emailOnSubmit,true);assert.equal(pkg.emailOnSubmit,false);
 assert.equal(asm.job,dis.job);
 assert.equal(asm.revision,dis.revision);
 assert.match(pkg.html,/Complete cylinder job package/);
@@ -294,6 +298,7 @@ shop=launchShop(); // lost the web view before the archive receipt was delivered
 const recoveredDis=testArchives.at(-1);
 assert.equal(recoveredDis.key,tdis.key);
 assert.equal(recoveredDis.exportToFiles,false);
+assert.equal(tdis.emailOnSubmit,true);assert.equal(recoveredDis.emailOnSubmit,false); // reopening never emails
 assert.equal(recoveredDis.html,tdis.html);
 assert.match(testNodes.main.innerHTML,/Resuming local report saving/);
 assert.equal(tdis.job,'91001-01');assert.equal(tdis.isSample,true);
@@ -320,10 +325,11 @@ shop("act('shopReturn')");
 assert.equal(shop('data.values.job'),'91001-01');
 shop("act('shopRetry')");
 assert.equal(testArchives.at(-1).key,tasm.key);
+assert.equal(testArchives.at(-1).emailOnSubmit,true); // a submission retried by the employee still emails
 ack(tasm,true);
 const tpack=testArchives.at(-1);
 assert.equal(tpack.kind,'package');
-assert.equal(tpack.exportToFiles,false);
+assert.equal(tpack.exportToFiles,false);assert.equal(tpack.emailOnSubmit,false);
 assert.equal(tpack.sourceID,tdis.sourceID);
 assert.equal(tpack.job,tdis.job);
 assert.equal(JSON.parse(tpack.editorSnapshot).archived[tasm.key],true);

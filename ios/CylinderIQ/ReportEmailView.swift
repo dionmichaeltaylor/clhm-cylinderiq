@@ -35,7 +35,7 @@ enum MailAccountStore {
 }
 
 /// The last send of each report, so a repeat is always a deliberate choice.
-private struct EmailRecord: Codable {
+struct EmailRecord: Codable {
     enum State: String, Codable { case sending, sent }
     let state: State
     let date: Date
@@ -53,7 +53,24 @@ private struct EmailRecord: Codable {
 }
 
 @MainActor
-private final class ReportSender: ObservableObject {
+final class ReportSender: ObservableObject {
+    // Most providers stop at 25 MB, and email encoding adds about a third.
+    static let maximumBytes = 18 * 1024 * 1024
+
+    /// Submitting emails the defaults only when a sender is set up on this device.
+    static var emailsOnSubmit: Bool { MailAccountStore.load() != nil && !DefaultRecipients.current.isEmpty }
+
+    /// Starts the automatic email for a new submission. Returns false when it cannot,
+    /// including when this exact revision was already sent or may have been.
+    func sendSubmitted(_ report: ArchivedReport, store: ReportArchiveStore) -> Bool {
+        let recipients = DefaultRecipients.current
+        guard !busy, let account = MailAccountStore.load(), !recipients.isEmpty,
+              report.byteCount <= Self.maximumBytes, EmailRecord.load(report.id) == nil else { return false }
+        load(report)
+        Task { await send(report, store: store, account: account, recipients: recipients) }
+        return true
+    }
+
     @Published private(set) var busy = false
     @Published private(set) var problem: String?
     @Published private(set) var record: EmailRecord?
@@ -107,10 +124,14 @@ private extension ArchivedReport {
 }
 
 /// Who a new report goes to unless the employee changes it. Editable in the app on each device.
-private enum DefaultRecipients {
+enum DefaultRecipients {
     static let key = "report-email-defaults"
     /// Used until someone edits the list on the device.
     static let starting = ["dtaylor@clmw.ca", "klee@clmw.ca", "mwalsh@clmw.ca"]
+
+    static var current: [String] {
+        MailText.addresses(in: UserDefaults.standard.string(forKey: key) ?? starting.joined(separator: ", ")).valid
+    }
 }
 
 @MainActor
@@ -122,9 +143,6 @@ struct ReportEmailView: View {
     @State private var account: MailAccount?
     @State private var confirmRepeat = false
     @StateObject private var sender = ReportSender()
-
-    // Most providers stop at 25 MB, and email encoding adds about a third.
-    private let maximumBytes = 18 * 1024 * 1024
 
     var body: some View {
         let parsed = MailText.addresses(in: recipients)
@@ -163,9 +181,9 @@ struct ReportEmailView: View {
                             if sender.busy { ProgressView() }
                         }.frame(minHeight: 44)
                     }
-                    .disabled(sender.busy || parsed.valid.isEmpty || !parsed.invalid.isEmpty || report.byteCount > maximumBytes)
+                    .disabled(sender.busy || parsed.valid.isEmpty || !parsed.invalid.isEmpty || report.byteCount > ReportSender.maximumBytes)
                 }
-                if report.byteCount > maximumBytes {
+                if report.byteCount > ReportSender.maximumBytes {
                     Text("This PDF is too large to email. Use Save PDF to Files instead.").font(.footnote)
                 }
                 status
@@ -212,6 +230,41 @@ struct ReportEmailView: View {
 
     private func send(_ account: MailAccount, _ people: [String]) {
         Task { await sender.send(report, store: store, account: account, recipients: people) }
+    }
+}
+
+/// Shows what happened to the email started by Submit.
+@MainActor
+struct SubmittedEmailBanner: View {
+    let report: ArchivedReport
+    @ObservedObject var sender: ReportSender
+    let onOpen: () -> Void
+    let onClose: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            if let problem = sender.problem {
+                Label("\(report.jobLabel): \(problem)", systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                Spacer(minLength: 0)
+                Button("Open email", action: onOpen).frame(minHeight: 44)
+            } else if sender.record?.state == .sent {
+                Label("\(report.jobLabel) emailed to " + (sender.record?.recipients.joined(separator: ", ") ?? ""),
+                      systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                Spacer(minLength: 0)
+            } else {
+                ProgressView().tint(.white)
+                Text("Saved. Emailing \(report.jobLabel)…").foregroundStyle(.white)
+                Spacer(minLength: 0)
+            }
+            if sender.problem != nil || sender.record?.state == .sent {
+                Button(action: onClose) {
+                    Image(systemName: "xmark").frame(minWidth: 44, minHeight: 44)
+                }.accessibilityLabel("Dismiss")
+            }
+        }
+        .font(.subheadline.weight(.semibold))
+        .frame(minHeight: 44)
     }
 }
 

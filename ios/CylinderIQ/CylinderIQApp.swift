@@ -310,6 +310,9 @@ private struct DivisionWorkspace: View {
     @State private var exportingPDF = false
     @State private var readyToEmail: ArchivedReport?
     @State private var emailing: ArchivedReport?
+    @State private var submittedReport: ArchivedReport?
+    @State private var emailsOnSubmit = false
+    @StateObject private var submitSender = ReportSender()
     @State private var exportFailed = false
     @State private var selectedMondayJob: MondayJobReadout?
     @StateObject private var reportStore: ReportArchiveStore
@@ -357,7 +360,13 @@ private struct DivisionWorkspace: View {
             if division == .clhm {
                 CylinderWorkbench(requestedJob: $requestedJob, reopenedInspection: $reopenedInspection,
                                    selectedMondayJob: $selectedMondayJob, archiveStore: reportStore,
-                                   webProfile: webProfile, sampleOnly: isPreview, localShop: localShop, onExport: { pdf, report in
+                                   webProfile: webProfile, sampleOnly: isPreview, localShop: localShop, onExport: { pdf, report, submitted in
+                    // With a sender set up, Submit emails the PDF and skips the Files window.
+                    if submitted, submitSender.sendSubmitted(report, store: reportStore) {
+                        readyToEmail = nil
+                        submittedReport = report
+                        return
+                    }
                     guard !exportingPDF else { return }
                     pdfExport = WorkbenchPDFExport(document: SavedReportExportDocument(pdf: pdf),
                                                    filename: report.exportFilename, report: report)
@@ -441,6 +450,9 @@ private struct DivisionWorkspace: View {
         .onChange(of: exportingPDF) { _, showing in
             if showing { readyToEmail = pdfExport?.report } else { pdfExport = nil }
         }
+        .onAppear { emailsOnSubmit = ReportSender.emailsOnSubmit }
+        .onChange(of: sheet) { _, _ in emailsOnSubmit = ReportSender.emailsOnSubmit }
+        .onChange(of: emailing) { _, _ in emailsOnSubmit = ReportSender.emailsOnSubmit }
         .sheet(item: $emailing) { report in
             NavigationStack {
                 ReportEmailView(report: report, store: reportStore)
@@ -496,9 +508,15 @@ private struct DivisionWorkspace: View {
                     }.accessibilityLabel("Find job by voice or typing")
                 }
             }
-            if isPreview {
-                Label(localShop ? "Offline practice. Reports stay on this device unless you email one." : "Sample data only. Nothing is sent unless you email a report.", systemImage: "eye")
+            if isPreview || emailsOnSubmit {
+                Label((isPreview ? "Practice data only. " : "") + (emailsOnSubmit ? "Submit emails the PDF to your default recipients."
+                       : "Reports stay on this device until you email one."), systemImage: emailsOnSubmit ? "paperplane" : "eye")
                     .font(.caption).foregroundStyle(.white.opacity(0.78)).padding(.bottom, 8)
+            }
+            if let report = submittedReport {
+                SubmittedEmailBanner(report: report, sender: submitSender,
+                                     onOpen: { submittedReport = nil; emailing = report },
+                                     onClose: { submittedReport = nil })
             }
             if let report = readyToEmail, !exportingPDF {
                 HStack(spacing: 12) {
@@ -528,7 +546,7 @@ private struct CylinderWorkbench: UIViewRepresentable {
     let webProfile: UUID?
     let sampleOnly: Bool
     let localShop: Bool
-    let onExport: (Data, ArchivedReport) -> Void
+    let onExport: (Data, ArchivedReport, Bool) -> Void
     let onExportFailure: () -> Void
     func makeCoordinator() -> Coordinator {
         Coordinator(archiveStore: archiveStore, sampleOnly: sampleOnly, localShop: localShop,
@@ -627,11 +645,11 @@ private struct CylinderWorkbench: UIViewRepresentable {
             job.range(of: #"^91[0-9]{3}-[0-9]{2}$"#, options: .regularExpression) != nil
         }
 
-        private let onExport: (Data, ArchivedReport) -> Void
+        private let onExport: (Data, ArchivedReport, Bool) -> Void
         private let onExportFailure: () -> Void
 
         init(archiveStore: ReportArchiveStore, sampleOnly: Bool, localShop: Bool,
-             onExport: @escaping (Data, ArchivedReport) -> Void, onExportFailure: @escaping () -> Void) {
+             onExport: @escaping (Data, ArchivedReport, Bool) -> Void, onExportFailure: @escaping () -> Void) {
             self.archiveStore = archiveStore
             self.sampleOnly = sampleOnly
             self.localShop = localShop
@@ -639,9 +657,9 @@ private struct CylinderWorkbench: UIViewRepresentable {
             self.onExportFailure = onExportFailure
         }
 
-        private func finishPDF(_ report: ArchivedReport, export: Bool) {
+        private func finishPDF(_ report: ArchivedReport, export: Bool, submitted: Bool) {
             guard export else { return }
-            do { onExport(try archiveStore.pdfDataForExport(of: report), report) }
+            do { onExport(try archiveStore.pdfDataForExport(of: report), report, submitted) }
             catch { onExportFailure() }
         }
 
@@ -749,6 +767,7 @@ private struct CylinderWorkbench: UIViewRepresentable {
             let sample = job == "00000" || job.hasPrefix("00000-")
             guard localShop ? isReservedTestJob(job) : (!sampleOnly || sample) else { finish(false); return }
             let export = payload["exportToFiles"] as? Bool == true
+            let submitted = payload["emailOnSubmit"] as? Bool == true
             // Match legacy exports by their original normalized record markup, not the new design.
             guard let identityMarkup = payload["archivalIdentityHTML"] as? String,
                   !identityMarkup.isEmpty, identityMarkup.utf8.count < 16_000_000 else { finish(false); return }
@@ -760,7 +779,7 @@ private struct CylinderWorkbench: UIViewRepresentable {
             do {
                 if let existing = try archiveStore.existingReport(matching: meta) {
                     finish(true)
-                    finishPDF(existing, export: export)
+                    finishPDF(existing, export: export, submitted: submitted)
                     return
                 }
             } catch { finish(false); return }
@@ -770,7 +789,7 @@ private struct CylinderWorkbench: UIViewRepresentable {
             do {
                 let report = try archiveStore.archive(pdf: pdf, metadata: meta, editableSnapshot: snapshot)
                 finish(true)
-                finishPDF(report, export: export)
+                finishPDF(report, export: export, submitted: submitted)
             } catch { finish(false) }
         }
 

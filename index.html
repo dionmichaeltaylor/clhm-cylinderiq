@@ -498,7 +498,7 @@ function styledReport(mode,x,a){
 
 const canShare=()=>!!window.webkit?.messageHandlers?.shareCylinderIQ;
 function printDocuments(mode,purpose="print",fromShopQueue=false){
- if(shopTest()&&!fromShopQueue&&['archive','export','share'].includes(purpose)&&shopMissingReports().includes(mode)){banner='Use the local report queue to finish saving before exporting this PDF.';return;}
+ if(shopTest()&&!fromShopQueue&&['archive','export','submit','share'].includes(purpose)&&shopMissingReports().includes(mode)){banner='Use the local report queue to finish saving before exporting this PDF.';return;}
  const a=latestAssembly(), x=currentInspection();
  let visualSource=x;
  if(mode==='disassembly'&&x)$('print').innerHTML=disassemblyHTML(x);
@@ -517,7 +517,7 @@ function printDocuments(mode,purpose="print",fromShopQueue=false){
  const printValues=printSource?.record?.values;
  window.clhmPrintIdentity={kind:mode,job:String(printValues?.job??'').trim(),
   revision:printSource?.rev,sample:!!printSource&&sampleRecord(printSource.record)};
- if(purpose==='archive'||purpose==='export'){
+ if(['archive','export','submit'].includes(purpose)){
    if(!insideApp())return;
    const source=mode==='disassembly'?x:data.revisions.find(i=>i.rev===a.sourceRev);
    const v=source?.record.values;
@@ -526,9 +526,9 @@ function printDocuments(mode,purpose="print",fromShopQueue=false){
    data.localID??=newLocalID();
    const key=data.localID+':'+mode+':'+source.rev;
    if(pendingArchive[key])return;
-   pendingArchive[key]={mode,export:purpose==='export'};
+   pendingArchive[key]={mode,export:purpose!=='archive'};
    try{window.webkit.messageHandlers.archiveCylinderIQ.postMessage({
-     html:$('print').innerHTML, archivalIdentityHTML, exportToFiles:purpose==='export', editorSnapshot:JSON.stringify({...data,archived:{...data.archived,[key]:true}}), sourceID:data.localID, key, kind:mode, revision:source.rev, job,
+     html:$('print').innerHTML, archivalIdentityHTML, exportToFiles:purpose!=='archive', emailOnSubmit:purpose==='submit', editorSnapshot:JSON.stringify({...data,archived:{...data.archived,[key]:true}}), sourceID:data.localID, key, kind:mode, revision:source.rev, job,
      arrival:v.received, cylinderType:v.cyl, unit:v.unit, customer:v.customer, serial:v.serial, isSample:sampleRecord(source.record)
    });}catch{window.archiveCylinderIQResult(key,false)}
  }else if(purpose==='share'&&canShare())window.webkit.messageHandlers.shareCylinderIQ.postMessage($('print').innerHTML);
@@ -643,11 +643,11 @@ const shopMissingReports=()=>shopReportModes().filter(mode=>!data.archived?.[sho
 function shopArchiveDrain(exportMode=''){
  const next=shopMissingReports()[0];
  if(!next||!insideApp()||shopArchiveError||pendingFor(data.localID+':'))return;
- printDocuments(next,next===exportMode?'export':'archive',true);
+ printDocuments(next,next===exportMode?'submit':'archive',true);
 }
 function shopReportQueue(){
  const modes=shopReportModes();
- return '<h2>Local report queue</h2><p>Saved to Reports on this device. To email one, open Reports and choose Email report. Nothing is sent automatically.</p>'+
+ return '<h2>Local report queue</h2><p>Saved to Reports on this device. Once an email sender is set up, submitting also emails that PDF to your default recipients. Reports shows what was sent.</p>'+
   (modes.length?'<ul>'+modes.map(mode=>{
     const key=shopReportKey(mode);
     const label=data.archived?.[key]?'Saved on device':pendingArchive[key]?'Saving…':shopArchiveError===mode?'Needs retry':'Waiting to save';
@@ -788,7 +788,7 @@ function act(a){
  else if(cmd==='shopAdd'&&shopTest()){newShopIntake()}
  else if(cmd==='shopOpen'&&shopTest()){openShop(arg)}
  else if(cmd==='shopPark'&&shopTest()){parkShopInspection()}
- else if(cmd==='shopRetry'&&shopTest()&&shopArchiveError){shopArchiveError='';banner='Retrying local report save…';shopArchiveDrain();}
+ else if(cmd==='shopRetry'&&shopTest()&&shopArchiveError){const failed=shopArchiveError;shopArchiveError='';banner='Retrying local report save…';shopArchiveDrain(failed==='package'?'':failed);}
  else if(cmd==='shopPartsHold'&&shopTest()&&locked()&&shopRow(data.values.job)?.stage==='ready'){if(!shopStage('parts'))banner='Could not save the parts hold locally.'}
  else if(cmd==='shopClearParts'&&shopTest()&&locked()&&shopRow(data.values.job)?.stage==='parts'){if(!shopStage('ready'))banner='Could not clear the parts hold locally.'}
  else if(cmd==='shopReturn'&&shopTest()&&locked()){if(assemblyDraftOpen()||pendingFor(data.localID+':')||shopMissingReports().length)banner='Finish saving submitted reports or pause assembly before switching jobs.';else if(!exitLocalShop())banner='Could not return to the queue. The current job is still open.';}
@@ -826,7 +826,7 @@ function act(a){
    if(shopTest()){
     if(!save()){data=previous;banner='Could not save the submission on this device. Your assembly draft is still open. Free storage and try again.';}
     else shopArchiveDrain('assembly');
-   }else{printDocuments('assembly','export');if(latestAssembly().outcome==='Meets recorded QC criteria')printDocuments('package','archive')}
+   }else{printDocuments('assembly','submit');if(latestAssembly().outcome==='Meets recorded QC criteria')printDocuments('package','archive')}
   }
  }
  else if(cmd==='exportDis'){printDocuments('disassembly','export')}
@@ -863,7 +863,7 @@ function act(a){
   if(shopTest()){
    if(!save()){data.revisions.pop();data.editing=wasEditing;banner='Could not save the submission on this device. Your draft is still open. Free storage and try again.';}
    else{shopStage('disassembly');shopArchiveDrain('disassembly');}
-  }else if(insideApp())printDocuments('disassembly','export')
+  }else if(insideApp())printDocuments('disassembly','submit')
  }
  else if(cmd==='edit'&&locked()){if(shopTest()&&shopMissingReports().length){banner='Finish saving submitted reports before starting a revision.';render();return}if(insideApp()&&assemblyDraftOpen()){banner='Submit or discard the open assembly draft before revising disassembly.';view='form';review=true;render();return}data.editing=true;data.reason='';data.values.tech='';hold=false;banner='Editing a copy. Note the change and sign again.'}
  else if(cmd==='retry'&&locked()&&data.revisions.at(-1).monday==='Needs job match'&&isDemo(data.revisions.at(-1).record.values)){data.revisions.at(-1).monday='Simulated filed';banner='Simulated Monday filing completed for the verified job.'}

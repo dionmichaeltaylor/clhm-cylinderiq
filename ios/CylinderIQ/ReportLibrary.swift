@@ -440,6 +440,12 @@ struct ReportLibraryView: View {
                                     if !descriptor.isEmpty {
                                         Text(descriptor).font(.caption).foregroundStyle(.secondary)
                                     }
+                                    if let email = EmailRecord.load(report.id) {
+                                        Text(email.state == .sent ? "Emailed" : "Email not confirmed").font(.caption)
+                                            .foregroundStyle(email.state == .sent ? Color.green : Color.orange)
+                                    } else {
+                                        Text("Not emailed").font(.caption).foregroundStyle(.secondary)
+                                    }
                                     if report.metadata.isSample {
                                         Text("SAMPLE").font(.caption2.weight(.bold)).foregroundStyle(.orange)
                                     }

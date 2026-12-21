@@ -12,6 +12,12 @@ Works like a scan-to-email printer. The app signs in to one sender mailbox over 
 
 The password is stored in that device's Keychain. Never put it in this repository, the build configuration or chat. If a device is lost, revoke the app password in the Google Account.
 
+## Email on Submit
+
+Once a sender is set up, submitting a disassembly or assembly emails that PDF to the default recipients and skips the Files window. The combined package is saved but not emailed. Practice reports are emailed too, marked TEST. Saving a copy, reopening the app or reopening a job never sends an email, and a revision that was already sent is not sent again automatically. With no connection the PDF is still saved, and the app says it was not sent. Reports shows Emailed, Not emailed or Email not confirmed for each PDF.
+
+To turn this off on a device, remove its default recipients or its sender.
+
 ## Limits
 
 - The server must accept a password sign-in on port 465 with TLS. Gmail and Yahoo do. Microsoft 365 and iCloud senders do not work this way; their users can still receive reports.
