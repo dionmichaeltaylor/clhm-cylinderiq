@@ -10,6 +10,8 @@ The order below is a proposal. No dates are set.
 - Shop assistant: checks readings, limits, clearances, torque, test pressure and parts against the notes. Works on every iPad, offline.
 - Writing help on newer iPads: tidies notes and drafts findings with Apple's on-device model. No cost, and nothing leaves the iPad.
 - Linked damage reminders: damaged chrome or a bent rod (0.015 in runout or more) prompts a gland bushing check, and similar pairs for the bore, piston and teardown debris.
+- NDT results and photos sit with the rod or tube they belong to.
+- Jobs saved by earlier builds are tested to open, edit and resubmit in every new build.
 - Watch for: shop notes and past issues for the cylinder being inspected.
 - Damage markers on photos: numbered circles, notes, close-ups and a plain-English "Damage found" list in the report.
 - One complete package per job, in the app's design.

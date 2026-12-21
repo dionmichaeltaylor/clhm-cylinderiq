@@ -849,7 +849,7 @@ function sectionFacts(i,v){
  return steps[i][2].filter(f=>f.id!==unit).map(f=>{
   const value=reportValue(v[f.id]),own=/ \((.+)\)$/.exec(f.label)?.[1];
   const shown=f.type==='number'&&value!=='—'?own??v[unit]:'';
-  return {label:own&&shown?f.label.slice(0,-own.length-3):f.label,value:value+(shown?' '+shown:''),remark:f.type==='textarea'};
+  return {label:own&&shown?f.label.slice(0,-own.length-3):f.label,value:value+(shown?' '+shown:''),remark:f.type==='textarea',ndt:f.id.startsWith('ndt')};
  });
 }
 const stageFacts=(i,v)=>asmFields[i].filter(([id])=>!Object.values(ASM_UNIT).includes(id)&&!asmPhotos[id]).map(([id,label,type])=>{
@@ -943,7 +943,7 @@ function styledDisassembly(x,record=true){
  const heroHTML=hero?reportCard('As received',reportEvidence([hero],seq,true),'',true):'';
  const signoff=sectionFacts(10,v).filter(r=>r.label!=='Findings and recommendation').concat([{label:'Revision note',value:reportValue(x.reason)}],d.template?.fieldLabel?[{label:d.template.fieldLabel,value:reportValue(v.extra)}]:[]);
  // Drawn in the order of the sections, so photo and video numbers match the files. Parts are then shown first.
- const sectionsHTML=steps.slice(0,9).map((s,i)=>reportCard(s[0],reportFacts(sectionFacts(i,v))+media(i),reportNumber(i+1))).join('');
+ const sectionsHTML=steps.slice(0,9).map((s,i)=>reportCard(s[0],reportFacts(sectionFacts(i,v).filter(f=>!f.ndt))+(NDT[i]?'<h3>NDT RESULTS</h3>'+reportFacts(sectionFacts(i,v).filter(f=>f.ndt)):'')+media(i),reportNumber(i+1))).join('');
  const partsHTML=reportCard(sections[9][0],partsBody+media(9),reportNumber(10)),signMedia=media(10);
  return reportLead(v.cyl?v.cyl+' cylinder inspection':'Hydraulic cylinder inspection','DISASSEMBLY / INSPECTION SUMMARY',v,x.rev,sampleRecord(d),'')+
   (findings?'<div class="rFinding"><b>Findings and recommendation</b><p>'+esc(findings)+'</p></div>':'')+
