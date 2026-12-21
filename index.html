@@ -4,7 +4,9 @@
 :root{--ink:#152e38;--muted:#4a6269;--accent:#00735e;--dark:#101b22;--line:#d2dfe0;--bg:#edf4f4;--white:#fff;--amber:#8a471c}
 *{box-sizing:border-box}body{margin:0;background:var(--dark);color:var(--ink);font:16px/1.45 system-ui,sans-serif}button,input,select,textarea{font:inherit}button{cursor:pointer;border:0;border-radius:9px;padding:.66rem .9rem;font-weight:700;min-height:44px;color:inherit;background:#e1ebeb}button:hover{filter:brightness(.96)}:focus-visible{outline:3px solid #5697ff;outline-offset:3px}button:disabled{cursor:default;opacity:.58}.primary{background:var(--accent);color:white}.link{background:none;color:var(--accent)}.danger{color:var(--amber)}
 header{max-width:1420px;margin:auto;color:white;padding:22px 28px;display:flex;justify-content:space-between;align-items:center;gap:20px}header img{width:158px;display:block;max-width:42vw}header .brand{display:flex;align-items:center;gap:16px}header b{font-size:1.25rem}.overline,.tag{letter-spacing:.1em;font-size:.71rem;text-transform:uppercase;font-weight:780}.tag{background:#dff2eb;color:#005744;padding:5px 10px;border-radius:18px;display:inline-block}
-.shell{max-width:1380px;margin:0 auto 30px;border:7px solid #263941;border-radius:22px;overflow:hidden;background:var(--bg);display:grid;grid-template-columns:245px minmax(0,1fr);min-height:80vh}.rail{padding:18px 12px;background:#e1ecee;border-right:1px solid var(--line)}.rail .intro{padding:9px 9px 17px}.rail button{width:100%;background:none;text-align:left;display:flex;align-items:center;gap:9px;font-size:.85rem}.rail button span:first-child{min-width:24px;color:var(--accent);font-weight:800}.rail button.active{background:var(--accent);color:white}.rail button.active span{color:white}.mark{margin-left:auto}.body{padding:24px 30px;min-width:0}.heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}h1{font-size:clamp(1.62rem,3vw,2.45rem);margin:.15rem 0 .25rem;letter-spacing:-.036em;line-height:1.1}h2{font-size:1.05rem;margin:0 0 .7rem}p{margin:.3rem 0 .8rem}.muted,small{color:var(--muted)}.workspace{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(205px,1fr);gap:14px;margin-top:18px;align-items:start}.card{background:white;border:1px solid var(--line);border-radius:14px;padding:16px;min-width:0}.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}.field{display:grid;gap:4px;margin-bottom:12px}.field label,.label{font-weight:680;font-size:.88rem}input:not([type=checkbox]),textarea,select{width:100%;background:#f6fafb;border:1px solid #a2b7bb;border-radius:8px;min-height:44px;padding:8px;min-width:0;color:var(--ink)}textarea{min-height:75px;resize:vertical}.actions{border-top:1px solid var(--line);margin-top:18px;padding-top:13px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.notice{padding:10px 12px;background:#dcefe9;border-radius:9px;margin:12px 0;font-size:.88rem}.issues button{width:100%;text-align:left;background:#fff0e2;color:#753a15;margin:.25rem 0}.part{display:grid;grid-template-columns:minmax(0,1fr) 72px;align-items:center;gap:7px;padding:5px 0;border-top:1px solid var(--line)}.part label{min-height:44px;display:flex;align-items:center;gap:8px;font-size:.85rem}.part input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent)}.history{list-style:none;padding:0}.history li{border-bottom:1px solid var(--line);padding:.55rem 0}.media{border:1px dashed #9bb7b8;border-radius:9px;padding:10px;margin:8px 0}.media img,.media video{display:block;width:100%;max-height:190px;object-fit:contain}.media input{margin-top:6px;font-size:.77rem}.printOnly{display:none}@media(max-width:800px){header{padding:12px}.shell{margin:0;border-width:2px;border-radius:12px;display:block}.rail{display:flex;overflow-x:auto;gap:4px;padding:6px}.rail .intro{display:none}.rail button{flex:0 0 auto;width:auto}.rail button .mark{display:none}.body{padding:17px}}@media(max-width:560px){.workspace,.pair{grid-template-columns:1fr}.heading{display:block}}@media print{body{background:white;color:black;font-size:11pt}header,.shell{display:none}.printOnly{display:block}.printOnly table{border-collapse:collapse;width:100%}.printOnly td{padding:.25rem;border-bottom:1px solid #ddd}.printOnly section{break-inside:avoid}.printOnly img{max-width:160px}}
+.shell{max-width:1380px;margin:0 auto 30px;border:7px solid #263941;border-radius:22px;overflow:hidden;background:var(--bg);display:grid;grid-template-columns:245px minmax(0,1fr);min-height:80vh}.rail{padding:18px 12px;background:#e1ecee;border-right:1px solid var(--line)}.rail .intro{padding:9px 9px 17px}.rail button{width:100%;background:none;text-align:left;display:flex;align-items:center;gap:9px;font-size:.85rem}.rail button span:first-child{min-width:24px;color:var(--accent);font-weight:800}.rail button.active{background:var(--accent);color:white}.rail button.active span{color:white}.mark{margin-left:auto}.body{padding:24px 30px;min-width:0}.heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}h1{font-size:clamp(1.62rem,3vw,2.45rem);margin:.15rem 0 .25rem;letter-spacing:-.036em;line-height:1.1}h2{font-size:1.05rem;margin:0 0 .7rem}p{margin:.3rem 0 .8rem}.muted,small{color:var(--muted)}.workspace{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(205px,1fr);gap:14px;margin-top:18px;align-items:start}.card{background:white;border:1px solid var(--line);border-radius:14px;padding:16px;min-width:0}.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}.field{display:grid;gap:4px;margin-bottom:12px}.field label,.label{font-weight:680;font-size:.88rem}input:not([type=checkbox]),textarea,select{width:100%;background:#f6fafb;border:1px solid #a2b7bb;border-radius:8px;min-height:44px;padding:8px;min-width:0;color:var(--ink)}textarea{min-height:75px;resize:vertical}.actions{border-top:1px solid var(--line);margin-top:18px;padding-top:13px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.notice{padding:10px 12px;background:#dcefe9;border-radius:9px;margin:12px 0;font-size:.88rem}.issues button{width:100%;text-align:left;background:#fff0e2;color:#753a15;margin:.25rem 0}.part{display:grid;grid-template-columns:minmax(0,1fr) 72px;align-items:center;gap:7px;padding:5px 0;border-top:1px solid var(--line)}.part label{min-height:44px;display:flex;align-items:center;gap:8px;font-size:.85rem}.part input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent)}.history{list-style:none;padding:0}.history li{border-bottom:1px solid var(--line);padding:.55rem 0}.media{border:1px dashed #9bb7b8;border-radius:9px;padding:10px;margin:8px 0}.media img,.media video{display:block;width:100%;max-height:190px;object-fit:contain}.media input{margin-top:6px;font-size:.77rem}.photoAdd{position:relative;display:flex;align-items:center;justify-content:center;min-height:44px;margin:8px 0;padding:.6rem .8rem;border-radius:9px;background:#e1ebeb;color:var(--accent);font-weight:700;text-align:center;cursor:pointer}.photoAdd input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}.photoAdd:focus-within{outline:3px solid #5697ff;outline-offset:2px}.shot{margin:8px 0;border:1px solid var(--line);border-radius:11px;overflow:hidden;background:#f7fbfb}.shot img{display:block;width:100%;max-height:260px;object-fit:contain;background:var(--dark)}.shot figcaption{padding:9px 10px;display:grid;gap:6px;font-size:.88rem}.shot figcaption>input{width:100%;min-height:44px;border:1px solid #a4bcc0;border-radius:8px;padding:.45rem .6rem;background:#fff;color:var(--ink)}.shotTools{display:flex;flex-wrap:wrap;align-items:center}.shotTools .link{padding:.5rem .6rem}.shotTools .photoAdd{margin:0;padding:.5rem .6rem;background:none}.videoAdd{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.videoAdd button{flex:1 1 130px}.asmEvidence{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(210px,100%),1fr));gap:10px;align-items:start}
+.markup{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;background:var(--dark);color:#fff;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}.markupBar{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:10px}.markupBar>div{display:flex;flex-wrap:wrap;gap:6px}.markupBar button{background:#263941;color:#fff}.markupBar button[aria-pressed=true]{background:#dff2eb;color:#005744}.markupBar button.primary{background:var(--accent)}.markupBar i{display:inline-block;width:13px;height:13px;border-radius:50%;margin-right:6px;border:1px solid rgba(0,0,0,.4)}.markupLabel{padding:0 10px 8px}.markupLabel[hidden]{display:none}.markupLabel input{width:min(420px,100%);min-height:44px;border:0;border-radius:9px;padding:.5rem .7rem}.markupStage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:8px}.markupStage canvas{max-width:100%;max-height:100%;touch-action:none;border-radius:8px}
+.printOnly{display:none}@media(max-width:800px){header{padding:12px}.shell{margin:0;border-width:2px;border-radius:12px;display:block}.rail{display:flex;overflow-x:auto;gap:4px;padding:6px}.rail .intro{display:none}.rail button{flex:0 0 auto;width:auto}.rail button .mark{display:none}.body{padding:17px}}@media(max-width:560px){.workspace,.pair{grid-template-columns:1fr}.heading{display:block}}@media print{body{background:white;color:black;font-size:11pt}header,.shell{display:none}.printOnly{display:block}.printOnly table{border-collapse:collapse;width:100%}.printOnly td{padding:.25rem;border-bottom:1px solid #ddd}.printOnly section{break-inside:avoid}.printOnly img{max-width:160px}}
 .compact{display:none}
 @media(max-width:950px) and (min-width:701px){.shell{grid-template-columns:185px minmax(0,1fr);border-width:4px}.body{padding:16px}.workspace{gap:10px;grid-template-columns:minmax(0,1.4fr) minmax(160px,1fr)}.pair{grid-template-columns:1fr}.card{padding:12px}.rail{padding:12px 7px}.rail button{font-size:.8rem}}
 @media(max-width:700px){header{padding:12px max(12px,env(safe-area-inset-right)) 12px max(12px,env(safe-area-inset-left));gap:8px}header img{width:106px;max-width:29vw}header .brand{gap:9px}header b{font-size:1rem}.overline,.tag{letter-spacing:.055em}.shell{display:block;margin:0;border-width:0;border-radius:12px 12px 0 0;min-height:92vh}.rail{display:none}.compact{display:block;position:sticky;top:0;background:#e1ecee;border-bottom:1px solid var(--line);padding:10px 14px;z-index:3}.compact label{display:block;font-size:.77rem;font-weight:750;margin-bottom:4px}.compact select{background:white}.body{padding:14px 14px calc(14px + env(safe-area-inset-bottom))}.heading{display:block}.heading .tag{margin-top:4px}.workspace,.pair{grid-template-columns:minmax(0,1fr)}.field input,.field textarea,.field select{font-size:16px}.card{padding:12px}.actions button{max-width:100%}.part label{overflow-wrap:anywhere}.media b{overflow-wrap:anywhere}}
@@ -57,12 +59,70 @@ const mediaNames={1:['Overall as received','Ports and unit tag'],2:['Overall aft
 const blank=()=>({values:{},photos:{},parts:{},none:false,other:'',reason:'',revisions:[]});
 const STORE='clhm-inspect-demo-v1';
 const insideApp=()=>!!window.webkit?.messageHandlers?.archiveCylinderIQ;
-let pendingArchive={}, pendingAssemblyDraft=null, pendingAssemblyAction=null, shopArchiveError='';
+let pendingVideo=null, pendingArchive={}, pendingAssemblyDraft=null, pendingAssemblyAction=null, shopArchiveError='';
 const canPauseAssembly=()=>!!window.webkit?.messageHandlers?.checkpointCylinderIQ;
 const pendingFor=(keyPrefix)=>Object.keys(pendingArchive).some(key=>key.startsWith(keyPrefix));
 const assemblyDraftOpen=()=>!!data.assembly&&!data.assembly.submitted;
 let data=blank(),index=0,review=false,view="home",manualNumber='',assemblyStep=0,urlMap={},banner='',hold=false,persistent=true;
-try{const old=localStorage.getItem(STORE);if(old){data=JSON.parse(old);review=data.revisions.length>0; if(!data.revisions.length||data.editing){for(const [k,v] of Object.entries(data.photos))if(v.startsWith('Session attachment'))delete data.photos[k]}}}catch{persistent=false}
+/* Photos live once each in IndexedDB. Saved text holds only a short reference, so a job
+   with several revisions never stores the same picture twice. */
+const PHOTO_REF='photo-ref:',photoByID=new Map(),photoIDs=new Map();
+let photoDB=null;
+const packPhoto=(k,v)=>typeof v==='string'&&photoIDs.has(v)?PHOTO_REF+photoIDs.get(v):v;
+// An unknown reference is kept as it is, so a photo that is not loaded is never dropped from the record.
+const unpackPhoto=(k,v)=>typeof v==='string'&&v.startsWith(PHOTO_REF)?photoByID.get(v.slice(PHOTO_REF.length))??v:v;
+const pack=x=>JSON.stringify(x,packPhoto),unpack=x=>JSON.parse(x,unpackPhoto);
+const openPhotoDB=()=>new Promise(done=>{
+ try{const q=indexedDB.open('clhm-inspect-photos-v1',1);
+  q.onupgradeneeded=()=>q.result.createObjectStore('photos');
+  q.onsuccess=()=>{q.result.onclose=()=>{photoDB=null};done(q.result)};q.onerror=q.onblocked=()=>done(null);
+ }catch{done(null)}
+});
+async function keepPhoto(url){
+ if(photoIDs.has(url)||typeof indexedDB==='undefined')return;
+ for(let attempt=0;attempt<2;attempt++){
+  photoDB??=await openPhotoDB();if(!photoDB)return;
+  const id=newLocalID();
+  const ok=await new Promise(done=>{try{const t=photoDB.transaction('photos','readwrite');t.objectStore('photos').put(url,id);t.oncomplete=()=>done(true);t.onerror=t.onabort=()=>done(false)}catch{photoDB=null;done(false)}});
+  if(ok){photoByID.set(id,url);photoIDs.set(url,id);return}
+ }
+}
+function imagesIn(value,found=new Set()){
+ if(typeof value==='string'){if(safeImage(value))found.add(value)}
+ else if(value&&typeof value==='object')for(const v of Object.values(value))imagesIn(v,found);
+ return found;
+}
+const PHOTO_BUDGET=13_000_000;
+const photoRoom=extra=>{let total=extra;for(const url of imagesIn(data))total+=url.length;return total<=PHOTO_BUDGET};
+/* Saved reports carry their own photo table, so they can reopen on their own. */
+function encodeSnapshot(value){
+ const table={},ids=new Map();
+ return JSON.stringify({...value,photoTable:table},function(k,v){
+  if(this===table||typeof v!=='string'||!safeImage(v))return v;
+  if(!ids.has(v)){ids.set(v,String(ids.size+1));table[ids.get(v)]=v}
+  return 'photo-table:'+ids.get(v);
+ });
+}
+function decodeSnapshot(text){
+ const value=JSON.parse(text),table=value?.photoTable;if(!table)return value;
+ delete value.photoTable;
+ return JSON.parse(JSON.stringify(value),(k,v)=>typeof v==='string'&&v.startsWith('photo-table:')?table[v.slice(12)]??v:v);
+}
+async function adoptPhotos(){const owner=data;for(const url of imagesIn(owner))await keepPhoto(url);if(owner===data)save()}
+function loadSaved(){
+ try{const old=localStorage.getItem(STORE);if(old){data=unpack(old);review=data.revisions.length>0; if(!data.revisions.length||data.editing){for(const [k,v] of Object.entries(data.photos))if(v.startsWith('Session attachment'))delete data.photos[k]}}}catch{persistent=false}
+}
+async function loadPhotos(){
+ photoDB=await openPhotoDB();if(!photoDB)return;
+ const used=new Set();
+ for(let i=0;i<localStorage.length;i++)for(const m of (localStorage.getItem(localStorage.key(i))??'').matchAll(/photo-ref:([A-Za-z0-9.-]+)/g))used.add(m[1]);
+ await new Promise(done=>{
+  const t=photoDB.transaction('photos','readwrite'),q=t.objectStore('photos').openCursor();
+  q.onsuccess=()=>{const c=q.result;if(!c)return;if(used.has(c.key)){photoByID.set(c.key,c.value);photoIDs.set(c.value,c.key)}else c.delete();c.continue()};
+  t.oncomplete=t.onerror=t.onabort=done;
+ });
+}
+loadSaved();
 const $=id=>document.getElementById(id);
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const sampleJob=Object.freeze({job:'00000-01',customer:'Sample Mining',unit:'EX-17',serial:'DEMO-EX17-001',brand:'Demo Excavation / EX-300',cyl:'Bucket'});
@@ -74,7 +134,7 @@ const isDemo=v=>v.job==="00000-01"&&v.customer==="Sample Mining"&&v.unit==="EX-1
 const sampleRecord=v=>!!v?.sampleData||isDemo(v?.values??{});
 const newLocalID=()=>globalThis.crypto?.randomUUID?.()??('inspection-'+Date.now()+'-'+Math.random().toString(36).slice(2));
 const locked=()=>data.revisions.length>0&&!data.editing;
-const save=()=>{try{localStorage.setItem(STORE,JSON.stringify(data));persistent=true;return true}catch{persistent=false;return false}};
+const save=()=>{try{localStorage.setItem(STORE,pack(data));persistent=true;return true}catch{persistent=false;return false}};
 const num=v=> String(v??'').trim()!==''&&Number.isFinite(Number(v))&&Number(v)>=0;
 const qty=v=>/^[1-9]\d*$/.test(String(v));
 function missing(i){
@@ -96,9 +156,47 @@ function input(f){
  let ctl=f.type==='select'?'<select'+attrs+'><option value="">Select…</option>'+f.choices.map(k=>'<option '+(k===data.values[f.id]?'selected':'')+'>'+esc(k)+'</option>').join('')+'</select>':f.type==='textarea'?'<textarea'+attrs+'>'+v+'</textarea>':'<input'+attrs+' type="'+f.type+'" '+(f.type==='number'?'min="0" step="any" inputmode="decimal"':'')+' value="'+v+'">';
  return '<div class="field"><label for="'+id+'">'+esc(f.label)+'</label>'+ctl+'</div>'
 }
+/* One place to read and change any photo. d~<slot> is disassembly, a~<field>~<n> is assembly. */
+function photoSlot(ref){
+ const [type,k,n]=String(ref).split('~');
+ if(type==='d'){
+  const owner=data;
+  return {url:owner.photoImages?.[k],note:owner.photoNotes?.[k]??'',mark:owner.photoMarks?.[k],open:()=>owner===data&&!locked(),
+   set(url,mark){(owner.photoImages??={})[k]=url;(owner.photoMarks??={});if(mark)owner.photoMarks[k]=mark;else delete owner.photoMarks[k]},
+   setNote(v){(owner.photoNotes??={})[k]=v},
+   drop(){delete owner.photos[k];for(const m of ['photoImages','photoNotes','photoMarks'])if(owner[m])delete owner[m][k]}};
+ }
+ const owner=data.assembly,list=owner?.photoImages?.[k],p=list?.[+n];if(!p)return null;
+ return {url:p.url,note:p.note??'',mark:p.mark,open:()=>owner===data.assembly&&!isAsmSaveLocked(),
+  set(url,mark){p.url=url;if(mark)p.mark=mark;else delete p.mark},setNote(v){p.note=v},
+  drop(){list.splice(+n,1);if(asmPhotos[k])owner.values[k]=String(list.length)}};
+}
+function photoTile(ref,title,url,off,extra=''){
+ const slot=photoSlot(ref);
+ return '<figure class="shot"><img src="'+url+'" alt="'+esc(title)+'"><figcaption><b>'+esc(title)+'</b>'+
+  (off?(slot?.note?'<span>'+esc(slot.note)+'</span>':''):'<input data-photonote="'+ref+'" maxlength="140" aria-label="Note for '+esc(title)+'" placeholder="Add a note" value="'+esc(slot?.note)+'"><div class="shotTools">'+
+   btn(slot?.mark?'Edit markup':'Mark up','markup:'+ref,'link')+extra+btn('Remove','dropPhoto:'+ref,'link')+'</div>')+'</figcaption></figure>';
+}
+const addButton=(label,attrs)=>'<label class="photoAdd"><span>'+label+'</span><input type="file" accept="image/*" '+attrs+'></label>';
+const canVideo=()=>!!window.webkit?.messageHandlers?.videoCylinderIQ;
+const clock=n=>Math.floor(n/60)+':'+String(Math.round(n)%60).padStart(2,'0');
+function videoUI(owner,key,off){
+ if(!canVideo())return '';
+ return (owner?.videos?.[key]??[]).map(v=>'<figure class="shot">'+(v.frames?.[0]?'<img src="'+v.frames[0]+'" alt="Still from the video">':'')+'<figcaption><b>Video · '+clock(v.seconds)+'</b><div class="shotTools">'+btn('Play','playVideo:'+v.id,'link')+(off?'':btn('Remove','dropVideo:'+key+'~'+v.id,'link'))+'</div></figcaption></figure>').join('')+
+  (off?'':'<div class="videoAdd">'+btn('Record video','video:'+key+'~camera','',!!pendingVideo)+btn('Choose video','video:'+key+'~library','',!!pendingVideo)+'<small>Up to 30 seconds. Stills appear in the report and the video is kept with it.</small></div>');
+}
 function evidence(i){
- const all=mediaNames[i]||[], dis=locked();
- return all.map((n,j)=>{const k=i+'-'+j,f=data.photos[k], u=data.photoImages?.[k]??urlMap[k];return '<div class="media"><b>'+esc(n)+'</b><br><small>'+(f?esc(f):'Required photo')+'</small>'+(u?'<img src="'+u+'" alt="'+esc(n)+'">':'')+(dis?'':'<input id="media-'+j+'" aria-label="Attach '+esc(n)+'" data-media="'+k+'" type="file" accept="image/*"><br>'+(f||!insideApp()||sampleRecord(data)?btn(f?'Clear photo':'Use sample photo','sample:'+k,'link'):''))+'</div>'}).join('')+(dis?'':'<div class="media"><b>Optional video</b><br><small>'+esc(data.photos['video-'+i]||'Previewed for this session; not uploaded')+'</small>'+(urlMap['video-'+i]?'<video controls src="'+urlMap['video-'+i]+'"></video>':'')+'<input aria-label="Attach optional video" data-media="video-'+i+'" type="file" accept="video/*"></div>');
+ const all=mediaNames[i]||[], off=locked(), sampleOK=!insideApp()||sampleRecord(data);
+ const required=all.map((n,j)=>{
+  const k=i+'-'+j,f=data.photos[k],u=data.photoImages?.[k],preview=u??urlMap[k];
+  const pick=label=>addButton(label,'id="media-'+j+'" aria-label="'+esc(label+': '+n)+'" data-media="'+k+'"');
+  if(u)return photoTile('d~'+k,n,u,off,off?'':pick('Replace'));
+  return '<div class="media"><b>'+esc(n)+'</b><br><small>'+(f?esc(f):'Required photo')+'</small>'+(preview?'<img src="'+preview+'" alt="'+esc(n)+'">':'')+
+   (off?'':pick('Take or choose photo')+(sampleOK?btn(f?'Clear photo':'Use sample photo','sample:'+k,'link'):''))+'</div>';
+ }).join('');
+ const extras=Object.keys(data.photos).filter(k=>k.startsWith(i+'-x')).map((k,n)=>data.photoImages?.[k]?photoTile('d~'+k,'Extra photo '+(n+1),data.photoImages[k],off):'').join('');
+ return required+extras+(off?'':addButton('+ Add photos to this section','multiple data-media-extra="'+i+'"'))+
+  (canVideo()?videoUI(data,String(i),off):off?'':'<div class="media"><b>Optional video</b><br><small>'+esc(data.photos['video-'+i]||'Previewed for this session; not uploaded')+'</small>'+(urlMap['video-'+i]?'<video controls src="'+urlMap['video-'+i]+'"></video>':'')+'<input aria-label="Attach optional video" data-media="video-'+i+'" type="file" accept="video/*"></div>');
 }
 function partsView(){return '<div class="part"><label><input type="checkbox" data-none '+(data.none?'checked':'')+' '+(locked()?'disabled':'')+'> No parts or repairs required</label></div>'+parts.map((n,j)=>{
  const set=Object.hasOwn(data.parts,j),off=locked()||data.none;
@@ -228,7 +326,7 @@ function render(){
  const top='<div class="actions">'+(shopTest()?(locked()?btn('Return to queue','shopReturn','link'):data.editing?btn('Job queue','home','link'):btn('Park disassembly draft','shopPark','link')):btn('Job workspace','home','link')+(insideApp()?(locked()?btn('Start a different job','newJob','link'):btn('Discard draft','reset','link')):btn('Load sample inspection','sampleAll','link',locked()||data.revisions.length>0)+btn('Reset demo','reset','link')))+'</div>';
  if(!review){
  const s=sections[index];
- $('main').innerHTML=heading(esc(s[0]),esc(s[1]))+(banner?'<div class="notice" role="status">'+esc(banner)+'</div>':'')+'<div class="workspace"><section class="card"><h2>'+(index===9?'Parts list':'Inspection details')+'</h2>'+(index===9?partsView():'<div class="pair">'+s[2].map(input).join('')+(index===10?extraFieldUI():'')+'</div>')+'</section><aside class="card"><h2>Evidence</h2><small>Demo only. Use sample evidence; do not attach customer material. Actual file previews are session-only.</small>'+evidence(index)+'<div id="comparison">'+comparison(index)+'</div></aside></div>'+(index===0?previousJob():'')+historyFlags(index)+'<div class="actions">'+btn('Back','back','link',index===0)+btn(index===10?'Review inspection':'Next section','next','primary')+'</div>'+top;return
+ $('main').innerHTML=heading(esc(s[0]),esc(s[1]))+(banner?'<div class="notice" role="status">'+esc(banner)+'</div>':'')+'<div class="workspace"><section class="card"><h2>'+(index===9?'Parts list':'Inspection details')+'</h2>'+(index===9?partsView():'<div class="pair">'+s[2].map(input).join('')+(index===10?extraFieldUI():'')+'</div>')+'</section><aside class="card"><h2>Photos & video</h2><small>'+(sampleRecord(data)?'Practice job. Use practice photos only. ':'')+'Photos and notes appear in the report.</small>'+evidence(index)+'<div id="comparison">'+comparison(index)+'</div></aside></div>'+(index===0?previousJob():'')+historyFlags(index)+'<div class="actions">'+btn('Back','back','link',index===0)+btn(index===10?'Review inspection':'Next section','next','primary')+'</div>'+top;return
  }
  let core=locked()?'<h2>Revision '+current.rev+' recorded</h2><p>Submitted. This revision is read-only.</p>'+(insideApp()?btn('Save PDF to Files','exportDis','primary')+' '+btn('Edit & resubmit','edit','link'):btn('Edit & resubmit','edit','primary')+' '+btn('Print disassembly report','print','link'))+(canShare()?btn('Share disassembly PDF','shareDis','link'):'')+assemblyHandoffUI()+scopeView(current):('<h2>'+(issues.length?issues.length+' required items to fix':'Ready to '+(data.editing?'resubmit':'submit'))+'</h2>'+(data.editing?'<label for="reason" class="label">What changed?</label><textarea id="reason" data-reason>'+esc(data.reason)+'</textarea>':'')+(issues.length?'<div class="issues">'+issues.map((v,i)=>btn(esc(v.text)+' →','fix:'+i)).join('')+'</div>':'<p>All required fields and evidence are present. Technician sign-off only. This is not a QC or release check.</p>'));
  $('main').innerHTML=heading('Review & submit',esc(data.values.customer||'Demo job')+' · E2 '+esc(data.values.job||'00000')+(data.editing?' · Corrected revision '+rev:''))+(banner?'<div class="notice" role="status">'+esc(banner)+'</div>':'')+'<div class="workspace"><section class="card">'+core+(!locked()?btn('Review assistant preview','assist','link'):'')+'</section><aside class="card">'+(shopTest()?shopReportQueue():'<h2>Report filing (simulated)</h2><p>Monday.com · matching job’s Files section</p><p>Internal email on submit: <b>Not connected</b></p>'+(locked()?'<p>Monday: <b>'+esc(current.monday)+'</b></p>'+(current.monday==='Needs job match'?'<p>The report is saved in this demo. Filing waits for a verified job match.</p>'+(isDemo(current.record.values)?btn('Simulate verified match & retry','retry','link'):''):''):'<label><input type="checkbox" id="hold" '+(hold?'checked':'')+'> Simulate a missing Monday match</label>'))+'<h2>Revision history</h2><ol class="history">'+data.revisions.map(x=>'<li><strong>Rev '+x.rev+'</strong> · '+(x===current?'Latest submitted':'Superseded')+'<br><small>'+esc(x.reason)+'</small></li>').join('')+'</ol></aside></div><div class="actions">'+btn('Back to inspection','go:10','link')+(locked()?'':btn(insideApp()?(data.editing?'Resubmit & Save PDF':'Submit & Save PDF'):(data.editing?'Resubmit revision '+rev:'Submit inspection'),'submit','primary',!!issues.length))+'</div>'+top;
@@ -265,7 +363,7 @@ const asmOptions=(id)=>asmChoices[id]||(/Unit$/.test(id)?asmChoices.torqueUnit:[
 const currentInspection=()=>data.revisions.at(-1);
 const reportStatus=(mode,rev)=>data.archived?.[data.localID+':'+mode+':'+rev]?'Saved in Reports':pendingArchive[data.localID+':'+mode+':'+rev]?'Saving…':'Not yet in Reports';
 const latestAssembly=()=>data.assemblyReports?.at(-1);
-const snapshot=x=>JSON.parse(JSON.stringify(x));
+const snapshot=x=>unpack(pack(x));
 const assemblyMatches=()=>!!data.assembly&&!!currentInspection()&&data.assembly.sourceRev===currentInspection().rev&&!data.editing;
 const isAsmSaveLocked=()=>!!data.assembly?.submitted;
 const asmParts=x=>x.record.none?[]:Object.entries(x.record.parts).map(([k,q])=>({k,q,name:k==parts.length-1?x.record.other:parts[k]}));
@@ -313,7 +411,12 @@ function asmField(f){
  if(type==='select')control='<select'+att+'><option value="">Select…</option>'+asmOptions(id).map(o=>'<option '+(v===o?'selected':'')+'>'+esc(o)+'</option>').join('')+'</select>';
  else if(type==='textarea')control='<textarea'+att+'>'+esc(v)+'</textarea>';
  else control='<input'+att+' type="'+type+'" '+(type==='number'?'min="0" step="'+(asmPhotos[id]?'1':'any')+'" inputmode="decimal"':'')+' value="'+esc(v)+'">';
- return '<div class="field"><label for="as-'+id+'">'+esc(label)+'</label>'+control+(asmPhotos[id]?'<small>Record at least '+asmPhotos[id]+' labelled image'+(asmPhotos[id]>1?'s':'')+'. Photos are included in the saved report.</small><div class="asmEvidence">'+(off?'':'<input type="file" accept="image/*" multiple data-asmphoto="'+id+'" aria-label="Attach '+esc(label)+'">')+(data.assembly.photoImages?.[id]??asmMedia[data.assembly.sourceRev+':'+id]??[]).map(a=>'<img alt="'+esc(a.name)+'" src="'+a.url+'">').join('')+'</div>':'')+'</div>';
+ return '<div class="field"><label for="as-'+id+'">'+esc(label)+'</label>'+control+(asmPhotos[id]?'<small>Record at least '+asmPhotos[id]+' labelled image'+(asmPhotos[id]>1?'s':'')+'. Photos are included in the saved report.</small><div class="asmEvidence">'+(off?'':addButton('Take or choose photos','multiple data-asmphoto="'+id+'" aria-label="Attach '+esc(label)+'"'))+(data.assembly.photoImages?.[id]?data.assembly.photoImages[id].map((p,n)=>photoTile('a~'+id+'~'+n,'Photo '+(n+1),p.url,!!off)).join(''):(asmMedia[data.assembly.sourceRev+':'+id]??[]).map(a=>'<img alt="'+esc(a.name)+'" src="'+a.url+'">').join(''))+'</div>':'')+'</div>';
+}
+function asmEvidence(stage){
+ const key='extra-'+stage,off=isAsmSaveLocked();
+ return '<div class="asmEvidence">'+(data.assembly.photoImages?.[key]??[]).map((p,n)=>photoTile('a~'+key+'~'+n,'Extra photo '+(n+1),p.url,off)).join('')+
+  (off?'':addButton('+ Add photos to this stage','multiple data-asmphoto="'+key+'"'))+videoUI(data.assembly,'asm-'+stage,off)+'</div>';
 }
 function assemblyHandoffUI(){
  const x=currentInspection(), y=latestAssembly();if(!x)return '';
@@ -334,7 +437,7 @@ function renderAssembly(){
  const holds=asmHolds();
  reviewCard='<aside class="card"><h2>Before submitting</h2>'+(!isAsmSaveLocked()?(remaining.length?'<p>'+remaining.length+' items still need attention.</p><div class="issues">'+remaining.map(x=>btn(esc(x.b),'asstep:'+x.j)).join('')+'</div>':'<p>Required records entered. The app does not validate OEM limits or authorize release.</p>'):'<p>Assembly report recorded in the demo. No real upload or release.</p>')+(holds.length?'<div class="notice"><b>Hold</b><ul>'+holds.map(h=>'<li>'+esc(h)+'</li>').join('')+'</ul></div>':'')+(isAsmSaveLocked()?(shopTest()?shopReportQueue():insideApp()?'<p>Assembly PDF: <b>'+reportStatus('assembly',x.rev)+'</b></p>':'<p>Monday Files: '+esc(latestAssembly()?.monday??'Pending')+' (demo)</p><p>Internal email on submit: <b>Not connected</b></p>')+(insideApp()?btn('Save assembly PDF to Files','exportAsm','primary'):btn('Print assembly report','printAsm','primary'))+(canShare()?btn('Share assembly PDF','shareAsm','link'):'')+' '+(latestAssembly()?.outcome==='Meets recorded QC criteria'?(insideApp()?btn('Save full package to Files','exportPackage','link'):btn('Print full job package','package','link'))+(canShare()?btn('Share full package PDF','sharePackage','link'):''):'<p>Full package waits for a completed QC disposition.</p>'):'')+'</aside>';
  }
- $('main').innerHTML='<div class="heading"><div><div class="overline">Hydraulic cylinder · Assembly</div><h1>'+asmStages[stage]+'</h1><p>'+esc(x.record.values.customer)+' · '+esc(x.record.values.unit)+' · E2 '+esc(x.record.values.job)+'</p></div><span class="tag">'+(isAsmSaveLocked()?'Assembly recorded':shopTest()?'Offline test':sampleRecord(x.record)?'Sample data only':'Local assembly draft')+'</span></div><div class="asmTrack" aria-hidden="true">'+asmStages.map((_,j)=>'<i class="'+(j===stage?'here':!asmIssues(j).length?'done':'')+'"></i>').join('')+'</div>'+(banner?'<div class="notice" role="status">'+esc(banner)+'</div>':'')+'<div class="workspace"><section class="card">'+list+'<div class="pair">'+asmFields[stage].map(asmField).join('')+'</div></section>'+ (reviewCard||'<aside class="card"><h2>Same job, separate report</h2><p>Disassembly revision '+x.rev+' remains unchanged. No finding, measurement, torque or test result has been copied into assembly.</p><p>Use approved job-specific procedures. The demo provides no real torque or pressure settings.</p>'+(isAsmSaveLocked()||(insideApp()&&!sampleRecord(x.record))?'':btn('Load sample assembly entries','sampleAsm','link'))+'</aside>')+'</div><div class="actions">'+btn('Back to disassembly','review','link')+(shopTest()&&isAsmSaveLocked()?btn('Return to queue','shopReturn','link'):'')+(stage<4?btn('Next stage','asstep:'+(stage+1),'primary'):(isAsmSaveLocked()?'':btn(insideApp()?'Submit Assembly & Save PDF':'Submit assembly report','submitAsm','primary')) ) +(!isAsmSaveLocked()&&canPauseAssembly()?btn('Pause & Save Draft','pauseAsm','link',!!pendingAssemblyDraft):'')+(!isAsmSaveLocked()?btn('Discard assembly draft','discardAsm','link',!!pendingAssemblyDraft):'')+'</div>';
+ $('main').innerHTML='<div class="heading"><div><div class="overline">Hydraulic cylinder · Assembly</div><h1>'+asmStages[stage]+'</h1><p>'+esc(x.record.values.customer)+' · '+esc(x.record.values.unit)+' · E2 '+esc(x.record.values.job)+'</p></div><span class="tag">'+(isAsmSaveLocked()?'Assembly recorded':shopTest()?'Offline test':sampleRecord(x.record)?'Sample data only':'Local assembly draft')+'</span></div><div class="asmTrack" aria-hidden="true">'+asmStages.map((_,j)=>'<i class="'+(j===stage?'here':!asmIssues(j).length?'done':'')+'"></i>').join('')+'</div>'+(banner?'<div class="notice" role="status">'+esc(banner)+'</div>':'')+'<div class="workspace"><section class="card">'+list+'<div class="pair">'+asmFields[stage].map(asmField).join('')+'</div><h2>More photos & video</h2>'+asmEvidence(stage)+'</section>'+ (reviewCard||'<aside class="card"><h2>Same job, separate report</h2><p>Disassembly revision '+x.rev+' remains unchanged. No finding, measurement, torque or test result has been copied into assembly.</p><p>Use approved job-specific procedures. The demo provides no real torque or pressure settings.</p>'+(isAsmSaveLocked()||(insideApp()&&!sampleRecord(x.record))?'':btn('Load sample assembly entries','sampleAsm','link'))+'</aside>')+'</div><div class="actions">'+btn('Back to disassembly','review','link')+(shopTest()&&isAsmSaveLocked()?btn('Return to queue','shopReturn','link'):'')+(stage<4?btn('Next stage','asstep:'+(stage+1),'primary'):(isAsmSaveLocked()?'':btn(insideApp()?'Submit Assembly & Save PDF':'Submit assembly report','submitAsm','primary')) ) +(!isAsmSaveLocked()&&canPauseAssembly()?btn('Pause & Save Draft','pauseAsm','link',!!pendingAssemblyDraft):'')+(!isAsmSaveLocked()?btn('Discard assembly draft','discardAsm','link',!!pendingAssemblyDraft):'')+'</div>';
 }
 function sampleAssembly(){
  const a=data.assembly,x=currentInspection();
@@ -359,37 +462,59 @@ function assemblyHTML(r){
  return '<h1>CLHM · Hydraulic Cylinder Assembly Report</h1>'+(r.sampleData||isDemo(job)?'<p><strong>TRAINING SAMPLE · FICTIONAL VALUES · NOT A TEST PROCEDURE OR RELEASE RECORD</strong></p>':'')+'<p>E2 '+esc(job.job)+' · '+esc(job.customer)+' · '+esc(job.unit)+' · '+esc(job.cyl)+' cylinder</p><p>Disassembly source revision '+r.sourceRev+'</p><section><h2>Parts verification</h2><table>'+ (r.parts.length?r.parts.map(l=>'<tr><td>'+esc(l.q+' × '+l.name)+'</td><td>'+esc(r.entry.parts[l.k])+' '+esc(r.entry.notes[l.k]??'')+'</td></tr>').join(''):'<tr><td>No replacement parts listed</td><td>Confirmed</td></tr>')+'</table></section>'+asmStages.map((n,i)=>'<section><h2>'+n+'</h2><table>'+asmFields[i].map(([id,label])=>'<tr><td>'+esc(label)+'</td><td>'+esc(v[id])+'</td></tr>').join('')+'</table>'+asmFields[i].filter(([id])=>asmPhotos[id]).flatMap(([id,label])=>(r.entry.photoImages?.[id]??asmMedia[r.sourceRev+':'+id]??[]).map(a=>'<figure><img alt="'+esc(label)+'" src="'+a.url+'"><figcaption>'+esc(label+' · '+a.name)+'</figcaption></figure>')).join('')+'</section>').join('');
 }
 /* Report presentation only. Keep the legacy markup for revision identity. */
-const reportStyles=`<style>
-.clhmReport{font:10.5pt/1.42 Helvetica,Arial,sans-serif;color:#14232b;background:#fff}
+/* Each company keeps its own look. Hydraulics & Machining matches the app: dark, mint and green. */
+const REPORT_BRANDS={
+ clhm:{dark:'#14232b',deep:'#16483f',accent:'#00735e',bright:'#a0ebd4',soft:'#e4f1ed',line:'#d2dfe0',ink:'#152e38',muted:'#4a6269'},
+ clmw:{dark:'#231f20',deep:'#5b1420',accent:'#cd1f3b',bright:'#f3c3cb',soft:'#f6ecee',line:'#d9dadc',ink:'#212121',muted:'#64656b'}
+};
+const reportStyles=(c=REPORT_BRANDS.clhm)=>`<style>
+.clhmReport{font:10pt/1.42 Helvetica,Arial,sans-serif;color:${c.ink}}
 .clhmReport *{box-sizing:border-box}
-.clhmReport h1{font:700 26pt/1.12 Helvetica,Arial,sans-serif;color:#14232b;margin:4pt 0 8pt;letter-spacing:-.5pt}
-.clhmReport h2{font:700 14pt/1.2 Helvetica,Arial,sans-serif;color:#14232b;margin:17pt 0 6pt;border-bottom:1px solid #d8e5e6;padding-bottom:4pt}
-.clhmReport h1,.clhmReport h2,.clhmReport .rKicker{page-break-after:avoid;break-after:avoid}
-.clhmReport p{margin:0 0 7pt;white-space:pre-wrap;overflow-wrap:anywhere;word-wrap:break-word}
-.clhmReport .rKicker{font:700 9pt Helvetica,Arial,sans-serif;color:#00715c;letter-spacing:1pt;margin:0}
-.clhmReport .rSub,.clhmReport .rNote{color:#48616b}
-.clhmReport .rSub{margin-bottom:12pt}
-.clhmReport .rNotice,.clhmReport .rFinding{padding:9pt 10pt;margin:9pt 0 12pt;border-left:3pt solid #00715c;background:#e4f1ed}
-.clhmReport .rNotice{border-color:#744417;color:#744417;background:#f9f2e8;font-weight:bold}
-.clhmReport .rFinding b{display:block;margin:0 0 3pt}
-.clhmReport .rTable,.clhmReport .rMedia{width:100%;table-layout:fixed;border-collapse:collapse;margin:0 0 8pt}
+.clhmReport p{margin:0 0 6pt;white-space:pre-wrap;overflow-wrap:anywhere;word-wrap:break-word}
+.clhmReport table{width:100%;border-collapse:collapse;table-layout:fixed}
+.clhmReport td,.clhmReport th{overflow-wrap:anywhere;word-wrap:break-word;text-align:left;vertical-align:top}
+.clhmReport .rPanel{background-color:${c.dark};background-image:linear-gradient(125deg,${c.dark} 20%,${c.deep} 100%);color:#fff;border-radius:13pt;padding:17pt 18pt 15pt;margin:0 0 10pt;page-break-inside:avoid;break-inside:avoid}
+.clhmReport .rKicker{font:700 8pt Helvetica,Arial,sans-serif;color:${c.bright};letter-spacing:1.1pt;margin:0 0 5pt}
+.clhmReport h1{font:700 25pt/1.1 Helvetica,Arial,sans-serif;letter-spacing:-.7pt;color:#fff;margin:0 0 4pt}
+.clhmReport .rSub{color:#dfeceb;margin:0 0 12pt}
+.clhmReport .rTiles td{padding:7pt 8pt 0 0;border-top:1px solid rgba(255,255,255,.24)}
+.clhmReport .rTiles small{display:block;font-size:7.5pt;color:${c.bright}}
+.clhmReport .rTiles b{font-size:11.5pt}
+.clhmReport .rCard{background:#fff;border:1px solid ${c.line};border-radius:11pt;padding:12pt 13pt 8pt;margin:0 0 10pt;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.clhmReport .rKeep,.clhmReport .rFinding,.clhmReport .rNotice,.clhmReport figure,.clhmReport .rFacts tr,.clhmReport .rTable tr,.clhmReport .rMedia tr{page-break-inside:avoid;break-inside:avoid}
+.clhmReport h2{font:700 13pt/1.2 Helvetica,Arial,sans-serif;letter-spacing:-.2pt;margin:0 0 8pt;page-break-after:avoid;break-after:avoid}
+.clhmReport h2 span{display:inline-block;min-width:21pt;margin-right:7pt;padding:3pt 4pt;border-radius:6pt;background:${c.accent};color:#fff;font-size:9pt;text-align:center;letter-spacing:0;vertical-align:1pt}
+.clhmReport h3{font:700 8pt Helvetica,Arial,sans-serif;letter-spacing:.8pt;color:${c.accent};margin:9pt 0 5pt;page-break-after:avoid;break-after:avoid}
+.clhmReport .rFacts td{padding:5pt 9pt 6pt 0;border-top:1px solid ${c.line}}
+.clhmReport .rFacts small{display:block;font-size:7.8pt;line-height:1.3;color:${c.muted};margin-bottom:1pt}
+.clhmReport .rFacts b{font-size:10.5pt}
+.clhmReport .rFlag{color:#8a471c}
+.clhmReport .rRemark{background:${c.soft};border-radius:8pt;padding:7pt 9pt 3pt;margin:7pt 0 6pt}
+.clhmReport .rRemark b,.clhmReport .rFinding b{display:block;font-size:8pt;color:${c.accent};margin-bottom:2pt}
+.clhmReport .rFinding{background:${c.soft};border:1px solid ${c.accent};border-radius:11pt;padding:11pt 13pt 6pt;margin:0 0 10pt}
+.clhmReport .rFinding p{font-size:11.5pt;line-height:1.4}
+.clhmReport .rNotice{background:#fff0e2;color:#753a15;border-radius:9pt;padding:8pt 11pt;margin:0 0 10pt;font-weight:700;font-size:9pt}
+.clhmReport .rTable{margin:0 0 6pt}
 .clhmReport thead{display:table-header-group}
-.clhmReport .rTable th,.clhmReport .rTable td{padding:5.5pt 7pt;text-align:left;vertical-align:top;border-bottom:1px solid #d8e5e6;white-space:pre-wrap;overflow-wrap:anywhere;word-wrap:break-word}
-.clhmReport .rTable th{background:#14232b;color:#fff;font-weight:700}
-.clhmReport .rTable th:first-child{width:39%}
-.clhmReport .rTable tbody tr:nth-child(odd){background:#edf3f4}
-.clhmReport .rTable tbody tr:nth-child(even){background:#f8fafb}
-.clhmReport .rTable tr:not(.rLong),.clhmReport .rMedia tr{page-break-inside:avoid;break-inside:avoid}
-.clhmReport .rMedia td{width:50%;padding:4pt;vertical-align:top}
-.clhmReport .rHero figure img{height:174pt}
-.clhmReport figure{margin:0;background:#edf3f4;border:1px solid #d8e5e6;padding:6pt;page-break-inside:avoid;break-inside:avoid}
-.clhmReport figure img{display:block;width:100%;height:142pt;object-fit:contain;background:#fff;margin:3pt 0}
-.clhmReport figcaption{font-size:9pt;color:#48616b;word-break:break-word}
-.clhmReport .rEvidenceID{font-size:8pt;color:#00715c;font-weight:700;letter-spacing:.6pt}
+.clhmReport .rTable th{font-size:7.8pt;color:${c.muted};padding:0 8pt 4pt 0;font-weight:700}
+.clhmReport .rTable td{padding:6pt 8pt 6pt 0;border-top:1px solid ${c.line}}
+.clhmReport .rMedia td{width:50%;padding:0 4pt 8pt}
+.clhmReport .rMedia td:first-child{padding-left:0}.clhmReport .rMedia td:last-child{padding-right:0}
+.clhmReport figure{margin:0;border:1px solid ${c.line};border-radius:9pt;overflow:hidden;background:#fff}
+.clhmReport figure img{display:block;width:100%;height:158pt;object-fit:contain;background:${c.dark}}
+.clhmReport .rHero figure img{height:262pt}
+.clhmReport figcaption{font-size:8.5pt;line-height:1.35;color:${c.ink};padding:6pt 8pt 7pt}
+.clhmReport figcaption span{color:${c.accent};font-weight:700}
+.clhmReport figcaption i{display:block;font-style:normal;color:${c.muted}}
+.clhmReport .rVideo{background:${c.dark};border-color:${c.dark};margin:0 0 8pt}
+.clhmReport .rVideo img{height:236pt;background:${c.dark}}
+.clhmReport .rVideo table{margin-top:2pt}
+.clhmReport .rVideo td{padding:0 2pt 0 0}.clhmReport .rVideo td:last-child{padding:0}
+.clhmReport .rVideo td img{height:92pt}
+.clhmReport .rVideo figcaption{color:#fff;padding:8pt 10pt 9pt}
+.clhmReport .rVideo figcaption span{color:${c.bright}}.clhmReport .rVideo figcaption i{color:#c3d3d3}
+.clhmReport .rNote{color:${c.muted};font-size:8.5pt}
 .clhmReport .rNext{page-break-before:always;break-before:page}
-.clhmReport .rIdentity{page-break-inside:avoid;break-inside:avoid}
-.clhmReport .rIdentity .rTable{margin:0 0 4pt}
-.clhmReport .rTable .rLong td{word-break:break-word}
 </style>`;
 function reportChunks(value){
  const result=[];
@@ -414,86 +539,131 @@ function reportTable(headers,rows){
   return Array.from({length},(_,i)=>'<tr>'+chunks.map((c,j)=>'<td>'+esc(c[i]??(j===0?'Continued':''))+'</td>').join('')+'</tr>');
  }).join('')+'</tbody></table>';
 }
-function reportRows(rows, value='Recorded value', label='Checkpoint'){
- return reportTable([label,value],rows);
-}
 const reportValue=x=>String(x??'').trim()||'—';
 const reportNumber=(i)=>String(i).padStart(2,'0');
-function reportSection(label,body){
- return body?'<section><h2>'+esc(label)+'</h2>'+body+'</section>':'';
+const reportCard=(title,body,number='',keep=false)=>body?'<section class="rCard'+(keep?' rKeep':'')+'"><h2>'+(number?'<span>'+number+'</span>':'')+esc(title)+'</h2>'+body+'</section>':'';
+const FLAGGED=new Set(['No','Exception','Issue found','Did not hold','Leakage observed','Hold for correction']);
+/* Short answers sit three across. Written remarks get their own full-width block. */
+function reportFacts(rows){
+ const remarks=rows.filter(r=>r.remark||String(r.value).length>90),short=rows.filter(r=>!remarks.includes(r));
+ const cell=r=>r?'<td><small>'+esc(r.label)+'</small><b'+(FLAGGED.has(r.value)?' class="rFlag"':'')+'>'+esc(r.value)+'</b></td>':'<td></td>';
+ let out='';
+ for(let i=0;i<short.length;i+=3)out+='<tr>'+[0,1,2].map(j=>cell(short[i+j])).join('')+'</tr>';
+ return (out?'<table class="rFacts"><tbody>'+out+'</tbody></table>':'')+
+  remarks.filter(r=>r.value!=='—').map(r=>'<div class="rRemark"><b>'+esc(r.label)+'</b><p>'+esc(r.value)+'</p></div>').join('');
 }
-function reportLead(title,kicker,job,rev,sample,subtitle){
- return '<p class="rKicker">'+esc(kicker)+'</p><h1>'+esc(title)+'</h1><p class="rSub">E2 '+esc(reportValue(job.job))+
- ' · Disassembly revision '+esc(rev)+(subtitle?' · '+esc(subtitle):'')+'</p>'+
- (sample?'<p class="rNotice">TRAINING SAMPLE · NOT A PRODUCTION OR RELEASE RECORD</p>':'');
-}
-function reportIdentity(v){
- return '<div class="rIdentity">'+reportRows([
-  ['Customer',reportValue(v.customer)],['Unit / fleet ID',reportValue(v.unit)],['Brand / model',reportValue(v.brand)],
-  ['Cylinder type',reportValue(v.cyl)],['Equipment serial',reportValue(v.serial)],['Received',reportValue(v.received)],
-  ['Delivered by',reportValue(v.carrier)]
- ],'Recorded value','Job & equipment')+'</div>';
-}
-function reportEvidence(items,seq,hero=false){
- const cells=items.map(x=>{
-  const ref='E-'+String(++seq.n).padStart(3,'0');
-  if(!safeImage(x.url))return '<td><p class="rNote"><b>'+ref+'</b> · '+esc(x.label)+' · '+esc(x.name)+' (reference only; not embedded)</p></td>';
-  return '<td><figure><div class="rEvidenceID">'+ref+' · PHOTO EVIDENCE</div>'+
-  '<img src="'+esc(x.url)+'" alt="'+esc(x.label)+'"><figcaption>'+esc(x.label)+(x.name?' · '+esc(x.name):'')+
-  '</figcaption></figure></td>';
+const SECTION_UNIT={4:'rodUnit',5:'tubeUnit',6:'headUnit',7:'pistonUnit',8:'critUnit'};
+const ASM_UNIT={glandSpec:'glandUnit',glandActual:'glandUnit',pistonSpec:'pistonUnit',pistonActual:'pistonUnit',testTarget:'pressureUnit',retractedPressure:'pressureUnit',midPressure:'pressureUnit',extendedPressure:'pressureUnit'};
+function sectionFacts(i,v){
+ const unit=SECTION_UNIT[i];
+ return sections[i][2].filter(f=>f.id!==unit).map(f=>{
+  const value=reportValue(v[f.id]),own=/ \((.+)\)$/.exec(f.label)?.[1];
+  const shown=f.type==='number'&&value!=='—'?own??v[unit]:'';
+  return {label:own&&shown?f.label.slice(0,-own.length-3):f.label,value:value+(shown?' '+shown:''),remark:f.type==='textarea'};
  });
+}
+const stageFacts=(i,v)=>asmFields[i].filter(([id])=>!Object.values(ASM_UNIT).includes(id)&&!asmPhotos[id]).map(([id,label,type])=>{
+ const value=reportValue(v[id]);
+ return {label,value:value+(value!=='—'&&v[ASM_UNIT[id]]?' '+v[ASM_UNIT[id]]:''),remark:type==='textarea'};
+});
+function reportLead(title,kicker,job,rev,sample,subtitle){
+ const tile=(label,value)=>'<td><small>'+label+'</small><b>'+esc(reportValue(value))+'</b></td>';
+ return '<div class="rPanel"><p class="rKicker">'+esc(kicker)+'</p><h1>'+esc(title)+'</h1><p class="rSub">'+esc(reportValue(job.customer))+' · Disassembly revision '+esc(rev)+(subtitle?' · '+esc(subtitle):'')+'</p>'+
+  '<table class="rTiles"><tbody><tr>'+tile('E2 work order',job.job)+tile('Unit',job.unit)+tile('Cylinder',job.cyl)+tile('Received',job.received)+'</tr></tbody></table></div>'+
+  (sample?'<p class="rNotice">TRAINING SAMPLE · NOT A PRODUCTION OR RELEASE RECORD</p>':'');
+}
+/* Photos and videos, with one running reference per report: D for disassembly, A for assembly. */
+function reportEvidence(items,seq,hero=false){
+ const shown=items.filter(x=>safeImage(x.url)),named=items.filter(x=>!safeImage(x.url));
+ const cells=shown.map(x=>'<td><figure><img src="'+esc(x.url)+'" alt="'+esc(x.label)+'"><figcaption><span>'+seq.prefix+'-'+String(++seq.n).padStart(3,'0')+'</span> '+esc(x.label)+(x.note?'<i>'+esc(x.note)+'</i>':'')+'</figcaption></figure></td>');
  let rows='';
  for(let i=0;i<cells.length;i+=(hero?1:2))rows+='<tr>'+cells[i]+(hero?'':cells[i+1]??'<td></td>')+'</tr>';
- return rows?'<table class="rMedia'+(hero?' rHero':'')+'" role="presentation"><tbody>'+rows+'</tbody></table>':'';
+ return (rows?(hero?'':'<h3>PHOTOS</h3>')+'<table class="rMedia'+(hero?' rHero':'')+'" role="presentation"><tbody>'+rows+'</tbody></table>':'')+
+  (named.length?'<p class="rNote">Noted without a picture: '+esc(named.map(x=>x.label).join(', '))+'.</p>':'');
 }
-function styledDisassembly(x){
- const d=x.record,v=d.values,seq={n:0};
- const findings=String(v.findings??'').trim();
- const rowset=fields=>fields.map(f=>[f.label,reportValue(v[f.id])]);
- const hero=safeImage(d.photoImages?.['1-0'])?{label:'Overall as received',name:d.photos?.['1-0'],url:d.photoImages['1-0']}:null;
- const media=i=>reportEvidence(Object.entries(d.photos??{}).filter(([k])=>(k.startsWith(i+'-')||k==='video-'+i)&&!(hero&&k==='1-0')).map(([k,name])=>{
-  const label=k==='video-'+i?'Video reference':mediaNames[i]?.[Number(k.split('-')[1])]??'Inspection photo';
-  return {label,name,url:k==='video-'+i?null:d.photoImages?.[k]};
- }),seq);
- const summary=reportLead(v.cyl?v.cyl+' cylinder inspection':'Hydraulic cylinder inspection','DISASSEMBLY / INSPECTION SUMMARY',v,x.rev,sampleRecord(d),'Submitted for review')+
-  (findings?'<div class="rFinding"><b>Recorded findings &amp; recommendation</b><p>'+esc(findings)+'</p></div>':'')+reportIdentity(v)+(hero?reportEvidence([hero],seq,true):'');
- const componentSections=sections.slice(1,9).map((s,j)=>reportSection(reportNumber(j+1)+' / '+s[0],reportRows(rowset(s[2]))+media(j+1))).join('');
+function reportVideos(list,seq,label){
+ return (list??[]).map(v=>{
+  const ref=videoRef(seq.prefix,++seq.v),frames=(v.frames??[]).filter(safeImage),rest=frames.slice(1,4);
+  return '<figure class="rVideo">'+(frames[0]?'<img src="'+esc(frames[0])+'" alt="'+esc(label)+'">':'')+
+   (rest.length===3?'<table role="presentation"><tbody><tr>'+rest.map(f=>'<td><img src="'+esc(f)+'" alt=""></td>').join('')+'</tr></tbody></table>':'')+
+   '<figcaption><span>Video '+ref+'</span> '+esc(label)+', '+clock(v.seconds)+'<i>Stills from the video. The full video is kept with this report.</i></figcaption></figure>';
+ }).join('');
+}
+const videoRef=(prefix,n)=>prefix+'V-'+String(n).padStart(2,'0');
+/* Same order as the report, so a video file and its stills carry the same reference. */
+function reportVideoFiles(mode,x,a){
+ const list=(prefix,groups)=>{let n=0;return groups.flatMap(([videos,label])=>(videos??[]).map(v=>({id:v.id,name:videoRef(prefix,++n)+' '+label})))};
+ const dis=x?list('D',sections.map((s,i)=>[x.record.videos?.[i],s[0]])):[],asm=a?list('A',asmStages.map((n,i)=>[a.entry.videos?.['asm-'+i],n])):[];
+ return mode==='disassembly'?dis:mode==='assembly'?asm:[...dis,...asm];
+}
+/* Says plainly which photos are in the report and which are not. */
+function evidenceRecord(rows){
+ const count=(n,word)=>n?n+' '+word+(n>1?'s':''):'';
+ return reportCard('Photo and video record','<table class="rTable"><thead><tr><th>Section</th><th>In this report</th><th>Required photos</th></tr></thead><tbody>'+
+  rows.map(r=>'<tr><td>'+esc(r.label)+'</td><td>'+([count(r.photos,'photo'),count(r.videos,'video')].filter(Boolean).join(', ')||'None')+'</td><td>'+(r.missing.length?'<b class="rFlag">Missing: '+esc(r.missing.join(', '))+'</b>':r.required?'Complete':'None required')+'</td></tr>').join('')+'</tbody></table>');
+}
+function disassemblyRecord(x){
+ const d=x.record;
+ return sections.map((s,i)=>({label:s[0],photos:Object.keys(d.photos??{}).filter(k=>k.startsWith(i+'-')&&safeImage(d.photoImages?.[k])).length,videos:d.videos?.[i]?.length??0,
+  required:s[3],missing:(mediaNames[i]??[]).filter((_,j)=>!safeImage(d.photoImages?.[i+'-'+j]))})).filter(r=>r.required||r.photos||r.videos);
+}
+function assemblyRecord(r){
+ const e=r.entry,n=id=>(e.photoImages?.[id]??[]).filter(p=>safeImage(p.url)).length;
+ return asmStages.map((label,i)=>{const need=asmFields[i].filter(([id])=>asmPhotos[id]);
+  return {label,photos:need.reduce((t,[id])=>t+n(id),n('extra-'+i)),videos:e.videos?.['asm-'+i]?.length??0,required:need.length,missing:need.filter(([id])=>n(id)<asmPhotos[id]).map(([,l])=>l.replace(/ photos \(count\)$/,''))}}).filter(r=>r.required||r.photos||r.videos);
+}
+function attentionCard(items){
+ return items.length?reportCard('Items to look at','<table class="rTable"><tbody>'+items.map(([where,label,value])=>'<tr><td>'+esc(where)+'</td><td>'+esc(label)+'</td><td><b class="rFlag">'+esc(value)+'</b></td></tr>').join('')+'</tbody></table>','',true):'';
+}
+function styledDisassembly(x,record=true){
+ const d=x.record,v=d.values,seq={prefix:'D',n:0,v:0},findings=String(v.findings??'').trim();
+ const hero=safeImage(d.photoImages?.['1-0'])?{label:'Overall as received',note:d.photoNotes?.['1-0'],url:d.photoImages['1-0']}:null;
+ const media=i=>{let extra=0;return reportEvidence(Object.keys(d.photos??{}).filter(k=>k.startsWith(i+'-')&&!(hero&&k==='1-0')).map(k=>({
+  label:mediaNames[i]?.[Number(k.split('-')[1])]??'Extra photo '+(++extra),note:d.photoNotes?.[k],url:d.photoImages?.[k]})),seq)+reportVideos(d.videos?.[i],seq,sections[i][0])};
  const partRows=d.none?[]:Object.entries(d.parts??{}).flatMap(([k,q])=>{
   const i=Number(k),name=i===parts.length-1?String(d.other??'').trim():parts[i];
   return name&&Number.isInteger(Number(q))&&Number(q)>0?[[name,String(q)]]:[];
  });
- const partsBody=partRows.length?reportRows(partRows,'Quantity','Selected part or service'):
+ const partsBody=partRows.length?reportTable(['Selected part or service','Quantity'],partRows):
   '<p class="rNote">'+(d.none?'No replacement parts were selected; technician confirmed.':'No valid parts entries were recorded.')+'</p>';
- return summary+componentSections+reportSection('09 / Parts & repairs',partsBody)+
-  reportSection('10 / Failure & technician sign-off',reportRows(rowset(sections[10][2]).filter(([label])=>label!=='Findings and recommendation').concat(
-   [['Revision note',reportValue(x.reason)]],d.template?.fieldLabel?[[d.template.fieldLabel,reportValue(v.extra)]]:[])))+
+ const flagged=sections.flatMap((s,i)=>s[2].filter(f=>FLAGGED.has(v[f.id])).map(f=>[s[0],f.label,v[f.id]]));
+ const heroHTML=hero?reportCard('As received',reportEvidence([hero],seq,true),'',true):'';
+ const signoff=sectionFacts(10,v).filter(r=>r.label!=='Findings and recommendation').concat([{label:'Revision note',value:reportValue(x.reason)}],d.template?.fieldLabel?[{label:d.template.fieldLabel,value:reportValue(v.extra)}]:[]);
+ return reportLead(v.cyl?v.cyl+' cylinder inspection':'Hydraulic cylinder inspection','DISASSEMBLY / INSPECTION SUMMARY',v,x.rev,sampleRecord(d),'')+
+  (findings?'<div class="rFinding"><b>Findings and recommendation</b><p>'+esc(findings)+'</p></div>':'')+
+  reportCard(sections[9][0],partsBody+media(9),reportNumber(10))+attentionCard(flagged)+heroHTML+
+  sections.slice(0,9).map((s,i)=>reportCard(s[0],reportFacts(sectionFacts(i,v))+media(i),reportNumber(i+1))).join('')+
+  reportCard(sections[10][0],reportFacts(signoff)+media(10),reportNumber(11))+(record?evidenceRecord(disassemblyRecord(x)):'')+
   '<p class="rNote">Recorded measurements and findings are not a repair authorization or equipment release.</p>';
 }
-function styledAssembly(r){
- const v=r.entry.values,j=r.identity,seq={n:0};
- const partsRows=r.parts.map(l=>[l.name,l.q,reportValue(r.entry.parts[l.k]),reportValue(r.entry.notes[l.k])]);
+function styledAssembly(r,record=true){
+ const v=r.entry.values,j=r.identity,e=r.entry,seq={prefix:'A',n:0,v:0};
+ const partsRows=r.parts.map(l=>[l.name,l.q,reportValue(e.parts[l.k]),reportValue(e.notes[l.k])]);
  const status=r.outcome==='Hold for correction'?'<p class="rNotice">HOLD FOR CORRECTION · NOT RELEASED</p>':
   '<div class="rFinding"><b>Recorded QC disposition</b><p>'+esc(reportValue(r.outcome))+'</p></div>';
- return reportLead('Hydraulic Cylinder Assembly Report','ASSEMBLY / JOB RECORD',j,r.sourceRev,r.sampleData||isDemo(j),'Linked assembly report')+status+reportIdentity(j)+
-  reportSection('01 / Parts verification',partsRows.length?reportTable(['Selected part','Qty','Verification','Exception'],partsRows):
-  '<p class="rNote">No replacement parts were listed. '+(r.entry.parts.none?'Confirmed by technician.':'No confirmation recorded.')+'</p>')+
-  asmStages.map((title,i)=>reportSection(reportNumber(i+2)+' / '+title,
-   reportRows(asmFields[i].map(([id,label])=>[label,reportValue(v[id])]))+
-   reportEvidence(asmFields[i].filter(([id])=>asmPhotos[id]).flatMap(([id,label])=>(r.entry.photoImages?.[id]??[]).map(a=>({label,name:a.name,url:a.url}))),seq))).join('')+
+ const photos=i=>[...asmFields[i].filter(([id])=>asmPhotos[id]).map(([id,label])=>[id,label.replace(/ photos \(count\)$/,'')]),['extra-'+i,'Extra photo']].flatMap(([id,label])=>(e.photoImages?.[id]??[]).map((p,n)=>({label:label+' '+(n+1),note:p.note,url:p.url})));
+ const flagged=r.parts.filter(l=>FLAGGED.has(e.parts[l.k])).map(l=>['Parts verification',l.name,e.parts[l.k]]).concat(asmFields.flatMap((f,i)=>f.filter(([id])=>FLAGGED.has(v[id])).map(([id,label])=>[asmStages[i],label,v[id]])));
+ return reportLead('Hydraulic Cylinder Assembly Report','ASSEMBLY / JOB RECORD',j,r.sourceRev,r.sampleData||isDemo(j),'Linked assembly report')+status+attentionCard(flagged)+
+  reportCard('Parts verification',partsRows.length?reportTable(['Selected part','Qty','Verification','Exception'],partsRows):
+  '<p class="rNote">No replacement parts were listed. '+(e.parts.none?'Confirmed by technician.':'No confirmation recorded.')+'</p>',reportNumber(1))+
+  asmStages.map((title,i)=>reportCard(title,reportFacts(stageFacts(i,v))+reportEvidence(photos(i),seq)+reportVideos(e.videos?.['asm-'+i],seq,title),reportNumber(i+2))).join('')+
+  (record?evidenceRecord(assemblyRecord(r)):'')+
   '<p class="rNote">Torque, pressure and QC entries are technician-recorded. This report does not independently authorize release.</p>';
 }
-function styledReport(mode,x,a){
+function styledReport(mode,x,a,brand='clhm'){
  let result;
  if(mode==='disassembly')result=styledDisassembly(x);
  if(mode==='assembly')result=styledAssembly(a);
  if(mode==='package'){
   const j=a.identity;
-  result=reportLead('Complete cylinder job package','COMBINED / JOB RECORD',j,x.rev,sampleRecord(x.record),'Disassembly and linked assembly')+
-   reportIdentity(j)+reportSection('Package contents',reportRows([['01','Disassembly inspection · revision '+x.rev],
-    ['02','Assembly and QC · linked to revision '+a.sourceRev]],'Included report','Section'))+
-   '<div class="rNext">'+styledDisassembly(x)+'</div><div class="rNext">'+styledAssembly(a)+'</div>';
+  result=reportLead('Complete cylinder job package','COMBINED / JOB RECORD',j,x.rev,sampleRecord(x.record),'Teardown to reassembly')+
+   '<div class="rFinding"><b>Recorded QC disposition</b><p>'+esc(reportValue(a.outcome))+'</p></div>'+
+   reportCard('What is in this package',reportTable(['Part','Contents','Signed by'],[['1','Disassembly inspection, revision '+x.rev,reportValue(x.record.values.tech)],
+    ['2','Assembly, pressure test and QC',[a.entry.values.tech,a.entry.values.qcBy].filter(Boolean).join(', ')||'—']]),'',true)+
+   evidenceRecord([...disassemblyRecord(x),...assemblyRecord(a)])+
+   '<div class="rNext">'+styledDisassembly(x,false)+'</div><div class="rNext">'+styledAssembly(a,false)+'</div>';
  }
- return result?reportStyles+'<article class="clhmReport">'+result+'</article>':'';
+ return result?reportStyles(REPORT_BRANDS[brand])+'<article class="clhmReport">'+result+'</article>':'';
 }
 
 const canShare=()=>!!window.webkit?.messageHandlers?.shareCylinderIQ;
@@ -528,8 +698,8 @@ function printDocuments(mode,purpose="print",fromShopQueue=false){
    if(pendingArchive[key])return;
    pendingArchive[key]={mode,export:purpose!=='archive'};
    try{window.webkit.messageHandlers.archiveCylinderIQ.postMessage({
-     html:$('print').innerHTML, archivalIdentityHTML, exportToFiles:purpose!=='archive', emailOnSubmit:purpose==='submit', editorSnapshot:JSON.stringify({...data,archived:{...data.archived,[key]:true}}), sourceID:data.localID, key, kind:mode, revision:source.rev, job,
-     arrival:v.received, cylinderType:v.cyl, unit:v.unit, customer:v.customer, serial:v.serial, isSample:sampleRecord(source.record)
+     html:$('print').innerHTML, archivalIdentityHTML, exportToFiles:purpose!=='archive', emailOnSubmit:purpose==='submit', editorSnapshot:encodeSnapshot({...data,archived:{...data.archived,[key]:true}}), sourceID:data.localID, key, kind:mode, revision:source.rev, job,
+     arrival:v.received, cylinderType:v.cyl, unit:v.unit, customer:v.customer, serial:v.serial, isSample:sampleRecord(source.record), videos:reportVideoFiles(mode,source,a)
    });}catch{window.archiveCylinderIQResult(key,false)}
  }else if(purpose==='share'&&canShare())window.webkit.messageHandlers.shareCylinderIQ.postMessage($('print').innerHTML);
  else window.print();
@@ -546,7 +716,7 @@ window.archiveCylinderIQResult=(key,ok)=>{
   // The snapshot was persisted before requesting the PDF. On relaunch a missing
   // acknowledgement is safe to replay with the same revision ID in native storage.
   if(ok&&!save()){delete data.archived[key];shopArchiveError=mode;banner='Archive receipt could not be saved locally. Retry report saving.';render();return}
-  if(ok){shopArchiveError='';syncShopStage();shopArchiveDrain();if(!shopArchiveError)banner='Saved '+shopReportNames[mode]+' to Reports on this device.';}
+  if(ok){shopArchiveError='';if(shopEmailMode===mode)shopEmailMode='';syncShopStage();shopArchiveDrain();if(!shopArchiveError)banner='Saved '+shopReportNames[mode]+' to Reports on this device.';}
   else{shopArchiveError=mode;banner='Could not save '+shopReportNames[mode]+'. Your submission is kept on this device. Tap Retry report saving.';}
   render();return;
  }
@@ -565,8 +735,8 @@ window.assemblyCheckpointResult=(key,ok)=>{
  view='home';review=false;index=0;assemblyStep=0;banner='Assembly draft saved. Reopen it from Reports when you are ready.';scrollTop();render();
 };
 window.reopenCylinderInspection=(encoded,assembly=false)=>{
- if(typeof encoded!=='string'||encoded.length>9*1024*1024)return;
- let restored;try{restored=JSON.parse(encoded)}catch{return}
+ if(typeof encoded!=='string'||encoded.length>24*1024*1024)return;
+ let restored;try{restored=decodeSnapshot(encoded)}catch{return}
  if(!restored?.localID||!Array.isArray(restored.revisions)||!restored.revisions.length||!restored.values||!restored.photos||!restored.parts)return;
  if(restored.localID===data.localID&&locked()&&currentInspection().rev>=restored.revisions.at(-1).rev){
   if(assembly)openAssembly();else{view='form';review=true;banner='This inspection is already open. Your current progress was kept.';}
@@ -581,7 +751,7 @@ window.reopenCylinderInspection=(encoded,assembly=false)=>{
  data=restored;data.editing=false;view='form';review=true;index=0;pendingArchive={};
  banner='Latest saved revision reopened. Edit & resubmit creates a new revision; older PDFs stay in Reports.';
  if(assembly)openAssembly();
- save();render();
+ save();render();void adoptPhotos();
 };
 window.startCylinderFromMonday=(fields)=>{
  if(shopTest()||!fields||typeof fields.job!=='string'||!/^[0-9]{5}(-[0-9]{2})?$/.test(fields.job))return;
@@ -622,7 +792,7 @@ const readShop=()=>{
 const shopRow=job=>readShop().find(v=>v.job===job);
 const saveShop=rows=>{try{localStorage.setItem(SHOP,JSON.stringify(rows));return true}catch{return false}};
 const draftKey=j=>'shop-draft:'+j;
-const shopDraft=job=>{try{const v=JSON.parse(localStorage.getItem(draftKey(job)));return v?.data?.values?.job===job&&Array.isArray(v.data.revisions)&&!v.data.revisions.length?v:null}catch{return null}};
+const shopDraft=job=>{try{const v=unpack(localStorage.getItem(draftKey(job)));return v?.data?.values?.job===job&&Array.isArray(v.data.revisions)&&!v.data.revisions.length?v:null}catch{return null}};
 const requiredIntake=['customer','unit','serial','brand','cyl','received','carrier'];
 function shopStage(stage) {
  if(!shopTest()||!shopId(data.values.job)||!Object.hasOwn(stageLabels,stage))return false;
@@ -640,14 +810,18 @@ function shopReportModes(){
 }
 const shopReportKey=mode=>data.localID+':'+mode+':'+currentInspection()?.rev;
 const shopMissingReports=()=>shopReportModes().filter(mode=>!data.archived?.[shopReportKey(mode)]);
-function shopArchiveDrain(exportMode=''){
+let shopEmailMode='';
+/* A finished assembly goes out as the complete package. A QC hold goes out as the assembly report. */
+const assemblyEmailMode=()=>latestAssembly()?.outcome==='Meets recorded QC criteria'?'package':'assembly';
+function shopArchiveDrain(emailMode){
+ if(emailMode)shopEmailMode=emailMode;
  const next=shopMissingReports()[0];
  if(!next||!insideApp()||shopArchiveError||pendingFor(data.localID+':'))return;
- printDocuments(next,next===exportMode?'submit':'archive',true);
+ printDocuments(next,next===shopEmailMode?'submit':'archive',true);
 }
 function shopReportQueue(){
  const modes=shopReportModes();
- return '<h2>Local report queue</h2><p>Saved to Reports on this device. Once an email sender is set up, submitting also emails that PDF to your default recipients. Reports shows what was sent.</p>'+
+ return '<h2>Local report queue</h2><p>Saved to Reports on this device. Once an email sender is set up, submitting the disassembly emails that report, and finishing the assembly emails the complete package. Reports shows what was sent.</p>'+
   (modes.length?'<ul>'+modes.map(mode=>{
     const key=shopReportKey(mode);
     const label=data.archived?.[key]?'Saved on device':pendingArchive[key]?'Saving…':shopArchiveError===mode?'Needs retry':'Waiting to save';
@@ -665,12 +839,12 @@ function syncShopStage(){
 function exitLocalShop(){
  const old=data;data=blank();
  if(!save()){data=old;return false}
- pendingArchive={};shopArchiveError='';index=0;review=false;view='home';hold=false;scrollTop();return true;
+ pendingArchive={};shopArchiveError='';shopEmailMode='';index=0;review=false;view='home';hold=false;scrollTop();return true;
 }
 function parkShopInspection(){
  if(!shopTest()||!hasDraft()||locked()||data.editing||!shopId(data.values.job))return;
  const job=data.values.job;
- try {localStorage.setItem(draftKey(job),JSON.stringify({data,index}));}
+ try {localStorage.setItem(draftKey(job),pack({data,index}));}
  catch {banner='Not enough local space to park this draft. It is still open.';return}
  if(!shopStage('disassembly')||!exitLocalShop()){banner='Draft kept. Could not return to the work queue.';return}
  banner='Disassembly draft saved on this device.';
@@ -769,7 +943,7 @@ function renderShop(){
   '<header class="shopHero"><div><div class="overline">CAROL LAKE HYDRAULICS &amp; MACHINING</div><h1>Shop overview</h1>'+
   '<p>One job record from intake to signed-off assembly and report export.</p></div>'+
   '<div class="shopHeroActions"><span class="shopOffline">OFFLINE PRACTICE</span>'+btn('New intake','shopIntake','primary')+'</div></header>'+
-  '<p class="shopBoundary">Fictional jobs only. Reports are saved on this device. Nothing is emailed or posted automatically.</p>'+next+
+  '<p class="shopBoundary">Fictional jobs only. Reports are saved on this device. Once an email sender is set up, each submitted stage is also emailed.</p>'+next+
   '<section aria-label="Job counts" class="shopMetrics">'+metric('all','Total jobs','This iPhone or iPad')+
    metric('inspect','Intake & inspection','Received or in disassembly')+metric('handoff','Parts & assembly','Inspection to assembly')+
    metric('hold','QC hold','Needs correction')+metric('filed','Completed reports','Saved job records')+'</section>'+
@@ -788,10 +962,15 @@ function act(a){
  else if(cmd==='shopAdd'&&shopTest()){newShopIntake()}
  else if(cmd==='shopOpen'&&shopTest()){openShop(arg)}
  else if(cmd==='shopPark'&&shopTest()){parkShopInspection()}
- else if(cmd==='shopRetry'&&shopTest()&&shopArchiveError){const failed=shopArchiveError;shopArchiveError='';banner='Retrying local report save…';shopArchiveDrain(failed==='package'?'':failed);}
+ else if(cmd==='shopRetry'&&shopTest()&&shopArchiveError){shopArchiveError='';banner='Retrying local report save…';shopArchiveDrain();}
  else if(cmd==='shopPartsHold'&&shopTest()&&locked()&&shopRow(data.values.job)?.stage==='ready'){if(!shopStage('parts'))banner='Could not save the parts hold locally.'}
  else if(cmd==='shopClearParts'&&shopTest()&&locked()&&shopRow(data.values.job)?.stage==='parts'){if(!shopStage('ready'))banner='Could not clear the parts hold locally.'}
  else if(cmd==='shopReturn'&&shopTest()&&locked()){if(assemblyDraftOpen()||pendingFor(data.localID+':')||shopMissingReports().length)banner='Finish saving submitted reports or pause assembly before switching jobs.';else if(!exitLocalShop())banner='Could not return to the queue. The current job is still open.';}
+ else if(cmd==='markup'){openMarkup(arg);return}
+ else if(cmd==='dropPhoto'){const slot=photoSlot(arg);if(slot?.open()&&window.confirm('Remove this photo?'))slot.drop()}
+ else if(cmd==='video'){const [key,source]=arg.split('~');requestVideo(key,source)}
+ else if(cmd==='playVideo'){window.webkit?.messageHandlers?.videoCylinderIQ?.postMessage({action:'play',id:arg});return}
+ else if(cmd==='dropVideo'){const [key,id]=arg.split('~'),asm=key.startsWith('asm-'),owner=asm?data.assembly:data;if(owner?.videos?.[key]&&!(asm?isAsmSaveLocked():locked())&&window.confirm('Remove this video?'))owner.videos[key]=owner.videos[key].filter(v=>v.id!==id)}
  else if(cmd==='shareDis')printDocuments('disassembly','share');
  else if(cmd==='shareAsm')printDocuments('assembly','share');
  else if(cmd==='sharePackage')printDocuments('package','share');
@@ -814,7 +993,7 @@ function act(a){
   if(!data.archived?.[sourceID+':disassembly:'+x.rev]){banner='Save the submitted disassembly PDF before pausing assembly.';render();return}
   data.assembly.stage=assemblyStep;
   const key=sourceID+':'+x.rev;pendingAssemblyDraft=key;pendingAssemblyAction='save';
-  window.webkit.messageHandlers.checkpointCylinderIQ.postMessage({key,sourceID,job,revision:x.rev,isSample:sampleRecord(x.record),action:'save',snapshot:JSON.stringify(data)});
+  window.webkit.messageHandlers.checkpointCylinderIQ.postMessage({key,sourceID,job,revision:x.rev,isSample:sampleRecord(x.record),action:'save',snapshot:encodeSnapshot(data)});
   banner='Saving this draft on the device…';
  }
  else if(cmd==='discardAsm'&&assemblyMatches()&&!isAsmSaveLocked()){if(pendingAssemblyDraft)return;if(!window.confirm('Discard the unfinished assembly report? The submitted disassembly report is kept.'))return;if(canPauseAssembly()){const x=currentInspection(),sourceID=data.localID,key=sourceID+':'+x.rev;if(data.archived?.[sourceID+':disassembly:'+x.rev]){pendingAssemblyDraft=key;pendingAssemblyAction='discard';window.webkit.messageHandlers.checkpointCylinderIQ.postMessage({key,sourceID,job:String(x.record.values.job??'').trim(),revision:x.rev,isSample:sampleRecord(x.record),action:'discard'});render();return;}}data.assembly=null;view='form';review=true;banner='Assembly draft discarded. The disassembly report is unchanged.'}
@@ -825,8 +1004,8 @@ function act(a){
   if(insideApp()&&latestAssembly()&&latestAssembly()!==before){
    if(shopTest()){
     if(!save()){data=previous;banner='Could not save the submission on this device. Your assembly draft is still open. Free storage and try again.';}
-    else shopArchiveDrain('assembly');
-   }else{printDocuments('assembly','submit');if(latestAssembly().outcome==='Meets recorded QC criteria')printDocuments('package','archive')}
+    else shopArchiveDrain(assemblyEmailMode());
+   }else{const mode=assemblyEmailMode();printDocuments('assembly',mode==='assembly'?'submit':'archive');if(mode==='package')printDocuments('package','submit')}
   }
  }
  else if(cmd==='exportDis'){printDocuments('disassembly','export')}
@@ -856,10 +1035,10 @@ function act(a){
  else if(cmd==='review'){view='form';review=true;scrollTop()}
  else if(cmd==='fix'){const issue=allIssues()[+arg];if(!issue)return;if(issue.i!==11)go(issue.i);render();$(issue.id)?.focus();return}
  else if(cmd==='sampleAll'){if(!data.revisions.length){sample();view='form';banner='Sample loaded with three deliberate gaps.'}}
- else if(cmd==='sample'&&!locked()){if(data.photos[arg]){delete data.photos[arg];if(data.photoImages)delete data.photoImages[arg]}else if(!insideApp()||sampleRecord(data))data.photos[arg]='Sample photo · '+mediaNames[index][+arg.split('-')[1]];if(urlMap[arg])URL.revokeObjectURL(urlMap[arg]);delete urlMap[arg]}
+ else if(cmd==='sample'&&!locked()){if(data.photos[arg]){photoSlot('d~'+arg).drop()}else if(!insideApp()||sampleRecord(data))data.photos[arg]='Sample photo · '+mediaNames[index][+arg.split('-')[1]];if(urlMap[arg])URL.revokeObjectURL(urlMap[arg]);delete urlMap[arg]}
  else if(cmd==='newJob'&&insideApp()&&locked()){if(assemblyDraftOpen()||pendingFor(data.localID+':')||!data.archived?.[data.localID+':disassembly:'+currentInspection().rev]){banner='Finish the assembly draft or finish saving this inspection before starting another job.';render();return}if(!window.confirm('Close this job and start a different one? PDFs saved in Reports are kept.'))return;data=blank();pendingArchive={};view='manual';manualNumber='';banner='';index=0;review=false;hold=false}
  else if(cmd==='reset'){if(!window.confirm(insideApp()?'Discard this draft? Archived PDFs are not removed.':'Reset only this browser’s demo?'))return;Object.values(asmMedia).flat().forEach(a=>URL.revokeObjectURL(a.url));asmMedia={};Object.values(urlMap).forEach(x=>URL.revokeObjectURL(x));urlMap={};data=blank();index=0;review=false;view='home';hold=false}
- else if(cmd==='submit'&&!locked()&&!allIssues().length){view='form';review=true;const wasEditing=data.editing;const {values,parts,photos,none,other,sampleData,photoImages}=data;if(insideApp()&&!/^[0-9]{5}(-[0-9]{2})?$/.test(String(values.job??'').trim())){banner='Enter the exact E2 job number before submitting.';render();return}data.revisions.push({rev:data.revisions.length+1,reason:data.reason||'Initial submission',record:JSON.parse(JSON.stringify({values,parts,photos,none,other,sampleData,photoImages,template:data.draftTemplate})),monday:hold||!isDemo(values)?'Needs job match':'Simulated filed'});data.editing=false;banner=insideApp()?'Inspection recorded. Saving the PDF to Reports…':'Demo revision recorded. No external upload occurred.';
+ else if(cmd==='submit'&&!locked()&&!allIssues().length){view='form';review=true;const wasEditing=data.editing;const {values,parts,photos,none,other,sampleData,photoImages,photoNotes,videos}=data;if(insideApp()&&!/^[0-9]{5}(-[0-9]{2})?$/.test(String(values.job??'').trim())){banner='Enter the exact E2 job number before submitting.';render();return}data.revisions.push({rev:data.revisions.length+1,reason:data.reason||'Initial submission',record:snapshot({values,parts,photos,none,other,sampleData,photoImages,photoNotes,videos,template:data.draftTemplate}),monday:hold||!isDemo(values)?'Needs job match':'Simulated filed'});data.editing=false;banner=insideApp()?'Inspection recorded. Saving the PDF to Reports…':'Demo revision recorded. No external upload occurred.';
   if(shopTest()){
    if(!save()){data.revisions.pop();data.editing=wasEditing;banner='Could not save the submission on this device. Your draft is still open. Free storage and try again.';}
    else{shopStage('disassembly');shopArchiveDrain('disassembly');}
@@ -870,7 +1049,7 @@ function act(a){
  else if(cmd==='print')printDocuments('disassembly');
  save();render();
 }
-function safeImage(url){return typeof url==='string'&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(url)&&url.length<=120000}
+function safeImage(url){return typeof url==='string'&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(url)&&url.length<=400000}
 function localEvidenceJPEG(f){
  return new Promise((resolve,reject)=>{
   if(!f.type.startsWith('image/')||f.size>24_000_000){reject(Error('Unsupported photo'));return}
@@ -881,11 +1060,11 @@ function localEvidenceJPEG(f){
     const size=Math.max(img.naturalWidth,img.naturalHeight);
     if(!size||size>18000)throw Error('Unsupported photo size');
     const c=document.createElement('canvas'),ct=c.getContext('2d');
-    for(const max of [800,640,480]){
+    for(const max of [1400,1200,1000,800]){
      const scale=Math.min(1,max/size);c.width=Math.max(1,Math.round(img.naturalWidth*scale));c.height=Math.max(1,Math.round(img.naturalHeight*scale));
      ct.fillStyle='#ffffff';ct.fillRect(0,0,c.width,c.height);ct.drawImage(img,0,0,c.width,c.height);
-     const dataURL=c.toDataURL('image/jpeg',0.66);
-     if(safeImage(dataURL)){resolve(dataURL);return}
+     const dataURL=c.toDataURL('image/jpeg',0.76);
+     if(safeImage(dataURL)&&dataURL.length<=330000){resolve(dataURL);return}
     }
     reject(Error('Photo exceeds size limit'));
    }catch(e){reject(e)}finally{URL.revokeObjectURL(url)}
@@ -895,36 +1074,116 @@ function localEvidenceJPEG(f){
 }
 async function storeEvidence(target,field,files,assembly){
  try{
-  const photos=await Promise.all(files.map(async f=>({name:f.name.slice(0,100),url:await localEvidenceJPEG(f)})));
+  const photos=[];
+  for(const f of files){const url=await localEvidenceJPEG(f);await keepPhoto(url);photos.push({name:f.name.slice(0,100),url})}
   if((assembly&&pendingAssemblyDraft)||target!==(assembly?data.assembly:data)||(assembly?isAsmSaveLocked():locked()))return;
-  target.photoImages??={};const prior=target.photoImages[field],old=assembly?target.values[field]:target.photos[field];
-  target.photoImages[field]=assembly?photos:photos[0].url;
-  if(assembly)target.values[field]=String(photos.length);else target.photos[field]='Photo · '+photos[0].name;
-  if(!save()){
-   if(prior)target.photoImages[field]=prior;else delete target.photoImages[field];
-   if(assembly){if(old!==undefined)target.values[field]=old;else delete target.values[field]}
-   else if(old!==undefined)target.photos[field]=old;else delete target.photos[field];
-   banner='Could not save the photo on this device. Try a smaller image.';
-  }else{banner='Photo evidence saved on this device.'}
+  if(!photoRoom(photos.reduce((n,p)=>n+p.url.length,0))){banner='This job has reached its photo limit. Remove a photo before adding another.';render();return}
+  const before=pack({photos:target.photos,photoImages:target.photoImages,photoMarks:target.photoMarks,values:target.values});
+  target.photoImages??={};
+  if(assembly){
+   const list=target.photoImages[field]=[...(target.photoImages[field]??[]),...photos];
+   if(asmPhotos[field])target.values[field]=String(list.length);
+  }else if(field.endsWith('-x')){
+   let n=1;for(const p of photos){while(target.photos[field+n]!==undefined)n++;target.photos[field+n]='Photo · '+p.name;target.photoImages[field+n]=p.url}
+  }else{target.photos[field]='Photo · '+photos[0].name;target.photoImages[field]=photos[0].url;if(target.photoMarks)delete target.photoMarks[field]}
+  if(!save()){Object.assign(target,unpack(before));banner='Could not save the photo on this device. Free some storage and try again.'}
+  else banner=photos.length>1?photos.length+' photos saved on this device.':'Photo saved on this device.';
  }catch{banner='Could not read this photo. Try a JPEG or PNG image.'}
  render();
+}
+/* Native code records or picks the clip, shrinks it, keeps the file and returns stills. */
+function requestVideo(key,source){
+ const owner=key.startsWith('asm-')?data.assembly:data;
+ if(pendingVideo||!owner)return;
+ pendingVideo={id:newLocalID(),key,owner};
+ try{window.webkit.messageHandlers.videoCylinderIQ.postMessage({action:'add',id:pendingVideo.id,source})}catch{pendingVideo=null}
+}
+window.cylinderVideoResult=async(id,result,problem)=>{
+ if(pendingVideo?.id!==id)return;
+ const {key,owner}=pendingVideo,assembly=key.startsWith('asm-');pendingVideo=null;
+ const usable=result&&owner===(assembly?data.assembly:data)&&!(assembly?isAsmSaveLocked():locked());
+ if(usable){
+  const frames=(result.frames??[]).filter(safeImage);
+  for(const f of frames)await keepPhoto(f);
+  const videos=owner.videos??={},list=videos[key]??=[];
+  list.push({id,seconds:Number(result.seconds)||0,frames});
+  if(!save()){list.pop();banner='Could not save the video on this device.'}else banner='Video saved on this device.';
+ }else banner=problem||'';
+ render();
+};
+/* Photo markup. Shapes are kept separately, so the original photo can always be edited again. */
+const MARK_COLOURS={Red:'#e5232f',Yellow:'#ffd21f',White:'#ffffff'};
+function drawMarks(ct,w,h,marks){
+ const base=Math.max(w,h)/150;ct.lineCap=ct.lineJoin='round';
+ const stroke=(m,path)=>{for(const [style,width] of [['rgba(0,0,0,.55)',base*1.75],[m.colour,base]]){ct.strokeStyle=style;ct.lineWidth=width;ct.beginPath();path();ct.stroke()}};
+ for(const m of marks){
+  const pts=m.points.map(([x,y])=>[x*w,y*h]),[a,b]=[pts[0],pts.at(-1)];
+  if(m.tool==='circle')stroke(m,()=>ct.ellipse((a[0]+b[0])/2,(a[1]+b[1])/2,Math.abs(a[0]-b[0])/2,Math.abs(a[1]-b[1])/2,0,0,Math.PI*2));
+  else if(m.tool==='arrow'){const t=Math.atan2(b[1]-a[1],b[0]-a[0]),n=base*6;stroke(m,()=>{ct.moveTo(...a);ct.lineTo(...b);for(const d of [-.5,.5]){ct.moveTo(...b);ct.lineTo(b[0]-n*Math.cos(t+d),b[1]-n*Math.sin(t+d))}})}
+  else if(m.tool==='draw')stroke(m,()=>{ct.moveTo(...a);pts.forEach(p=>ct.lineTo(...p))});
+  else if(m.tool==='text'){
+   const size=base*6.5;ct.font='700 '+size+'px -apple-system,Helvetica,Arial,sans-serif';ct.textBaseline='middle';
+   const width=ct.measureText(m.text).width+size,x=Math.max(0,Math.min(a[0],w-width)),y=Math.max(size*.8,Math.min(a[1],h-size*.8));
+   ct.fillStyle='rgba(16,27,34,.86)';ct.fillRect(x,y-size*.8,width,size*1.6);ct.fillStyle=m.colour;ct.fillText(m.text,x+size/2,y);
+  }
+ }
+}
+function openMarkup(ref){
+ const slot=photoSlot(ref);if(!slot?.open()||!safeImage(slot.url))return;
+ const original=slot.mark?.original??slot.url,marks=snapshot(slot.mark?.marks??[]),img=new Image();
+ let tool='circle',colour='Red',live=null;
+ const box=document.createElement('div');box.className='markup';box.setAttribute('role','dialog');box.setAttribute('aria-modal','true');box.setAttribute('aria-label','Mark up photo');
+ const choice=(kind,name,label)=>'<button type="button" data-'+kind+'="'+name+'">'+label+'</button>';
+ box.innerHTML='<div class="markupBar"><div>'+choice('tool','circle','Circle')+choice('tool','arrow','Arrow')+choice('tool','draw','Draw')+choice('tool','text','Label')+'</div><div>'+Object.keys(MARK_COLOURS).map(c=>choice('colour',c,'<i style="background:'+MARK_COLOURS[c]+'"></i>'+c)).join('')+'</div><div><button type="button" data-do="undo">Undo</button><button type="button" data-do="cancel">Cancel</button><button type="button" class="primary" data-do="save">Save</button></div></div><div class="markupLabel"><input maxlength="40" aria-label="Label text" placeholder="Type a label, then tap the photo"></div><div class="markupStage"><canvas></canvas></div>';
+ const canvas=box.querySelector('canvas'),ct=canvas.getContext('2d'),text=box.querySelector('input'),shell=document.querySelector('.shell');
+ const paint=()=>{ct.drawImage(img,0,0);drawMarks(ct,canvas.width,canvas.height,live?[...marks,live]:marks)};
+ const sync=()=>{box.querySelectorAll('[data-tool],[data-colour]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tool===tool||b.dataset.colour===colour));box.querySelector('.markupLabel').hidden=tool!=='text';box.querySelector('[data-do=undo]').disabled=!marks.length};
+ const close=()=>{box.remove();if(shell)shell.inert=false};
+ const at=e=>{const r=canvas.getBoundingClientRect();return [(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height].map(v=>Math.max(0,Math.min(1,v)))};
+ canvas.addEventListener('pointerdown',e=>{
+  if(live)return;e.preventDefault();
+  if(tool==='text'){const label=text.value.trim();if(!label){text.focus();return}marks.push({tool,colour:MARK_COLOURS[colour],text:label,points:[at(e)]});text.value='';paint();sync();return}
+  try{canvas.setPointerCapture(e.pointerId)}catch{}
+  live={tool,colour:MARK_COLOURS[colour],points:[at(e)]};
+ });
+ canvas.addEventListener('pointermove',e=>{if(!live)return;if(live.tool==='draw')live.points.push(at(e));else live.points[1]=at(e);paint()});
+ const finish=()=>{if(!live)return;const [a,b]=[live.points[0],live.points.at(-1)];if(live.points.length>1&&(live.tool==='draw'||Math.hypot(a[0]-b[0],a[1]-b[1])>.015))marks.push(live);live=null;paint();sync()};
+ canvas.addEventListener('pointerup',finish);canvas.addEventListener('pointercancel',()=>{live=null;paint()});
+ box.addEventListener('click',async e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.tool){tool=b.dataset.tool;sync()}else if(b.dataset.colour){colour=b.dataset.colour;sync()}
+  else if(b.dataset.do==='undo'){marks.pop();paint();sync()}
+  else if(b.dataset.do==='cancel')close();
+  else if(b.dataset.do==='save'){
+   live=null;paint();let url=original;
+   if(marks.length){for(const q of [.8,.7,.55]){url=canvas.toDataURL('image/jpeg',q);if(safeImage(url))break}}
+   if(!safeImage(url)||!photoRoom(url.length)){close();banner='The marked-up photo is too large to save.';render();return}
+   await keepPhoto(url);close();
+   if(slot.open()){slot.set(url,marks.length?{original,marks}:null);banner=save()?'Markup saved.':'Could not save the markup on this device.'}
+   render();
+  }
+ });
+ img.onload=()=>{canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;paint();sync();document.body.append(box);if(shell)shell.inert=true};
+ img.src=original;
 }
 document.addEventListener('click',e=>{const b=e.target.closest('button[data-act]');if(b&&!b.disabled)act(b.dataset.act)});
 document.addEventListener('change',e=>{
  const t=e.target,d=t.dataset;if(view==='assembly'&&pendingAssemblyDraft)return;if(t.id==='asmPicker'){act('asstep:'+t.value);return}
- if(view==='assembly'&&!isAsmSaveLocked()&&assemblyMatches()){if(d.asmphoto!==undefined){const fs=Array.from(t.files||[]).filter(f=>f.type.startsWith('image/')).slice(0,8);if(!fs.length)return;if(insideApp()){void storeEvidence(data.assembly,d.asmphoto,fs,true);return}const k=data.assembly.sourceRev+':'+d.asmphoto;(asmMedia[k]||[]).forEach(a=>URL.revokeObjectURL(a.url));asmMedia[k]=fs.map(f=>({name:f.name,url:URL.createObjectURL(f)}));data.assembly.values[d.asmphoto]=String(fs.length);save();render();return}if(d.aspart!==undefined){data.assembly.parts[d.aspart]=t.value;save();render();return}if(d.asnone!==undefined){data.assembly.parts.none=t.checked;save();return}}
+ if(view==='assembly'&&!isAsmSaveLocked()&&assemblyMatches()){if(d.asmphoto!==undefined){const fs=Array.from(t.files||[]).filter(f=>f.type.startsWith('image/')).slice(0,8);if(!fs.length)return;if(insideApp()||d.asmphoto.startsWith('extra-')){void storeEvidence(data.assembly,d.asmphoto,fs,true);return}const k=data.assembly.sourceRev+':'+d.asmphoto;(asmMedia[k]||[]).forEach(a=>URL.revokeObjectURL(a.url));asmMedia[k]=fs.map(f=>({name:f.name,url:URL.createObjectURL(f)}));data.assembly.values[d.asmphoto]=String(fs.length);save();render();return}if(d.aspart!==undefined){data.assembly.parts[d.aspart]=t.value;save();render();return}if(d.asnone!==undefined){data.assembly.parts.none=t.checked;save();return}}
  if(t.id==='shop-filter'&&shopTest()){act('shopFilter:'+t.value);$('shop-filter')?.focus();return}
  if(t.id==='stepPicker'){act(t.value==='home'?'home':t.value==='review'?'review':'go:'+t.value);return}if(t.id==='hold'){hold=t.checked;return} if(locked())return;
  if(d.fault!==undefined){data.values['seen_'+d.fault]=t.checked}
  else if(d.part!==undefined){if(t.checked&&!data.none)data.parts[d.part]='';else delete data.parts[d.part]}
  else if(d.none!==undefined){data.none=t.checked;if(t.checked){data.parts={};data.other=''}}
+ else if(d.mediaExtra!==undefined){const fs=Array.from(t.files||[]).filter(f=>f.type.startsWith('image/')).slice(0,8);if(fs.length)void storeEvidence(data,d.mediaExtra+'-x',fs,false);return}
  else if(d.media&&t.files[0]){const f=t.files[0],type=d.media.startsWith('video-')?'video/':'image/';if(!f.type.startsWith(type)){banner='Choose a supported '+type.slice(0,-1)+' file.'}else if(insideApp()&&type==='image/'){void storeEvidence(data,d.media,[f],false);return}else{if(urlMap[d.media])URL.revokeObjectURL(urlMap[d.media]);urlMap[d.media]=URL.createObjectURL(f);data.photos[d.media]='Session attachment · '+f.name}}
  else if(d.val===undefined&&d.qty===undefined&&d.reason===undefined&&d.other===undefined)return;
  save();if(d.fault!==undefined||d.part!==undefined||d.none!==undefined||d.media)render();
 });
-document.addEventListener('input',e=>{const t=e.target,d=t.dataset;if(view==='assembly'&&pendingAssemblyDraft)return;if(view==='assembly'&&!isAsmSaveLocked()&&assemblyMatches()){if(d.asmvalue!==undefined){data.assembly.values[d.asmvalue]=t.value;save();return}if(d.asnote!==undefined){data.assembly.notes[d.asnote]=t.value;save();return}}
+document.addEventListener('input',e=>{const t=e.target,d=t.dataset;if(view==='assembly'&&pendingAssemblyDraft)return;if(d.photonote!==undefined){const slot=photoSlot(d.photonote);if(slot?.open()){slot.setNote(t.value.slice(0,140));save()}return}if(view==='assembly'&&!isAsmSaveLocked()&&assemblyMatches()){if(d.asmvalue!==undefined){data.assembly.values[d.asmvalue]=t.value;save();return}if(d.asnote!==undefined){data.assembly.notes[d.asnote]=t.value;save();return}}
  if(d.shopQuery!==undefined&&shopTest()&&view==='home'){shopQuery=t.value.slice(0,120);const results=$('shop-results');if(results)results.innerHTML=renderShopRows();return}
  if(d.manual!==undefined){manualNumber=t.value;return}if(locked()||(insideApp()&&d.val==='job'&&(shopTest()||data.revisions.length)))return;if(d.val!==undefined)data.values[d.val]=t.value;else if(d.qty!==undefined)data.parts[d.qty]=t.value;else if(d.other!==undefined)data.other=t.value;else if(d.reason!==undefined)data.reason=t.value;else return;save();if(!review&&prior[index]&&d.val!==undefined){const a=$('comparison');if(a)a.innerHTML=comparison(index)}if(d.val==='priorJob'){const state=$('priorState');if(state)state.textContent=priorState(data.values);const open=document.querySelector('[data-act="prior"]');if(open)open.disabled=!priorMatches(data.values)}if(review){const b=document.querySelector('[data-act="submit"]');if(b)b.disabled=!!allIssues().length}});
+function start(){
 if(taggedRoute())view='scan';
 if(shopTest()&&hasDraft()&&locked()){
  syncShopStage();
@@ -937,4 +1196,7 @@ if(shopTest()&&hasDraft()&&locked()){
  }
 }
 render();
+}
+if(typeof indexedDB==='undefined')start();
+else Promise.race([loadPhotos(),new Promise(done=>setTimeout(done,5000))]).catch(()=>{}).then(()=>{loadSaved();start();void adoptPhotos()});
 </script></html>

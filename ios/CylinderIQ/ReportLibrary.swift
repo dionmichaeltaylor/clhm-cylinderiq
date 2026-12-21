@@ -1,3 +1,4 @@
+import AVKit
 import CryptoKit
 import Foundation
 import PDFKit
@@ -82,6 +83,12 @@ struct ArchivedReport: Codable, Identifiable, Hashable {
     }
 }
 
+/// A video kept next to the report it belongs to. The name matches its reference in the PDF.
+struct ArchivedVideo: Codable, Hashable, Identifiable {
+    let id: String
+    let name: String
+}
+
 /// Uses a separate directory per immutable revision; a rename publishes both PDF and
 /// metadata together. Nothing is uploaded, shared, or placed into iCloud by this store.
 @MainActor
@@ -97,7 +104,8 @@ final class ReportArchiveStore: ObservableObject {
     private let pdfName = "report.pdf"
     private let workbenchName = "inspection.json"
     private let assemblyDraftName = "assembly-draft.json"
-    private let maxSnapshotBytes = 9 * 1024 * 1024
+    static let maxSnapshotBytes = 24 * 1024 * 1024
+    private let videosName = "videos.json"
     private let maximumBytes = 32 * 1024 * 1024
     private let maximumPages = 250
 
@@ -134,7 +142,8 @@ final class ReportArchiveStore: ObservableObject {
     }
 
     @discardableResult
-    func archive(pdf: Data, metadata: ArchivedReport.Metadata, editableSnapshot: Data? = nil) throws -> ArchivedReport {
+    func archive(pdf: Data, metadata: ArchivedReport.Metadata, editableSnapshot: Data? = nil,
+                 videos: [ArchivedVideo] = []) throws -> ArchivedReport {
         let id = try identity(for: metadata)
         let root = try directory()
         let destination = root.appendingPathComponent(id, isDirectory: true)
@@ -161,10 +170,19 @@ final class ReportArchiveStore: ObservableObject {
                                   attributes: [.protectionKey: FileProtectionType.complete])
         defer { try? files.removeItem(at: stage) }
         try pdf.write(to: stage.appendingPathComponent(pdfName), options: [.atomic, .completeFileProtection])
-        if let snapshot = editableSnapshot, snapshot.count <= maxSnapshotBytes,
+        if let snapshot = editableSnapshot, snapshot.count <= Self.maxSnapshotBytes,
            (try? JSONSerialization.jsonObject(with: snapshot)) is [String:Any] {
             try snapshot.write(to: stage.appendingPathComponent(workbenchName),
                                options: [.atomic, .completeFileProtection])
+        }
+        let kept = try videos.filter { video in
+            guard let source = videoURL(video.id) else { return false }
+            try files.copyItem(at: source, to: stage.appendingPathComponent(video.id + ".mp4"))
+            return true
+        }
+        if !kept.isEmpty {
+            try JSONEncoder().encode(kept).write(to: stage.appendingPathComponent(videosName),
+                                                 options: [.atomic, .completeFileProtection])
         }
         let manifest = try JSONEncoder().encode(entry)
         try manifest.write(to: stage.appendingPathComponent(manifestName),
@@ -172,6 +190,35 @@ final class ReportArchiveStore: ObservableObject {
         try files.moveItem(at: stage, to: destination)
         reports = sort(reports.filter { $0.id != entry.id } + [entry])
         return entry
+    }
+
+    private static func validVideoID(_ id: String) -> Bool {
+        (8...64).contains(id.utf8.count) && id.range(of: "^[A-Za-z0-9-]+$", options: .regularExpression) != nil
+    }
+
+    /// Clips recorded for an open inspection. Hidden, so it is never read as a report.
+    func newVideoURL(_ id: String) throws -> URL {
+        guard Self.validVideoID(id) else { throw ArchiveError.invalidIdentity }
+        let folder = try directory().appendingPathComponent(".videos", isDirectory: true)
+        try files.createDirectory(at: folder, withIntermediateDirectories: true,
+                                  attributes: [.protectionKey: FileProtectionType.complete])
+        return folder.appendingPathComponent(id + ".mp4")
+    }
+
+    func videoURL(_ id: String) -> URL? {
+        guard Self.validVideoID(id), let root = try? directory() else { return nil }
+        let folders = [".videos"] + reports.map(\.id)
+        return folders.map { root.appendingPathComponent($0, isDirectory: true).appendingPathComponent(id + ".mp4") }
+            .first { files.fileExists(atPath: $0.path) }
+    }
+
+    func videos(for report: ArchivedReport) -> [(video: ArchivedVideo, url: URL)] {
+        guard Self.validID(report.id), let root = try? directory() else { return [] }
+        let folder = root.appendingPathComponent(report.id, isDirectory: true)
+        guard let data = try? Data(contentsOf: folder.appendingPathComponent(videosName)),
+              let list = try? JSONDecoder().decode([ArchivedVideo].self, from: data) else { return [] }
+        return list.filter { Self.validVideoID($0.id) }.map { ($0, folder.appendingPathComponent($0.id + ".mp4")) }
+            .filter { files.fileExists(atPath: $0.1.path) }
     }
 
     /// Reload validates archive directories and skips corrupt entries without deleting them.
@@ -236,7 +283,7 @@ final class ReportArchiveStore: ObservableObject {
     }
 
     func writeAssemblyDraft(_ json: String, job: String, sourceID: String, revision: Int, sample: Bool) throws {
-        guard !json.isEmpty, json.utf8.count <= maxSnapshotBytes else { throw ArchiveError.unreadableRecord }
+        guard !json.isEmpty, json.utf8.count <= Self.maxSnapshotBytes else { throw ArchiveError.unreadableRecord }
         let bytes = Data(json.utf8)
         guard let state = (try? JSONSerialization.jsonObject(with: bytes)) as? [String: Any],
               state["localID"] as? String == sourceID, state["editing"] as? Bool != true,
@@ -258,7 +305,7 @@ final class ReportArchiveStore: ObservableObject {
     private func snapshotText(at url: URL) -> String? {
         guard let v = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
               v.isRegularFile == true, v.isSymbolicLink != true,
-              let n = v.fileSize, n > 0, n <= maxSnapshotBytes,
+              let n = v.fileSize, n > 0, n <= Self.maxSnapshotBytes,
               let bytes = try? Data(contentsOf: url), bytes.count == n else { return nil }
         return String(data: bytes, encoding: .utf8)
     }
@@ -483,6 +530,11 @@ private struct ArchivedReportView: View {
     @ObservedObject var store: ReportArchiveStore
     let canDeliver: Bool
     let onResume: ((String, Bool) -> Void)?
+    private struct PlayingVideo: Identifiable {
+        let id: String
+        let url: URL
+    }
+    @State private var playing: PlayingVideo?
     @State private var resumeError = false
     @State private var isExporting = false
     @State private var exportDocument: SavedReportExportDocument?
@@ -569,6 +621,19 @@ private struct ArchivedReportView: View {
                 if canDeliver && !report.metadata.isSample {
                     NavigationLink("File and email internally") { ArchivedReportDeliveryView(report: report, url: url) }
                         .padding(.horizontal).padding(.bottom, 8)
+                }
+                let videos = store.videos(for: report)
+                if !videos.isEmpty {
+                    ScrollView(.horizontal) {
+                        HStack {
+                            ForEach(videos, id: \.video.id) { item in
+                                Button { playing = PlayingVideo(id: item.video.id, url: item.url) } label: {
+                                    Label(item.video.name, systemImage: "play.rectangle")
+                                }.buttonStyle(.bordered)
+                            }
+                        }.padding(.horizontal).padding(.bottom, 8)
+                    }
+                    .sheet(item: $playing) { video in VideoPlayer(player: AVPlayer(url: video.url)).ignoresSafeArea() }
                 }
                 SavedPDFView(url: url)
                     .id(url)

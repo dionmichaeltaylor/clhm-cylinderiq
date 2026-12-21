@@ -12,7 +12,7 @@ concurrency:
 jobs:
   build:
     runs-on: macos-15
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - name: Verify browser workflow
@@ -41,6 +41,14 @@ jobs:
           test -f "$app/Assets.car"
           if [[ "$GITHUB_RUN_NUMBER" -lt 10000 ]]; then test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Info.plist")" = "$GITHUB_RUN_NUMBER"; fi
           unzip -t build/CylinderIQ-unsigned.ipa
+      - name: Draw the real report pages for review
+        run: bash ios/tests/render-report.sh
+      - name: Save report pages
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Report-Pages
+          path: build/report-pages
+          retention-days: 7
       - name: Save unsigned artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

@@ -87,11 +87,21 @@ final class ReportSender: ObservableObject {
         let previous = record
         do {
             let pdf = try store.pdfDataForExport(of: report)
+            var attachments = [MailAttachment(name: report.exportFilename, type: .pdf, data: pdf)]
+            var room = Self.maximumBytes - pdf.count, attached: [String] = [], left: [String] = []
+            for item in store.videos(for: report) {
+                if let data = try? Data(contentsOf: item.url), data.count <= room {
+                    room -= data.count
+                    attached.append(item.video.name)
+                    attachments.append(MailAttachment(name: item.video.name, type: .video, data: data))
+                } else { left.append(item.video.name) }
+            }
             // Written first: if the app is closed mid-send, reopening shows it as unconfirmed.
             set(EmailRecord(state: .sending, date: Date(), recipients: recipients), report)
             try await DirectMailer.send(OutgoingMail(recipients: recipients, subject: report.emailSubject,
-                                                     body: report.emailBody, attachment: pdf,
-                                                     filename: report.exportFilename), from: account)
+                                                     body: report.emailText(attached: attached, left: left),
+                                                     html: report.emailHTML(attached: attached, left: left),
+                                                     attachments: attachments), from: account)
             set(EmailRecord(state: .sent, date: Date(), recipients: recipients), report)
         } catch {
             problem = error.localizedDescription
@@ -111,15 +121,60 @@ private extension ArchivedReport {
          "Rev \(metadata.revision)"].compactMap { $0 }.joined(separator: " | ")
     }
 
-    var emailBody: String {
-        var lines = [metadata.isSample ? "Fictional test report. Do not use for production.\n" : nil,
-                     "The \(metadata.kind.title.lowercased()) PDF is attached.\n",
-                     jobLabel, "Revision: \(metadata.revision)"].compactMap { $0 }
-        for (label, value) in [("Customer", metadata.customer), ("Unit", metadata.unit), ("Serial", metadata.serial),
-                               ("Cylinder", metadata.cylinderType), ("Arrival", metadata.arrival)] {
-            if let value { lines.append(label + ": " + value) }
+    private var emailFacts: [(String, String)] {
+        [("E2 work order", metadata.job), ("Revision", String(metadata.revision)), ("Customer", metadata.customer),
+         ("Unit", metadata.unit), ("Serial", metadata.serial), ("Cylinder", metadata.cylinderType),
+         ("Received", metadata.arrival)].compactMap { label, value in value.map { (label, $0) } }
+    }
+
+    private var emailIntro: String {
+        switch metadata.kind {
+        case .disassembly: return "The teardown inspection is complete. The report is attached."
+        case .assembly: return "The assembly report is attached."
+        case .package: return "The job is complete. The full package, from teardown to reassembly, is attached."
         }
-        return lines.joined(separator: "\n") + "\n\nSent from Carol Lake Inspects."
+    }
+
+    private func emailVideoNote(attached: [String], left: [String]) -> String? {
+        let parts = [attached.isEmpty ? nil : "Videos attached: " + attached.joined(separator: ", ") + ".",
+                     left.isEmpty ? nil : "Too large to email, kept with the report in the app: " + left.joined(separator: ", ") + "."]
+        let text = parts.compactMap { $0 }.joined(separator: " ")
+        return text.isEmpty ? nil : text
+    }
+
+    private var sampleNote: String? { metadata.isSample ? "Fictional test report. Do not use for production." : nil }
+
+    func emailText(attached: [String], left: [String]) -> String {
+        ([sampleNote, emailIntro].compactMap { $0 } + [emailFacts.map { "\($0): \($1)" }.joined(separator: "\n")]
+            + [emailVideoNote(attached: attached, left: left)].compactMap { $0 }
+            + ["Sent from Carol Lake Inspects."]).joined(separator: "\n\n")
+    }
+
+    /// Tables and inline styles only, because mail apps ignore most other layout.
+    func emailHTML(attached: [String], left: [String]) -> String {
+        let safe = MailText.htmlSafe
+        let rows = emailFacts.map {
+            "<tr><td style=\"padding:9px 16px 9px 0;border-top:1px solid #d2dfe0;color:#4a6269;font-size:13px\">\(safe($0))</td>"
+                + "<td style=\"padding:9px 0;border-top:1px solid #d2dfe0;color:#152e38;font-size:15px;font-weight:bold\">\(safe($1))</td></tr>"
+        }.joined()
+        let note = { (text: String, style: String) in
+            "<p style=\"margin:0 0 16px;padding:10px 12px;border-radius:8px;font-size:13px;\(style)\">\(safe(text))</p>"
+        }
+        return """
+        <!doctype html><html><body style="margin:0;background:#edf4f4;font-family:Helvetica,Arial,sans-serif">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#edf4f4"><tr><td align="center" style="padding:20px 10px">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:14px;overflow:hidden">
+        <tr><td bgcolor="#14232b" style="padding:22px 24px;border-bottom:4px solid #00735e;color:#ffffff">
+        <div style="font-size:12px;font-weight:bold;color:#a0ebd4">Carol Lake Hydraulics &amp; Machining</div>
+        <div style="font-size:24px;font-weight:bold;padding-top:6px">\(safe(metadata.kind.title))</div></td></tr>
+        <tr><td style="padding:22px 24px;color:#152e38">
+        \(sampleNote.map { note($0, "background:#fff0e2;color:#753a15;font-weight:bold") } ?? "")
+        <p style="margin:0 0 16px;font-size:16px;line-height:1.5">\(safe(emailIntro))</p>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 16px">\(rows)</table>
+        \(emailVideoNote(attached: attached, left: left).map { note($0, "background:#e4f1ed;color:#152e38") } ?? "")
+        <p style="margin:0;font-size:12px;color:#4a6269">Sent from Carol Lake Inspects.</p>
+        </td></tr></table></td></tr></table></body></html>
+        """
     }
 }
 

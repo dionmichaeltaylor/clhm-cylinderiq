@@ -27,8 +27,15 @@ struct OutgoingMail {
     let recipients: [String]
     let subject: String
     let body: String
-    var attachment: Data? = nil
-    var filename = "Report.pdf"
+    var html: String? = nil
+    var attachments: [MailAttachment] = []
+}
+
+struct MailAttachment {
+    enum Kind: String { case pdf = "application/pdf", video = "video/mp4" }
+    let name: String
+    let type: Kind
+    let data: Data
 }
 
 enum MailFailure: LocalizedError, Equatable {
@@ -71,6 +78,10 @@ enum MailText {
         formatter.timeZone = TimeZone(identifier: "UTC")
         formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss Z"
         let domain = account.address.split(separator: "@").last.map(String.init) ?? "localhost"
+        func part(_ type: String, _ data: Data, disposition: String? = nil) -> [String] {
+            ["Content-Type: " + type, "Content-Transfer-Encoding: base64"]
+                + (disposition.map { ["Content-Disposition: " + $0] } ?? []) + ["", wrapped(data)]
+        }
         var lines = [
             "From: Carol Lake Inspects <\(account.address)>",
             "To: " + mail.recipients.joined(separator: ",\r\n "),
@@ -80,25 +91,28 @@ enum MailText {
             "MIME-Version: 1.0",
             "Content-Type: multipart/mixed; boundary=\"\(boundary)\"",
             "",
-            "--" + boundary,
-            "Content-Type: text/plain; charset=utf-8",
-            "Content-Transfer-Encoding: base64",
-            "",
-            wrapped(Data(mail.body.utf8))
+            "--" + boundary
         ]
-        if let attachment = mail.attachment {
-            let name = safeFilename(mail.filename)
-            lines += [
-                "--" + boundary,
-                "Content-Type: application/pdf; name=\"\(name)\"",
-                "Content-Transfer-Encoding: base64",
-                "Content-Disposition: attachment; filename=\"\(name)\"",
-                "",
-                wrapped(attachment)
-            ]
+        if let html = mail.html {
+            // Mail apps show the designed version; plain text stays available for the rest.
+            let inner = boundary + "-text"
+            lines += ["Content-Type: multipart/alternative; boundary=\"\(inner)\"", "", "--" + inner]
+                + part("text/plain; charset=utf-8", Data(mail.body.utf8)) + ["--" + inner]
+                + part("text/html; charset=utf-8", Data(html.utf8)) + ["--" + inner + "--"]
+        } else {
+            lines += part("text/plain; charset=utf-8", Data(mail.body.utf8))
+        }
+        for file in mail.attachments {
+            let name = safeFilename(file.name, type: file.type)
+            lines += ["--" + boundary] + part("\(file.type.rawValue); name=\"\(name)\"", file.data,
+                                              disposition: "attachment; filename=\"\(name)\"")
         }
         lines += ["--" + boundary + "--", ""]
         return Data(lines.joined(separator: "\r\n").utf8)
+    }
+
+    static func htmlSafe(_ value: String) -> String {
+        [("&", "&amp;"), ("<", "&lt;"), (">", "&gt;"), ("\"", "&quot;")].reduce(value) { $0.replacingOccurrences(of: $1.0, with: $1.1) }
     }
 
     private static func wrapped(_ data: Data) -> String {
@@ -120,11 +134,12 @@ enum MailText {
         return words.map { "=?utf-8?B?" + Data($0.utf8).base64EncodedString() + "?=" }.joined(separator: "\r\n ")
     }
 
-    static func safeFilename(_ value: String) -> String {
+    static func safeFilename(_ value: String, type: MailAttachment.Kind) -> String {
         let clean = String(value.prefix(120).map { character -> Character in
             character.isASCII && (character.isLetter || character.isNumber || " ._-".contains(character)) ? character : "-"
         })
-        return clean.lowercased().hasSuffix(".pdf") ? clean : clean + ".pdf"
+        let ending = type == .pdf ? ".pdf" : ".mp4"
+        return clean.lowercased().hasSuffix(ending) ? clean : clean + ending
     }
 }
 

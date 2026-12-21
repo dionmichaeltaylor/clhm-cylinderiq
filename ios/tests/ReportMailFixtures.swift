@@ -10,7 +10,9 @@ struct ReportMailFixtures {
     static func outcome(_ people: [String], password: String = "right", port: UInt16 = 2525) async -> MailFailure? {
         let account = MailAccount(address: "sender@example.com", password: password, host: "127.0.0.1", port: port)
         let mail = OutgoingMail(recipients: people, subject: "Inspection", body: "Attached.",
-                                attachment: Data(repeating: 0x41, count: 3_000_000), filename: "Job 91001-01 - Rev 1")
+                                html: "<p>Attached.</p>",
+                                attachments: [MailAttachment(name: "Job 91001-01 - Rev 1", type: .pdf, data: Data(repeating: 0x41, count: 3_000_000)),
+                                              MailAttachment(name: "DV-01 Rod inspection", type: .video, data: Data(repeating: 0x42, count: 1000))])
         do { try await DirectMailer.send(mail, from: account, parameters: .tcp); return nil }
         catch { return error as? MailFailure ?? .notSent("unexpected \(error)") }
     }
@@ -27,7 +29,7 @@ struct ReportMailFixtures {
         check(!MailText.isAddress("a@example.com\n"), "trailing newline")
         check(!MailText.header("Job\r\nBcc: x@example.com").contains("\n"), "subject injection")
         check(MailText.header("Vérin").hasPrefix("=?utf-8?B?"), "accented subject")
-        check(MailText.safeFilename("Job \"1\"/é\r\n") == "Job -1----.pdf", "filename")
+        check(MailText.safeFilename("Job \"1\"/é\r\n", type: .pdf) == "Job -1----.pdf", "filename")
         let google = MailAccount(address: "x@gmail.com", password: "abcd efgh", host: "smtp.gmail.com")
         check(google.loginPassword == "abcdefgh", "app password spaces")
 

@@ -34,7 +34,7 @@ private enum InspectionDivision: String, CaseIterable, Identifiable, Decodable, 
     var symbol: String { self == .clmw ? "gearshape.2" : "wrench.and.screwdriver" }
     var accent: Color {
         switch self {
-        case .clmw: return Color(red: 0.58, green: 0.77, blue: 0.98)
+        case .clmw: return Color(red: 0.95, green: 0.40, blue: 0.48)
         case .clhm: return Color(red: 0.48, green: 0.89, blue: 0.77)
         }
     }
@@ -509,7 +509,7 @@ private struct DivisionWorkspace: View {
                 }
             }
             if isPreview || emailsOnSubmit {
-                Label((isPreview ? "Practice data only. " : "") + (emailsOnSubmit ? "Submit emails the PDF to your default recipients."
+                Label((isPreview ? "Practice data only. " : "") + (emailsOnSubmit ? "Each submitted stage is emailed to your default recipients."
                        : "Reports stay on this device until you email one."), systemImage: emailsOnSubmit ? "paperplane" : "eye")
                     .font(.caption).foregroundStyle(.white.opacity(0.78)).padding(.bottom, 8)
             }
@@ -563,6 +563,7 @@ private struct CylinderWorkbench: UIViewRepresentable {
         bridge.add(context.coordinator, name: "printCylinderIQ")
         bridge.add(context.coordinator, name: "archiveCylinderIQ")
         bridge.add(context.coordinator, name: "checkpointCylinderIQ")
+        bridge.add(context.coordinator, name: "videoCylinderIQ")
         if localShop {
             bridge.add(context.coordinator, name: "openShopReport")
             bridge.addUserScript(WKUserScript(source: "Object.defineProperty(window, 'localShopTest', { value: true })",
@@ -627,6 +628,7 @@ private struct CylinderWorkbench: UIViewRepresentable {
         view.configuration.userContentController.removeScriptMessageHandler(forName: "printCylinderIQ")
         view.configuration.userContentController.removeScriptMessageHandler(forName: "archiveCylinderIQ")
         view.configuration.userContentController.removeScriptMessageHandler(forName: "checkpointCylinderIQ")
+        view.configuration.userContentController.removeScriptMessageHandler(forName: "videoCylinderIQ")
         view.configuration.userContentController.removeScriptMessageHandler(forName: "openShopReport")
         view.stopLoading()
         view.uiDelegate = nil
@@ -663,87 +665,6 @@ private struct CylinderWorkbench: UIViewRepresentable {
             catch { onExportFailure() }
         }
 
-        private class PDFPages: UIPrintPageRenderer {
-            private static let ink = UIColor(red: 20.0/255.0, green: 35.0/255.0, blue: 43.0/255.0, alpha: 1)
-            private static let teal = UIColor(red: 0, green: 113.0/255.0, blue: 92.0/255.0, alpha: 1)
-            private static let muted = UIColor(red: 72.0/255.0, green: 97.0/255.0, blue: 107.0/255.0, alpha: 1)
-            private static let logo = UIImage(named: "CarolLakeHydraulicsMachiningLogo")
-            let reference: String
-            let subtitle: String
-            let sample: Bool
-            var pageTotal = 1
-
-            init(reference: String, subtitle: String, sample: Bool) {
-                self.reference = reference
-                self.subtitle = subtitle
-                self.sample = sample
-                super.init()
-            }
-
-            override var paperRect: CGRect { CGRect(x: 0, y: 0, width: 612, height: 792) }
-            override var printableRect: CGRect { CGRect(x: 42, y: 112, width: 528, height: 621) }
-
-            override func drawPage(at pageIndex: Int, in printableRect: CGRect) {
-                super.drawPage(at: pageIndex, in: printableRect)
-                Self.ink.setFill()
-                UIRectFill(CGRect(x: 0, y: 0, width: 612, height: 86))
-                Self.teal.setFill()
-                UIRectFill(CGRect(x: 0, y: 86, width: 612, height: 3))
-                if let logo = Self.logo {
-                    UIColor.black.setFill()
-                    UIRectFill(CGRect(x: 42, y: 17, width: 120, height: 48))
-                    logo.draw(in: CGRect(x: 42, y: 17, width: 120, height: 48))
-                } else {
-                    label("CLHM", x: 42, y: 30, size: 18, colour: .white)
-                }
-                label("CAROL LAKE INSPECTS", x: 175, y: 23, size: 15, colour: .white)
-                label(subtitle, x: 176, y: 48, size: 9, colour: UIColor(red: 0.70, green: 0.83, blue: 0.85, alpha: 1))
-                label(reference, x: 570, y: 24, size: 9, colour: .white, right: true)
-                if sample {
-                    label("SHOP TEST / TRAINING", x: 570, y: 48, size: 8, colour: UIColor(red: 0.49, green: 0.89, blue: 0.78, alpha: 1), right: true)
-                }
-                UIColor(red: 0.84, green: 0.90, blue: 0.90, alpha: 1).setFill()
-                UIRectFill(CGRect(x: 42, y: 744, width: 528, height: 1))
-                label(sample ? "SAMPLE DATA  •  NOT A PRODUCTION OR RELEASE RECORD" : "CLHM INSPECTION RECORD  •  NOT AN INDEPENDENT RELEASE AUTHORIZATION",
-                      x: 42, y: 755, size: 7.5, colour: Self.muted)
-                label(String(format: "%02ld / %02ld", pageIndex + 1, pageTotal),
-                      x: 570, y: 753, size: 10, colour: Self.teal, right: true)
-            }
-
-            private func label(_ value: String, x: CGFloat, y: CGFloat, size: CGFloat, colour: UIColor, right: Bool = false) {
-                let ns = value as NSString
-                let attrs: [NSAttributedString.Key: Any] = [.font: UIFont.boldSystemFont(ofSize: size), .foregroundColor: colour]
-                ns.draw(at: CGPoint(x: right ? x - ns.size(withAttributes: attrs).width : x, y: y), withAttributes: attrs)
-            }
-        }
-
-        private func renderReportPDF(_ markup: String, job: String, kind: String, revision: Int, sample: Bool) -> Data? {
-            let type: String
-            switch kind {
-            case "disassembly": type = "HYDRAULIC CYLINDER INSPECTION"
-            case "assembly": type = "HYDRAULIC CYLINDER ASSEMBLY"
-            case "package": type = "COMPLETE CYLINDER JOB PACKAGE"
-            default: return nil
-            }
-            let formatter = UIMarkupTextPrintFormatter(markupText: """
-                <!doctype html><html><head><meta charset="utf-8"><style>
-                html,body{margin:0;padding:0;background:white;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-                </style></head><body>\(markup)</body></html>
-                """)
-            let pages = PDFPages(reference: "E2 \(job)  /  REV \(revision)", subtitle: type, sample: sample)
-            pages.addPrintFormatter(formatter, startingAtPageAt: 0)
-            let count = pages.numberOfPages
-            guard (1...100).contains(count) else { return nil }
-            pages.pageTotal = count
-            pages.prepare(forDrawingPages: NSRange(location: 0, length: count))
-            return UIGraphicsPDFRenderer(bounds: pages.paperRect).pdfData { context in
-                for page in 0..<count {
-                    context.beginPage()
-                    pages.drawPage(at: page, in: pages.paperRect)
-                }
-            }
-        }
-
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
             guard let target = action.request.url else { decisionHandler(.cancel); return }
             if target.absoluteString == "about:blank" { decisionHandler(.allow); return }
@@ -758,7 +679,7 @@ private struct CylinderWorkbench: UIViewRepresentable {
                 view.callAsyncJavaScript("window.archiveCylinderIQResult(key, saved)", arguments: ["key":key,"saved":saved],
                                          in: nil, in: .page, completionHandler: nil)
             }
-            guard let html = payload["html"] as? String, !html.isEmpty, html.utf8.count < 16_000_000,
+            guard let html = payload["html"] as? String, !html.isEmpty, html.utf8.count < 24_000_000,
                   let kindName = payload["kind"] as? String, let kind = ArchivedReport.Kind(rawValue: kindName),
                   let revision = payload["revision"] as? Int, revision > 0,
                   let job = payload["job"] as? String, let source = payload["sourceID"] as? String,
@@ -770,7 +691,7 @@ private struct CylinderWorkbench: UIViewRepresentable {
             let submitted = payload["emailOnSubmit"] as? Bool == true
             // Match legacy exports by their original normalized record markup, not the new design.
             guard let identityMarkup = payload["archivalIdentityHTML"] as? String,
-                  !identityMarkup.isEmpty, identityMarkup.utf8.count < 16_000_000 else { finish(false); return }
+                  !identityMarkup.isEmpty, identityMarkup.utf8.count < 24_000_000 else { finish(false); return }
             let hash = SHA256.hash(data: Data(identityMarkup.utf8)).map { String(format: "%02x", $0) }.joined()
             let meta = ArchivedReport.Metadata(job:job,kind:kind,revision:revision,
                 arrival:payload["arrival"] as? String,cylinderType:payload["cylinderType"] as? String,
@@ -783,11 +704,15 @@ private struct CylinderWorkbench: UIViewRepresentable {
                     return
                 }
             } catch { finish(false); return }
-            guard let pdf = renderReportPDF(html, job: job, kind: kindName, revision: revision,
+            guard let pdf = ReportPDF.render(html, job: job, kind: kindName, revision: revision,
                                             sample: meta.isSample) else { finish(false); return }
-            let snapshot = (payload["editorSnapshot"] as? String).flatMap { $0.utf8.count <= 9 * 1024 * 1024 ? Data($0.utf8) : nil }
+            let snapshot = (payload["editorSnapshot"] as? String).flatMap { $0.utf8.count <= ReportArchiveStore.maxSnapshotBytes ? Data($0.utf8) : nil }
             do {
-                let report = try archiveStore.archive(pdf: pdf, metadata: meta, editableSnapshot: snapshot)
+                let videos = (payload["videos"] as? [[String: Any]] ?? []).compactMap { row -> ArchivedVideo? in
+                    guard let id = row["id"] as? String, let name = row["name"] as? String else { return nil }
+                    return ArchivedVideo(id: id, name: name)
+                }
+                let report = try archiveStore.archive(pdf: pdf, metadata: meta, editableSnapshot: snapshot, videos: videos)
                 finish(true)
                 finishPDF(report, export: export, submitted: submitted)
             } catch { finish(false) }
@@ -816,6 +741,35 @@ private struct CylinderWorkbench: UIViewRepresentable {
                                      in: nil, in: .page, completionHandler: nil)
         }
 
+        private var videoPicker: ReportVideoPicker?
+
+        private func handleVideo(_ payload: [String: Any], view: WKWebView) {
+            guard let id = payload["id"] as? String, let presenter = view.window?.rootViewController else { return }
+            if payload["action"] as? String == "play" {
+                if let url = archiveStore.videoURL(id) { presenter.playVideo(url) }
+                return
+            }
+            func reply(_ result: Any, _ problem: String) {
+                videoPicker = nil
+                view.callAsyncJavaScript("window.cylinderVideoResult(id, result, problem)",
+                                         arguments: ["id": id, "result": result, "problem": problem],
+                                         in: nil, in: .page, completionHandler: nil)
+            }
+            guard payload["action"] as? String == "add", videoPicker == nil,
+                  let destination = try? archiveStore.newVideoURL(id) else {
+                reply(NSNull(), "The video could not be added."); return
+            }
+            let picker = ReportVideoPicker(destination: destination) { outcome in
+                switch outcome {
+                case .saved(let clip): reply(["seconds": clip.seconds, "frames": clip.frames], "")
+                case .cancelled: reply(NSNull(), "")
+                case .failed(let problem): reply(NSNull(), problem)
+                }
+            }
+            videoPicker = picker
+            picker.start(camera: payload["source"] as? String == "camera", from: presenter.topmost)
+        }
+
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
             guard message.frameInfo.isMainFrame, let source = message.frameInfo.request.url,
                   source.isFileURL, source.lastPathComponent == "index.html",
@@ -826,6 +780,10 @@ private struct CylinderWorkbench: UIViewRepresentable {
             }
             if message.name == "checkpointCylinderIQ", let payload = message.body as? [String: Any], let view = reportWebView {
                 checkpointAssembly(payload, view: view)
+                return
+            }
+            if message.name == "videoCylinderIQ", let payload = message.body as? [String: Any], let view = reportWebView {
+                handleVideo(payload, view: view)
                 return
             }
             if localShop, message.name == "openShopReport", let p = message.body as? [String: Any],
@@ -843,12 +801,12 @@ private struct CylinderWorkbench: UIViewRepresentable {
                 return
             }
             guard !sampleOnly, message.name == "printCylinderIQ", let request = message.body as? [String: Any],
-                  let html = request["html"] as? String, html.utf8.count < 16_000_000,
+                  let html = request["html"] as? String, html.utf8.count < 24_000_000,
                   let job = request["job"] as? String,
                   job.range(of: #"^[0-9]{5}(-[0-9]{2})?$"#, options: .regularExpression) != nil,
                   let kind = request["kind"] as? String, let revision = request["revision"] as? Int,
                   (1...1_000_000).contains(revision),
-                  let pdf = renderReportPDF(html, job: job, kind: kind, revision: revision,
+                  let pdf = ReportPDF.render(html, job: job, kind: kind, revision: revision,
                                             sample: localShop || request["sample"] as? Bool == true) else { return }
             let printer = UIPrintInteractionController.shared
             let info = UIPrintInfo(dictionary: nil)

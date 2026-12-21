@@ -220,10 +220,10 @@ assert.match(nodes.main.innerHTML,/Finish the assembly draft/);
 run("act('assembly');act('discardAsm');act('assembly');act('sampleAsm');act('submitAsm')");
 const pkg=archives.at(-1), asm=archives.at(-2);
 assert.equal(asm.kind,'assembly');
-assert.equal(asm.exportToFiles,true);
+assert.equal(asm.exportToFiles,false);
 assert.equal(pkg.kind,'package');
-assert.equal(pkg.exportToFiles,false);
-assert.equal(asm.emailOnSubmit,true);assert.equal(pkg.emailOnSubmit,false);
+assert.equal(pkg.exportToFiles,true);
+assert.equal(asm.emailOnSubmit,false);assert.equal(pkg.emailOnSubmit,true); // the finished job emails the whole package
 assert.equal(asm.job,dis.job);
 assert.equal(asm.revision,dis.revision);
 assert.match(pkg.html,/Complete cylinder job package/);
@@ -315,7 +315,7 @@ assert.deepEqual([testOpens.at(-1).job,testOpens.at(-1).assembly],['91001-01',tr
 shop("window.reopenCylinderInspection("+JSON.stringify(paused.snapshot)+",true);act('submitAsm')");
 const tasm=testArchives.at(-1);
 assert.equal(tasm.kind,'assembly');
-assert.equal(tasm.exportToFiles,true);
+assert.equal(tasm.exportToFiles,false);
 assert.equal(testArchives.filter(p=>p.kind==='package').length,0);
 const ack=(p,ok)=>shop("window.archiveCylinderIQResult("+JSON.stringify(p.key)+","+ok+")");
 ack(tasm,false);
@@ -325,11 +325,10 @@ shop("act('shopReturn')");
 assert.equal(shop('data.values.job'),'91001-01');
 shop("act('shopRetry')");
 assert.equal(testArchives.at(-1).key,tasm.key);
-assert.equal(testArchives.at(-1).emailOnSubmit,true); // a submission retried by the employee still emails
 ack(tasm,true);
 const tpack=testArchives.at(-1);
 assert.equal(tpack.kind,'package');
-assert.equal(tpack.exportToFiles,false);assert.equal(tpack.emailOnSubmit,false);
+assert.equal(tpack.exportToFiles,true);assert.equal(tpack.emailOnSubmit,true); // still emails after a retried save
 assert.equal(tpack.sourceID,tdis.sourceID);
 assert.equal(tpack.job,tdis.job);
 assert.equal(JSON.parse(tpack.editorSnapshot).archived[tasm.key],true);
@@ -386,6 +385,22 @@ assert.doesNotMatch(revised,/Gland bushing|example\.invalid/);
 assert.equal((revised.match(/<img /g)??[]).length,1);
 const holdPrint=shop(`(() => {const a=snapshot(latestAssembly());a.outcome='Hold for correction';return styledReport('assembly',null,a)})()`);
 assert.match(holdPrint,/HOLD FOR CORRECTION · NOT RELEASED/);
+const picture='data:image/jpeg;base64,'+'QUJD'.repeat(50);
+ctx.picture=picture;
+const photoReport=JSON.parse(run(`(()=>{
+ const x=snapshot(currentInspection());
+ Object.assign(x.record,{photos:{'4-0':'Photo','4-x1':'Photo'},photoImages:{'4-0':picture,'4-x1':picture},photoNotes:{'4-x1':'Score <2 in> from the eye'},videos:{4:[{id:'clip',seconds:18.2,frames:[picture,picture,picture,picture]}]}});
+ const text=encodeSnapshot({a:picture,b:[picture]});
+ return JSON.stringify({html:styledReport('disassembly',x),files:reportVideoFiles('disassembly',x),copies:text.split(picture).length-1,back:decodeSnapshot(text),plain:decodeSnapshot('{"a":1}')});
+})()`));
+assert.match(photoReport.html,/Score &lt;2 in&gt; from the eye/);
+assert.match(photoReport.html,/Video DV-01<\/span> Rod inspection, 0:18/);
+assert.match(photoReport.html,/Missing: Overall as received, Ports and unit tag/);
+assert.deepEqual(photoReport.files,[{id:'clip',name:'DV-01 Rod inspection'}]);
+assert.equal(photoReport.copies,1); // one stored copy, however many times it is used
+assert.deepEqual(photoReport.back,{a:picture,b:[picture]});
+assert.deepEqual(photoReport.plain,{a:1});
+console.log('PASS: extra photos, notes and video stills in the report; missing photos listed; each photo stored once.');
 console.log('PASS: branded disassembly, assembly and package; parts filtering, long notes, photo guards, revision identity and QC hold presentation.');
 if(process.env.INSPECTS_RENDER_FIXTURES) {
   const out=process.env.INSPECTS_RENDER_FIXTURES;
