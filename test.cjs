@@ -312,7 +312,23 @@ const paused=testDrafts.at(-1);
 shop("window.assemblyCheckpointResult("+JSON.stringify(paused.key)+",true);act('shopOpen:91001-01')");
 assert.equal(shop("shopRow('91001-01').stage"),'assembly');
 assert.deepEqual([testOpens.at(-1).job,testOpens.at(-1).assembly],['91001-01',true]);
-shop("window.reopenCylinderInspection("+JSON.stringify(paused.snapshot)+",true);act('submitAsm')");
+shop("window.reopenCylinderInspection("+JSON.stringify(paused.snapshot)+",true)");
+// Opening another job from the queue saves the open assembly at its step, then switches.
+shop("act('asstep:2');view='home';act('shopOpen:91003-01')");
+const auto=testDrafts.at(-1);assert.equal(auto.job,'91001-01');assert.equal(shop('data.values.job'),'91001-01');
+shop("window.assemblyCheckpointResult("+JSON.stringify(auto.key)+",false)");
+assert.equal(shop('data.values.job'),'91001-01');assert.match(testNodes.main.innerHTML,/could not be paused/);
+shop("act('shopOpen:91003-01');window.assemblyCheckpointResult("+JSON.stringify(auto.key)+",true)");
+assert.equal(shop('data.values.job'),'91003-01');assert.equal(shop('data.values.receiveNote'),'Practice receiving notes');
+// An open inspection is parked the same way.
+shop("data.values.receiveNote='Edited';view='home';act('shopOpen:91002-01')");
+assert.equal(shop('data.values.job'),'91002-01');
+shop("act('shopOpen:91003-01')");assert.equal(shop('data.values.receiveNote'),'Edited');
+shop("act('shopOpen:91001-01')");assert.equal(testOpens.at(-1).job,'91001-01');assert.equal(testOpens.at(-1).assembly,true);
+shop("window.reopenCylinderInspection("+JSON.stringify(auto.snapshot)+",true)");
+assert.equal(shop('assemblyStep'),2);assert.equal(shop('view'),'assembly');
+shop("view='home';act('shopOpen:91001-01')");assert.equal(shop('view'),'assembly');
+shop("act('asstep:4');act('submitAsm')");
 const tasm=testArchives.at(-1);
 assert.equal(tasm.kind,'assembly');
 assert.equal(tasm.exportToFiles,false);
@@ -321,6 +337,7 @@ const ack=(p,ok)=>shop("window.archiveCylinderIQResult("+JSON.stringify(p.key)+"
 ack(tasm,false);
 assert.match(testNodes.main.innerHTML,/assembly PDF: <strong>Needs retry/);
 assert.match(testNodes.main.innerHTML,/full package: <strong>Waiting to save/);
+shop("view='home';act('shopOpen:91002-01')");assert.equal(shop('data.values.job'),'91001-01');assert.match(testNodes.main.innerHTML,/tap Retry report saving first/);
 shop("act('shopReturn')");
 assert.equal(shop('data.values.job'),'91001-01');
 shop("act('shopRetry')");
@@ -464,7 +481,7 @@ console.log('PASS: shop assistant checks readings, limits, units and parts; draf
 const watch=JSON.parse(run(`(()=>{
  const keep={data,jobHistory,watchNotes};
  const job=(key,serial,cyl,rodNote,chosen,sample)=>historyRow({record:{values:{job:key,serial,cyl,brand:'EX 300',rodNote,findings:'F'+key},parts:chosen,photoDamage:{'5-0':[{type:'Pitting'}]},sampleData:sample}},key);
- jobHistory=[job('1','A-1','Bucket','Scoring near eye. No cracks.',{0:'1',2:'1'}),job('2','a1','Bucket','Scored again',{}),job('3','B2','Bucket','Scored',{}),job('4','C3','bucket','Clean',{}),job('5','A-1','Boom','Bent rod',{}),job('6','A-1','Bucket','Bent rod',{},true)];
+ jobHistory=[job('1','A-1','Bucket','Scoring near eye. No cracks.',{0:'1',2:'1'}),job('2','a1','Bucket cylinder','Scored again',{}),job('3','B2','Bucket','Scored',{}),job('4','C3','bucket','Clean',{}),job('5','A-1','Boom','Bent rod',{}),job('6','A-1','Bucket','Bent rod',{},true)];
  watchNotes=[{id:'n',cyl:'Bucket',brand:'ex-300',i:6,text:'Check wiper'},{id:'m',cyl:'Boom',brand:'',i:4,text:'Other'}];
  data={...blank(),localID:'now',values:{job:'9',serial:'A1',cyl:'Bucket',brand:'EX-300'}};
  const out=watchFor();const page=watchUI(4);
