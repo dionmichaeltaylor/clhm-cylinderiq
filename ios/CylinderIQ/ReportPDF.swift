@@ -1,3 +1,4 @@
+import PDFKit
 import UIKit
 import WebKit
 
@@ -47,7 +48,7 @@ final class ReportPDF: NSObject, WKNavigationDelegate {
               let layoutCode = try? String(contentsOf: script, encoding: .utf8) else { return nil }
         let renderer = ReportPDF()
         guard let pages = await renderer.pages(markup, layoutCode: layoutCode, brand: brand) else { return nil }
-        return UIGraphicsPDFRenderer(bounds: paper).pdfData { output in
+        let drawn = UIGraphicsPDFRenderer(bounds: paper).pdfData { output in
             for (index, page) in pages.enumerated() {
                 output.beginPage()
                 drawFrame(brand, reference: "E2 \(job)", title: "\(title), revision \(revision)", sample: sample,
@@ -62,6 +63,17 @@ final class ReportPDF: NSObject, WKNavigationDelegate {
                 context.restoreGState()
             }
         }
+        return await compact(drawn)
+    }
+
+    /// The system stores photos uncompressed, several megabytes each. This stores them as JPEG, so a full report can be emailed.
+    static func compact(_ data: Data) async -> Data {
+        await Task.detached(priority: .userInitiated) {
+            guard let document = PDFDocument(data: data),
+                  let smaller = document.dataRepresentation(options: [PDFDocumentWriteOption.saveImagesAsJPEGOption: true]),
+                  smaller.count < data.count, PDFDocument(data: smaller)?.pageCount == document.pageCount else { return data }
+            return smaller
+        }.value
     }
 
     private let view: WKWebView

@@ -65,7 +65,7 @@ final class ReportSender: ObservableObject {
     func sendSubmitted(_ report: ArchivedReport, store: ReportArchiveStore) -> Bool {
         let recipients = DefaultRecipients.current
         guard !busy, let account = MailAccountStore.load(), !recipients.isEmpty,
-              report.byteCount <= Self.maximumBytes, EmailRecord.load(report.id) == nil else { return false }
+              EmailRecord.load(report.id) == nil else { return false }
         load(report)
         Task { await send(report, store: store, account: account, recipients: recipients) }
         return true
@@ -86,7 +86,12 @@ final class ReportSender: ObservableObject {
         defer { busy = false }
         let previous = record
         do {
-            let pdf = try store.pdfDataForExport(of: report)
+            var pdf = try store.pdfDataForExport(of: report)
+            // Reports saved by earlier versions hold uncompressed photos. The saved copy stays as it is.
+            if pdf.count > Self.maximumBytes { pdf = await ReportPDF.compact(pdf) }
+            guard pdf.count <= Self.maximumBytes else {
+                throw MailFailure.notSent("This PDF is too large to email. Use Save PDF to Files instead.")
+            }
             var attachments = [MailAttachment(name: report.exportFilename, type: .pdf, data: pdf)]
             var room = Self.maximumBytes - pdf.count, attached: [String] = [], left: [String] = []
             for item in store.videos(for: report) {
@@ -245,10 +250,7 @@ struct ReportEmailView: View {
                             if sender.busy { ProgressView() }
                         }.frame(minHeight: 44)
                     }
-                    .disabled(sender.busy || parsed.valid.isEmpty || !parsed.invalid.isEmpty || report.byteCount > ReportSender.maximumBytes)
-                }
-                if report.byteCount > ReportSender.maximumBytes {
-                    Text("This PDF is too large to email. Use Save PDF to Files instead.").font(.footnote)
+                    .disabled(sender.busy || parsed.valid.isEmpty || !parsed.invalid.isEmpty)
                 }
                 status
                 NavigationLink(account == nil ? "Set up sender" : "Sender: \(account?.address ?? "")") {

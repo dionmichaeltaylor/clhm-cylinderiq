@@ -754,8 +754,9 @@ private struct CylinderWorkbench: UIViewRepresentable {
             guard payload["action"] as? String == "write", let id = payload["id"] as? String,
                   let text = payload["text"] as? String else { return }
             let summary = payload["task"] as? String == "summary"
+            let avoid = String((payload["avoid"] as? String ?? "").prefix(200))
             Task {
-                let draft = await NoteWriter.write(text, summary: summary) ?? ""
+                let draft = await NoteWriter.write(text, summary: summary, avoid: avoid) ?? ""
                 view.callAsyncJavaScript("window.cylinderWriterResult(id, text)", arguments: ["id": id, "text": draft],
                                          in: nil, in: .page, completionHandler: nil)
             }
