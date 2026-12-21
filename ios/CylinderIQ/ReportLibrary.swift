@@ -444,7 +444,9 @@ struct ReportLibraryView: View {
         return rows.compactMap { report in
             let id = key(report)
             guard seen.insert(id).inserted, let reports = collections[id] else { return nil }
-            return JobGroup(id: id, reports: reports)
+            // The complete package leads its job; the separate reports follow it.
+            let packages = reports.filter { $0.metadata.kind == .package }
+            return JobGroup(id: id, reports: packages + reports.filter { $0.metadata.kind != .package })
         }
     }
 
@@ -490,6 +492,10 @@ struct ReportLibraryView: View {
                                     if let email = EmailRecord.load(report.id) {
                                         Text(email.state == .sent ? "Emailed" : "Email not confirmed").font(.caption)
                                             .foregroundStyle(email.state == .sent ? Color.green : Color.orange)
+                                    } else if report.metadata.kind == .assembly, group.reports.contains(where: {
+                                        $0.metadata.kind == .package && $0.metadata.revision == report.metadata.revision
+                                    }) {
+                                        Text("Included in the complete package").font(.caption).foregroundStyle(.secondary)
                                     } else {
                                         Text("Not emailed").font(.caption).foregroundStyle(.secondary)
                                     }

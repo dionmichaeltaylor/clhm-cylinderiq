@@ -136,30 +136,39 @@ private extension ArchivedReport {
     }
 
     private func emailVideoNote(attached: [String], left: [String]) -> String? {
-        let parts = [attached.isEmpty ? nil : "Videos attached: " + attached.joined(separator: ", ") + ".",
-                     left.isEmpty ? nil : "Too large to email, kept with the report in the app: " + left.joined(separator: ", ") + "."]
-        let text = parts.compactMap { $0 }.joined(separator: " ")
-        return text.isEmpty ? nil : text
+        var parts: [String] = []
+        if !attached.isEmpty { parts.append("Videos attached: \(attached.joined(separator: ", ")).") }
+        if !left.isEmpty { parts.append("Too large to email, kept with the report in the app: \(left.joined(separator: ", ")).") }
+        return parts.isEmpty ? nil : parts.joined(separator: " ")
     }
 
     private var sampleNote: String? { metadata.isSample ? "Fictional test report. Do not use for production." : nil }
 
     func emailText(attached: [String], left: [String]) -> String {
-        ([sampleNote, emailIntro].compactMap { $0 } + [emailFacts.map { "\($0): \($1)" }.joined(separator: "\n")]
-            + [emailVideoNote(attached: attached, left: left)].compactMap { $0 }
-            + ["Sent from Carol Lake Inspects."]).joined(separator: "\n\n")
+        var parts: [String] = []
+        if let sampleNote { parts.append(sampleNote) }
+        parts.append(emailIntro)
+        parts.append(emailFacts.map { "\($0.0): \($0.1)" }.joined(separator: "\n"))
+        if let videos = emailVideoNote(attached: attached, left: left) { parts.append(videos) }
+        parts.append("Sent from Carol Lake Inspects.")
+        return parts.joined(separator: "\n\n")
     }
 
     /// Tables and inline styles only, because mail apps ignore most other layout.
     func emailHTML(attached: [String], left: [String]) -> String {
         let safe = MailText.htmlSafe
-        let rows = emailFacts.map {
-            "<tr><td style=\"padding:9px 16px 9px 0;border-top:1px solid #d2dfe0;color:#4a6269;font-size:13px\">\(safe($0))</td>"
-                + "<td style=\"padding:9px 0;border-top:1px solid #d2dfe0;color:#152e38;font-size:15px;font-weight:bold\">\(safe($1))</td></tr>"
-        }.joined()
-        let note = { (text: String, style: String) in
-            "<p style=\"margin:0 0 16px;padding:10px 12px;border-radius:8px;font-size:13px;\(style)\">\(safe(text))</p>"
+        let cell = "border-top:1px solid #d2dfe0;"
+        var rows = ""
+        for (label, value) in emailFacts {
+            rows += "<tr><td style=\"padding:9px 16px 9px 0;\(cell)color:#4a6269;font-size:13px\">\(safe(label))</td>"
+            rows += "<td style=\"padding:9px 0;\(cell)color:#152e38;font-size:15px;font-weight:bold\">\(safe(value))</td></tr>"
         }
+        func note(_ text: String?, _ style: String) -> String {
+            guard let text else { return "" }
+            return "<p style=\"margin:0 0 16px;padding:10px 12px;border-radius:8px;font-size:13px;\(style)\">\(safe(text))</p>"
+        }
+        let sampleHTML = note(sampleNote, "background:#fff0e2;color:#753a15;font-weight:bold")
+        let videoHTML = note(emailVideoNote(attached: attached, left: left), "background:#e4f1ed;color:#152e38")
         return """
         <!doctype html><html><body style="margin:0;background:#edf4f4;font-family:Helvetica,Arial,sans-serif">
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#edf4f4"><tr><td align="center" style="padding:20px 10px">
@@ -168,10 +177,10 @@ private extension ArchivedReport {
         <div style="font-size:12px;font-weight:bold;color:#a0ebd4">Carol Lake Hydraulics &amp; Machining</div>
         <div style="font-size:24px;font-weight:bold;padding-top:6px">\(safe(metadata.kind.title))</div></td></tr>
         <tr><td style="padding:22px 24px;color:#152e38">
-        \(sampleNote.map { note($0, "background:#fff0e2;color:#753a15;font-weight:bold") } ?? "")
+        \(sampleHTML)
         <p style="margin:0 0 16px;font-size:16px;line-height:1.5">\(safe(emailIntro))</p>
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 16px">\(rows)</table>
-        \(emailVideoNote(attached: attached, left: left).map { note($0, "background:#e4f1ed;color:#152e38") } ?? "")
+        \(videoHTML)
         <p style="margin:0;font-size:12px;color:#4a6269">Sent from Carol Lake Inspects.</p>
         </td></tr></table></td></tr></table></body></html>
         """

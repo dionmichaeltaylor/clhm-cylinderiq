@@ -14,7 +14,7 @@ The password is stored in that device's Keychain. Never put it in this repositor
 
 ## Email on Submit
 
-Once a sender is set up, submitting a disassembly or assembly emails that PDF to the default recipients and skips the Files window. The combined package is saved but not emailed. Practice reports are emailed too, marked TEST. Saving a copy, reopening the app or reopening a job never sends an email, and a revision that was already sent is not sent again automatically. With no connection the PDF is still saved, and the app says it was not sent. Reports shows Emailed, Not emailed or Email not confirmed for each PDF.
+Once a sender is set up, each finished stage is emailed to the default recipients and the Files window is skipped. Submitting the disassembly emails the disassembly report. Submitting an assembly that meets its QC criteria emails the complete package: teardown, assembly, photos and video stills in one PDF. An assembly put on hold emails the assembly report, because no package exists yet. Videos are attached while the whole email stays under 18 MB; the email names any that were left out, and they stay with the report in the app. Practice reports are emailed too, marked TEST. Saving a copy, reopening the app or reopening a job never sends an email, and a revision that was already sent is not sent again automatically. With no connection the PDF is still saved, and the app says it was not sent. Reports shows Emailed, Not emailed or Email not confirmed for each PDF.
 
 To turn this off on a device, remove its default recipients or its sender.
 

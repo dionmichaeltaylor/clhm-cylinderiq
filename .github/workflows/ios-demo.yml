@@ -10,9 +10,9 @@ concurrency:
   group: cylinderiq-device-demo-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  build:
+  checks:
     runs-on: macos-15
-    timeout-minutes: 25
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - name: Verify browser workflow
@@ -32,6 +32,24 @@ jobs:
           /tmp/cylinderiq-voice
       - name: Verify direct report email against a local fake mail server
         run: bash ios/tests/report-mail.sh
+  report-pages:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Draw the real report pages for review
+        run: bash ios/tests/render-report.sh
+      - name: Save report pages
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Report-Pages
+          path: build/report-pages
+          retention-days: 7
+  build:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - name: Build unsigned universal device app
         run: bash ios/scripts/build-demo.sh
       - name: Verify branded universal package
@@ -41,14 +59,6 @@ jobs:
           test -f "$app/Assets.car"
           if [[ "$GITHUB_RUN_NUMBER" -lt 10000 ]]; then test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Info.plist")" = "$GITHUB_RUN_NUMBER"; fi
           unzip -t build/CylinderIQ-unsigned.ipa
-      - name: Draw the real report pages for review
-        run: bash ios/tests/render-report.sh
-      - name: Save report pages
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: Report-Pages
-          path: build/report-pages
-          retention-days: 7
       - name: Save unsigned artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
