@@ -1,5 +1,6 @@
 import PDFKit
 import UIKit
+import WebKit
 
 /// A tiny app that draws sample reports with the app's own PDF code, then one picture per page to look at.
 @main
@@ -41,16 +42,47 @@ final class RenderReport: UIResponder, UIApplicationDelegate {
         return image.jpegData(compressionQuality: quality)!.base64EncodedString()
     }
 
-    /// Earlier versions saved photos uncompressed. Saving or emailing one of those reports must shrink it, once.
+    /// The app takes its photos from a web canvas, so the same route is used here.
+    @MainActor private func throughCanvas(_ markup: String) async -> String {
+        let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 300, height: 300))
+        view.loadHTMLString("<!doctype html><body></body>", baseURL: nil)
+        while view.isLoading { try? await Task.sleep(nanoseconds: 20_000_000) }
+        let result = try? await view.callAsyncJavaScript("""
+            const parts = html.split(/(data:image\\/jpeg;base64,[A-Za-z0-9+\\/=]+)/);
+            for (let i = 1; i < parts.length; i += 2) {
+              const img = new Image(); img.src = parts[i]; await img.decode();
+              const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+              c.getContext('2d').drawImage(img, 0, 0); parts[i] = c.toDataURL('image/jpeg', 0.5);
+            }
+            return parts.join('');
+            """, arguments: ["html": markup], in: nil, contentWorld: .page)
+        guard let html = result as? String else { print("FAIL: the canvas photos were not made"); exit(1) }
+        return html
+    }
+
+    private func filters(_ data: Data) -> String {
+        let text = String(decoding: data, as: Unicode.ASCII.self)
+        return "\(text.components(separatedBy: "/DCTDecode").count - 1) JPEG"
+    }
+
+    /// A report saved by an earlier version must be small enough to email, and keep its text.
     @MainActor private func checkOlderReport(_ markup: String) async {
-        guard let old = await ReportPDF.render(markup, job: "91001-01", kind: "package", revision: 1, sample: true, compressed: false),
+        let canvas = await throughCanvas(markup)
+        guard let old = await ReportPDF.render(canvas, job: "91001-01", kind: "package", revision: 1, sample: true, compressed: false),
               let before = PDFDocument(data: old) else { print("FAIL: older report did not render"); exit(1) }
         let small = await ReportPDF.compact(old), again = await ReportPDF.compact(small)
-        guard small.count < old.count / 3, small.count < 14_000_000, again == small,
-              let after = PDFDocument(data: small), after.pageCount == before.pageCount, after.string == before.string else {
-            print("FAIL: older report went from \(old.count / 1024) KB to \(small.count / 1024) KB, or its text changed"); exit(1)
+        print("PASS: older sizes, \(old.count / 1024) KB (\(filters(old))) to \(small.count / 1024) KB (\(filters(small)))")
+        guard small.count < 14_000_000, again == small, let after = PDFDocument(data: small),
+              after.pageCount == before.pageCount, after.string == before.string else { print("FAIL: older report was not shrunk safely"); exit(1) }
+        let started = Date()
+        guard let pictures = await ReportPDF.pictures(old, under: 6_000_000), pictures.count <= 6_000_000,
+              let sheets = PDFDocument(data: pictures), sheets.pageCount == before.pageCount else { print("FAIL: page pictures"); exit(1) }
+        print(String(format: "PASS: older report as page pictures, %d KB, %.1f s", pictures.count / 1024, Date().timeIntervalSince(started)))
+        let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        for index in [0, 4] {
+            try! sheets.page(at: index)!.thumbnail(of: CGSize(width: 1224, height: 1584), for: .mediaBox).jpegData(compressionQuality: 0.85)!
+                .write(to: folder.appendingPathComponent("pictures-\(index + 1).jpg"))
         }
-        print("PASS: older report, \(old.count / 1024) KB saved, \(small.count / 1024) KB when it leaves the app, same text and pages")
     }
 
     @MainActor private func draw() async {

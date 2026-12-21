@@ -86,7 +86,8 @@ final class ReportSender: ObservableObject {
         defer { busy = false }
         let previous = record
         do {
-            let pdf = try await store.pdfDataForExport(of: report)
+            var pdf = try await store.pdfDataForExport(of: report)
+            if pdf.count > Self.maximumBytes, let pictures = await ReportPDF.pictures(pdf, under: Self.maximumBytes) { pdf = pictures }
             guard pdf.count <= Self.maximumBytes else {
                 throw MailFailure.notSent("This PDF is too large to email. Use Save PDF to Files instead.")
             }

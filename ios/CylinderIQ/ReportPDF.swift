@@ -66,16 +66,48 @@ final class ReportPDF: NSObject, WKNavigationDelegate {
         return compressed ? await compact(drawn) : drawn
     }
 
-    /// The system stores photos uncompressed, several megabytes each. This stores them as JPEG, so a full report can be emailed.
-    /// Reports saved by earlier versions go through here when they leave the app. A PDF that already holds JPEG photos is
-    /// returned as it is, so photos never lose quality twice.
+    /// The system can store photos uncompressed, several megabytes each. This stores them as JPEG, so a full report can be emailed.
+    /// Reports saved by earlier versions go through here when they leave the app. A small saving is not worth
+    /// compressing the photos again, so those are returned as they are.
     static func compact(_ data: Data) async -> Data {
-        guard data.range(of: Data("/DCTDecode".utf8)) == nil else { return data }
-        return await Task.detached(priority: .userInitiated) {
+        await Task.detached(priority: .userInitiated) {
             guard let document = PDFDocument(data: data),
                   let smaller = document.dataRepresentation(options: [PDFDocumentWriteOption.saveImagesAsJPEGOption: true]),
-                  smaller.count < data.count, PDFDocument(data: smaller)?.pageCount == document.pageCount else { return data }
+                  smaller.count < data.count / 10 * 7, PDFDocument(data: smaller)?.pageCount == document.pageCount else { return data }
             return smaller
+        }.value
+    }
+
+    /// Last resort for a report that is still too large to email: each page becomes one sharp picture.
+    static func pictures(_ data: Data, under limit: Int) async -> Data? {
+        await Task.detached(priority: .userInitiated) { () -> Data? in
+            guard let provider = CGDataProvider(data: data as CFData), let document = CGPDFDocument(provider),
+                  document.numberOfPages > 0 else { return nil }
+            for (scale, quality) in [(2.6, 0.75), (2.1, 0.7), (1.7, 0.6), (1.4, 0.5)] {
+                let output = PDFDocument()
+                for number in 1...document.numberOfPages {
+                    let added: Bool = autoreleasepool {
+                        guard let page = document.page(at: number) else { return false }
+                        let box = page.getBoxRect(.mediaBox), format = UIGraphicsImageRendererFormat()
+                        format.scale = scale
+                        format.opaque = true
+                        let picture = UIGraphicsImageRenderer(size: box.size, format: format).jpegData(withCompressionQuality: quality) { canvas in
+                            UIColor.white.setFill()
+                            canvas.fill(CGRect(origin: .zero, size: box.size))
+                            canvas.cgContext.translateBy(x: 0, y: box.height)
+                            canvas.cgContext.scaleBy(x: 1, y: -1)
+                            canvas.cgContext.drawPDFPage(page)
+                        }
+                        let options: [PDFPage.ImageInitializationOption: Any] = [.mediaBox: CGRect(origin: .zero, size: box.size), .compressionQuality: quality]
+                        guard let image = UIImage(data: picture), let sheet = PDFPage(image: image, options: options) else { return false }
+                        output.insert(sheet, at: output.pageCount)
+                        return true
+                    }
+                    if !added { return nil }
+                }
+                if let result = output.dataRepresentation(options: [PDFDocumentWriteOption.saveImagesAsJPEGOption: true]), result.count <= limit { return result }
+            }
+            return nil
         }.value
     }
 
