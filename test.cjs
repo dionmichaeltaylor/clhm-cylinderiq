@@ -536,3 +536,30 @@ assert.match(testNodes.main.innerHTML,/aria-pressed="true"/);
 assert.match(testNodes.main.innerHTML,/Fictional jobs only/);
 assert.equal(shop('JSON.stringify(readShop())'),originalRows);
 console.log('PASS: dashboard searches, accurate stage classification, hold-first order, and no register mutations.');
+
+/* Jobs saved by earlier builds must open, edit and submit in this one. Add a file per storage change; never edit an old one. */
+for(const file of fs.readdirSync('ios/tests').filter(f=>/^saved-jobs-build-\d+\.json$/.test(f))){
+ const saved=JSON.parse(fs.readFileSync('ios/tests/'+file,'utf8')),store={...saved.storage},page={},out=[],opened=[];
+ const c=vm.createContext({document:{getElementById:i=>page[i]??={innerHTML:'',focus(){},classList:{add(){},remove(){}}},addEventListener(){}},
+  localStorage:{getItem:k=>store[k]??null,setItem:(k,v)=>{store[k]=String(v)},removeItem:k=>delete store[k]},
+  window:{localShopTest:true,confirm:()=>true,print(){},webkit:{messageHandlers:{archiveCylinderIQ:{postMessage:p=>out.push(p)},checkpointCylinderIQ:{postMessage:p=>out.push(p)},openShopReport:{postMessage:p=>opened.push(p)}}}}});
+ vm.runInContext(html.match(/<script>([\s\S]+)<\/script>/)[1],c);const r=s=>vm.runInContext(s,c);
+ assert.deepEqual(JSON.parse(r("JSON.stringify(readShop().map(x=>x.job+' '+x.stage).sort())")),['91001-01 assembly','91002-01 disassembly','91003-01 disassembly']);
+ // The job that was open is still open, with its photo.
+ assert.equal(r('data.values.job'),'91002-01');assert.equal(r('data.values.tearNote'),'Oil was contaminated.');assert.match(r("data.photoImages['3-0']"),/^data:image/);
+ // The parked draft.
+ r("act('shopOpen:91003-01')");assert.equal(r('data.values.receiveNote'),'No noteable damage');assert.equal(r('data.values.ndtRod'),'Pass');assert.equal(r('data.values.cyl'),'Bucket cylinder');
+ // The submitted job: assembly step, photo, note and damage kept, then corrected and resubmitted.
+ r("act('shopOpen:91001-01')");assert.equal(opened.at(-1).job,'91001-01');
+ r('window.reopenCylinderInspection('+JSON.stringify(saved.checkpoint)+',true)');assert.equal(r('assemblyStep'),2);assert.ok(r('data.assembly.values.boreNotes'));
+ r("act('discardAsm')");r('window.assemblyCheckpointResult('+JSON.stringify(out.at(-1).key)+',true)');
+ r("act('edit');data.reason='Resubmitted';data.values.tech='Me';data.parts[0]='2';act('submit')");
+ assert.equal(r('data.revisions.length'),2);
+ const sent=out.at(-1);assert.equal(sent.kind,'disassembly');assert.match(sent.html,/Weld note/);assert.match(sent.html,/Near eye/);assert.equal(sent.html.includes(Buffer.from('saved photo weld').toString('base64')),true);
+}
+/* Where the app keeps its data on the device. Changing any of these would hide every saved job. */
+const nativeApp=fs.readFileSync('ios/CylinderIQ/CylinderIQApp.swift','utf8');
+assert.match(nativeApp,/0x25,0xd6,0x83,0x8c,0x81,0x11,0x46,0x36,0xb0,0x35,0x44,0xf3,0x87,0x06,0xd4,0x92/);assert.match(nativeApp,/InspectionWorkspaces/);assert.match(nativeApp,/StandaloneShopTest/);
+assert.match(fs.readFileSync('ios/CylinderIQ.xcodeproj/project.pbxproj','utf8'),/PRODUCT_BUNDLE_IDENTIFIER = "?ca\.clmw\.cylinderiq"?;/);
+assert.match(html,/clhm-inspect-photos-v1/);
+console.log('PASS: jobs saved by earlier builds open, edit and resubmit; storage locations are unchanged.');
