@@ -647,7 +647,7 @@ function shopArchiveDrain(exportMode=''){
 }
 function shopReportQueue(){
  const modes=shopReportModes();
- return '<h2>Local report queue</h2><p>Saved to Reports on this device. After saving, open Reports to preview the internal email test. Nothing is sent automatically.</p>'+
+ return '<h2>Local report queue</h2><p>Saved to Reports on this device. To email one, open Reports and choose Email report. Nothing is sent automatically.</p>'+
   (modes.length?'<ul>'+modes.map(mode=>{
     const key=shopReportKey(mode);
     const label=data.archived?.[key]?'Saved on device':pendingArchive[key]?'Saving…':shopArchiveError===mode?'Needs retry':'Waiting to save';

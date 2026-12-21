@@ -528,6 +528,9 @@ private struct ArchivedReportView: View {
                 }.padding(.horizontal).padding(.bottom, 8)
             }
             if let url = store.pdfURL(for: report) {
+                NavigationLink { ReportEmailView(report: report, store: store) } label: {
+                    Label("Email report", systemImage: "paperplane.fill").font(.headline).frame(minHeight: 44)
+                }.padding(.horizontal).padding(.bottom, 4)
                 Button {
                     exportStatus = nil
                     do {
@@ -552,7 +555,7 @@ private struct ArchivedReportView: View {
                         .foregroundStyle(exportStatus == .failed ? Color.orange : Color.secondary)
                         .padding(.horizontal).padding(.bottom, 8)
                 }
-                if report.metadata.isSample && report.metadata.job.range(of: #"^91[0-9]{3}-[0-9]{2}$"#, options: .regularExpression) != nil {
+                if SavedSampleEmailView.isConfigured && report.metadata.isSample && report.metadata.job.range(of: #"^91[0-9]{3}-[0-9]{2}$"#, options: .regularExpression) != nil {
                     NavigationLink { SavedSampleEmailView(report: report, url: url) } label: {
                         Label("Email test PDF", systemImage: "envelope.badge.shield.half.filled")
                     }.padding(.horizontal).padding(.bottom, 8)

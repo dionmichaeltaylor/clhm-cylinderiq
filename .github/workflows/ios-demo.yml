@@ -30,6 +30,8 @@ jobs:
         run: |
           swiftc ios/CylinderIQ/JobVoiceLookup.swift ios/tests/JobVoiceLookupFixtures.swift -o /tmp/cylinderiq-voice
           /tmp/cylinderiq-voice
+      - name: Verify direct report email against a local fake mail server
+        run: bash ios/tests/report-mail.sh
       - name: Build unsigned universal device app
         run: bash ios/scripts/build-demo.sh
       - name: Verify branded universal package

@@ -13,6 +13,7 @@ private struct InspectionResume: Equatable {
 private struct WorkbenchPDFExport {
     let document: SavedReportExportDocument
     let filename: String
+    let report: ArchivedReport
 }
 
 private enum InspectionDivision: String, CaseIterable, Identifiable, Decodable, Hashable {
@@ -307,6 +308,8 @@ private struct DivisionWorkspace: View {
     @State private var reopenedInspection: InspectionResume?
     @State private var pdfExport: WorkbenchPDFExport?
     @State private var exportingPDF = false
+    @State private var readyToEmail: ArchivedReport?
+    @State private var emailing: ArchivedReport?
     @State private var exportFailed = false
     @State private var selectedMondayJob: MondayJobReadout?
     @StateObject private var reportStore: ReportArchiveStore
@@ -357,7 +360,7 @@ private struct DivisionWorkspace: View {
                                    webProfile: webProfile, sampleOnly: isPreview, localShop: localShop, onExport: { pdf, report in
                     guard !exportingPDF else { return }
                     pdfExport = WorkbenchPDFExport(document: SavedReportExportDocument(pdf: pdf),
-                                                   filename: report.exportFilename)
+                                                   filename: report.exportFilename, report: report)
                     exportingPDF = true
                 }, onExportFailure: { exportFailed = true })
             } else {
@@ -436,7 +439,13 @@ private struct DivisionWorkspace: View {
             if case .failure = result { exportFailed = true }
         }
         .onChange(of: exportingPDF) { _, showing in
-            if !showing { pdfExport = nil }
+            if showing { readyToEmail = pdfExport?.report } else { pdfExport = nil }
+        }
+        .sheet(item: $emailing) { report in
+            NavigationStack {
+                ReportEmailView(report: report, store: reportStore)
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { emailing = nil } } }
+            }
         }
         .alert("Could not save to Files", isPresented: $exportFailed) {
             Button("OK", role: .cancel) {}
@@ -488,8 +497,20 @@ private struct DivisionWorkspace: View {
                 }
             }
             if isPreview {
-                Label(localShop ? "Offline practice. Reports stay local unless you confirm an approved email test." : "Sample data only. No customer reports or live connections.", systemImage: "eye")
+                Label(localShop ? "Offline practice. Reports stay on this device unless you email one." : "Sample data only. Nothing is sent unless you email a report.", systemImage: "eye")
                     .font(.caption).foregroundStyle(.white.opacity(0.78)).padding(.bottom, 8)
+            }
+            if let report = readyToEmail, !exportingPDF {
+                HStack(spacing: 12) {
+                    Button { readyToEmail = nil; emailing = report } label: {
+                        Label("Email \(report.jobLabel) report", systemImage: "paperplane.fill")
+                            .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
+                    }
+                    Spacer(minLength: 0)
+                    Button { readyToEmail = nil } label: {
+                        Image(systemName: "xmark").frame(minWidth: 44, minHeight: 44)
+                    }.accessibilityLabel("Not now")
+                }
             }
         }
         .tint(division.accent)
@@ -1666,6 +1687,8 @@ struct ArchivedReportDeliveryView: View {
 struct SavedSampleEmailView: View {
     let report: ArchivedReport
     let url: URL
+    /// The server-based test route stays hidden unless a build is configured for it.
+    static let isConfigured = DeliveryConfig.bundled?.savedPdfEmailTestEnabled == true
     @StateObject private var delivery = DeliveryPilot()
     @State private var confirm = false
     @State private var previewed = false

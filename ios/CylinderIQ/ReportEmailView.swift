@@ -1,0 +1,331 @@
+import Security
+import SwiftUI
+
+/// The sender is entered once per device and kept only in this device's Keychain.
+/// It is never bundled in the app, committed to the repository, or shown again after saving.
+enum MailAccountStore {
+    private static let query: [String: Any] = [
+        kSecClass as String: kSecClassGenericPassword,
+        kSecAttrService as String: "carol-lake-inspects.report-sender",
+        kSecAttrAccount as String: "sender"
+    ]
+
+    static func load() -> MailAccount? {
+        var request = query
+        request[kSecReturnData as String] = true
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(request as CFDictionary, &result) == errSecSuccess,
+              let data = result as? Data else { return nil }
+        return try? JSONDecoder().decode(MailAccount.self, from: data)
+    }
+
+    static func save(_ account: MailAccount) -> Bool {
+        guard let data = try? JSONEncoder().encode(account) else { return false }
+        let values: [String: Any] = [
+            kSecValueData as String: data,
+            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        ]
+        let status = SecItemUpdate(query as CFDictionary, values as CFDictionary)
+        if status == errSecSuccess { return true }
+        guard status == errSecItemNotFound else { return false }
+        return SecItemAdd(query.merging(values) { $1 } as CFDictionary, nil) == errSecSuccess
+    }
+
+    static func remove() { SecItemDelete(query as CFDictionary) }
+}
+
+/// The last send of each report, so a repeat is always a deliberate choice.
+private struct EmailRecord: Codable {
+    enum State: String, Codable { case sending, sent }
+    let state: State
+    let date: Date
+    let recipients: [String]
+
+    private static func key(_ id: String) -> String { "report-email:v1|" + id }
+
+    static func load(_ id: String) -> EmailRecord? {
+        UserDefaults.standard.data(forKey: key(id)).flatMap { try? JSONDecoder().decode(Self.self, from: $0) }
+    }
+
+    static func save(_ record: EmailRecord?, for id: String) {
+        UserDefaults.standard.set(record.flatMap { try? JSONEncoder().encode($0) }, forKey: key(id))
+    }
+}
+
+@MainActor
+private final class ReportSender: ObservableObject {
+    @Published private(set) var busy = false
+    @Published private(set) var problem: String?
+    @Published private(set) var record: EmailRecord?
+
+    func load(_ report: ArchivedReport) {
+        if !busy { record = EmailRecord.load(report.id) }
+    }
+
+    func send(_ report: ArchivedReport, store: ReportArchiveStore, account: MailAccount, recipients: [String]) async {
+        guard !busy else { return }
+        busy = true
+        problem = nil
+        defer { busy = false }
+        let previous = record
+        do {
+            let pdf = try store.pdfDataForExport(of: report)
+            // Written first: if the app is closed mid-send, reopening shows it as unconfirmed.
+            set(EmailRecord(state: .sending, date: Date(), recipients: recipients), report)
+            try await DirectMailer.send(OutgoingMail(recipients: recipients, subject: report.emailSubject,
+                                                     body: report.emailBody, attachment: pdf,
+                                                     filename: report.exportFilename), from: account)
+            set(EmailRecord(state: .sent, date: Date(), recipients: recipients), report)
+        } catch {
+            problem = error.localizedDescription
+            if error as? MailFailure != .uncertain { set(previous, report) }
+        }
+    }
+
+    private func set(_ value: EmailRecord?, _ report: ArchivedReport) {
+        record = value
+        EmailRecord.save(value, for: report.id)
+    }
+}
+
+private extension ArchivedReport {
+    var emailSubject: String {
+        [metadata.isSample ? "TEST" : nil, metadata.kind.title, jobLabel, metadata.unit.map { "Unit " + $0 },
+         "Rev \(metadata.revision)"].compactMap { $0 }.joined(separator: " | ")
+    }
+
+    var emailBody: String {
+        var lines = [metadata.isSample ? "Fictional test report. Do not use for production.\n" : nil,
+                     "The \(metadata.kind.title.lowercased()) PDF is attached.\n",
+                     jobLabel, "Revision: \(metadata.revision)"].compactMap { $0 }
+        for (label, value) in [("Customer", metadata.customer), ("Unit", metadata.unit), ("Serial", metadata.serial),
+                               ("Cylinder", metadata.cylinderType), ("Arrival", metadata.arrival)] {
+            if let value { lines.append(label + ": " + value) }
+        }
+        return lines.joined(separator: "\n") + "\n\nSent from Carol Lake Inspects."
+    }
+}
+
+/// Who a new report goes to unless the employee changes it. Editable in the app on each device.
+private enum DefaultRecipients {
+    static let key = "report-email-defaults"
+    /// Used until someone edits the list on the device.
+    static let starting: [String] = []
+}
+
+@MainActor
+struct ReportEmailView: View {
+    let report: ArchivedReport
+    @ObservedObject var store: ReportArchiveStore
+    @AppStorage(DefaultRecipients.key) private var defaults = DefaultRecipients.starting.joined(separator: ", ")
+    @State private var recipients = ""
+    @State private var account: MailAccount?
+    @State private var confirmRepeat = false
+    @StateObject private var sender = ReportSender()
+
+    // Most providers stop at 25 MB, and email encoding adds about a third.
+    private let maximumBytes = 18 * 1024 * 1024
+
+    var body: some View {
+        let parsed = MailText.addresses(in: recipients)
+        Form {
+            Section("Report") {
+                Label(report.metadata.kind.title, systemImage: report.metadata.kind.symbol).font(.headline)
+                Text("\(report.jobLabel) · Revision \(report.metadata.revision) · \(report.pageCount) pages")
+                    .foregroundStyle(.secondary)
+            }
+            Section {
+                TextField("name@example.com", text: $recipients, axis: .vertical)
+                    .keyboardType(.emailAddress)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .disabled(sender.busy)
+                    .accessibilityLabel("Send to")
+                if !parsed.invalid.isEmpty {
+                    Text("Check: " + parsed.invalid.joined(separator: ", ")).font(.footnote).foregroundStyle(.orange)
+                }
+            } header: {
+                Text("Send to")
+            } footer: {
+                Text("Any email address works. Separate several with commas. Changes here apply to this report only.")
+            }
+            Section {
+                NavigationLink("Default recipients") { DefaultRecipientsView() }.disabled(sender.busy)
+            }
+            Section {
+                if let account {
+                    Button {
+                        if sender.record == nil { send(account, parsed.valid) } else { confirmRepeat = true }
+                    } label: {
+                        HStack {
+                            Label(sender.busy ? "Sending…" : "Send report", systemImage: "paperplane.fill").font(.headline)
+                            Spacer()
+                            if sender.busy { ProgressView() }
+                        }.frame(minHeight: 44)
+                    }
+                    .disabled(sender.busy || parsed.valid.isEmpty || !parsed.invalid.isEmpty || report.byteCount > maximumBytes)
+                }
+                if report.byteCount > maximumBytes {
+                    Text("This PDF is too large to email. Use Save PDF to Files instead.").font(.footnote)
+                }
+                status
+                NavigationLink(account == nil ? "Set up sender" : "Sender: \(account?.address ?? "")") {
+                    MailSenderSetupView { account = MailAccountStore.load() }
+                }.disabled(sender.busy)
+            } footer: {
+                if account == nil { Text("One-time setup on this device, like adding email to a scanner.") }
+            }
+        }
+        .navigationTitle("Email report")
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(sender.busy)
+        .interactiveDismissDisabled(sender.busy)
+        .onAppear {
+            if recipients.isEmpty { recipients = defaults }
+            account = MailAccountStore.load()
+            sender.load(report)
+        }
+        .onChange(of: defaults) { _, list in recipients = list }
+        .confirmationDialog(sender.record?.state == .sent ? "This report was already sent. Send it again?"
+                            : "An earlier send was not confirmed. Check the Sent folder first. Send again?",
+                            isPresented: $confirmRepeat, titleVisibility: .visible) {
+            Button("Send again") { if let account { send(account, parsed.valid) } }
+            Button("Cancel", role: .cancel) {}
+        }
+    }
+
+    @ViewBuilder private var status: some View {
+        if let problem = sender.problem {
+            Label(problem, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange)
+        } else if !sender.busy, let record = sender.record {
+            let people = record.recipients.joined(separator: ", ")
+            let time = record.date.formatted(date: .abbreviated, time: .shortened)
+            if record.state == .sent {
+                Label("Sent to \(people), \(time)", systemImage: "checkmark.circle.fill")
+                    .font(.footnote).foregroundStyle(.green)
+            } else {
+                Label("Not confirmed: \(people), \(time). Check the sender's Sent folder.",
+                      systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange)
+            }
+        }
+    }
+
+    private func send(_ account: MailAccount, _ people: [String]) {
+        Task { await sender.send(report, store: store, account: account, recipients: people) }
+    }
+}
+
+@MainActor
+private struct DefaultRecipientsView: View {
+    @AppStorage(DefaultRecipients.key) private var defaults = DefaultRecipients.starting.joined(separator: ", ")
+    @State private var newAddress = ""
+
+    var body: some View {
+        let list = MailText.addresses(in: defaults).valid
+        let entry = MailText.addresses(in: newAddress)
+        Form {
+            Section {
+                if list.isEmpty { Text("No default recipients yet").foregroundStyle(.secondary) }
+                ForEach(list, id: \.self) { address in
+                    HStack {
+                        Text(address)
+                        Spacer()
+                        Button(role: .destructive) { save(list.filter { $0 != address }) } label: {
+                            Image(systemName: "minus.circle.fill").frame(minWidth: 44, minHeight: 44)
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Remove \(address)")
+                    }
+                }
+            } footer: {
+                Text("Every new report starts with these addresses. This list is for this device.")
+            }
+            Section("Add an address") {
+                TextField("name@example.com", text: $newAddress)
+                    .keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
+                Button("Add") { save(list + entry.valid); newAddress = "" }
+                    .disabled(entry.valid.isEmpty || !entry.invalid.isEmpty)
+            }
+        }
+        .navigationTitle("Default recipients")
+    }
+
+    private func save(_ list: [String]) {
+        defaults = MailText.addresses(in: list.joined(separator: ", ")).valid.joined(separator: ", ")
+    }
+}
+
+@MainActor
+private struct MailSenderSetupView: View {
+    let onChange: () -> Void
+    @State private var address = ""
+    @State private var password = ""
+    @State private var host = ""
+    @State private var saved: MailAccount?
+    @State private var busy = false
+    @State private var message = ""
+
+    var body: some View {
+        let email = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        let server = host.trimmingCharacters(in: .whitespacesAndNewlines)
+        Form {
+            Section {
+                TextField("Sender email", text: $address)
+                    .keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
+                SecureField(saved == nil ? "App password" : "New app password", text: $password)
+                TextField("Mail server (\(MailAccount.suggestedHost(for: email)))", text: $host)
+                    .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+            } header: {
+                Text("Sender account")
+            } footer: {
+                Text("Use a mailbox kept only for sending reports. For Gmail, turn on 2-Step Verification, then create an app password in the Google Account. The normal password will not work. Leave the server blank for Gmail or Yahoo.")
+            }
+            Section {
+                Button(busy ? "Testing…" : "Save and send test email") {
+                    let account = MailAccount(address: email, password: password,
+                                              host: server.isEmpty ? MailAccount.suggestedHost(for: email) : server)
+                    Task { await test(account) }
+                }.disabled(busy || password.isEmpty || !MailText.isAddress(email))
+                if !message.isEmpty { Text(message).font(.footnote) }
+            } footer: {
+                Text("The test goes to the sender's own inbox. The sender is saved only if the test works, and the password stays in this device's Keychain.")
+            }
+            if saved != nil {
+                Section {
+                    Button("Remove sender from this device", role: .destructive) {
+                        MailAccountStore.remove()
+                        saved = nil
+                        password = ""
+                        message = "Sender removed."
+                        onChange()
+                    }.disabled(busy)
+                }
+            }
+        }
+        .navigationTitle("Email sender")
+        .navigationBarBackButtonHidden(busy)
+        .interactiveDismissDisabled(busy)
+        .onAppear {
+            saved = MailAccountStore.load()
+            if address.isEmpty { address = saved?.address ?? "" }
+        }
+    }
+
+    private func test(_ account: MailAccount) async {
+        busy = true
+        message = ""
+        defer { busy = false }
+        do {
+            try await DirectMailer.send(OutgoingMail(recipients: [account.address], subject: "Carol Lake Inspects sender test",
+                                                     body: "This device can now email reports."), from: account)
+            guard MailAccountStore.save(account) else {
+                message = "The test was sent, but the sender could not be saved on this device."
+                return
+            }
+            saved = account
+            password = ""
+            message = "Test sent and sender saved. Check the inbox for \(account.address)."
+            onChange()
+        } catch { message = error.localizedDescription }
+    }
+}
