@@ -389,12 +389,15 @@ const picture='data:image/jpeg;base64,'+'QUJD'.repeat(50);
 ctx.picture=picture;
 const photoReport=JSON.parse(run(`(()=>{
  const x=snapshot(currentInspection());
- Object.assign(x.record,{photos:{'4-0':'Photo','4-x1':'Photo'},photoImages:{'4-0':picture,'4-x1':picture},photoNotes:{'4-x1':'Score <2 in> from the eye'},videos:{4:[{id:'clip',seconds:18.2,frames:[picture,picture,picture,picture]}]}});
+ Object.assign(x.record,{photos:{'4-0':'Photo','4-x1':'Photo'},photoImages:{'4-0':picture,'4-x1':picture},photoNotes:{'4-x1':'Score <2 in> from the eye'},photoDamage:{'4-0':[{type:'Scoring',note:'Deep <310 mm>',closeup:picture}]},videos:{4:[{id:'clip',seconds:18.2,frames:[picture,picture,picture,picture]}]}});
  const text=encodeSnapshot({a:picture,b:[picture]});
  return JSON.stringify({html:styledReport('disassembly',x),files:reportVideoFiles('disassembly',x),copies:text.split(picture).length-1,back:decodeSnapshot(text),plain:decodeSnapshot('{"a":1}')});
 })()`));
 assert.match(photoReport.html,/Score &lt;2 in&gt; from the eye/);
 assert.match(photoReport.html,/Video DV-01<\/span> Rod inspection, 0:18/);
+assert.match(photoReport.html,/Damage found[\s\S]*D-001[\s\S]*Deep &lt;310 mm&gt;[\s\S]*let oil leak/);
+assert.ok(photoReport.html.indexOf('Damage found')<photoReport.html.indexOf('Rod inspection'));
+assert.match(photoReport.html,/Scoring, close up/);
 assert.match(photoReport.html,/Missing: Overall as received, Ports and unit tag/);
 assert.deepEqual(photoReport.files,[{id:'clip',name:'DV-01 Rod inspection'}]);
 assert.equal(photoReport.copies,1); // one stored copy, however many times it is used
