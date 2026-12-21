@@ -110,7 +110,7 @@ private extension ArchivedReport {
 private enum DefaultRecipients {
     static let key = "report-email-defaults"
     /// Used until someone edits the list on the device.
-    static let starting: [String] = []
+    static let starting = ["dtaylor@clmw.ca", "klee@clmw.ca", "mwalsh@clmw.ca"]
 }
 
 @MainActor
