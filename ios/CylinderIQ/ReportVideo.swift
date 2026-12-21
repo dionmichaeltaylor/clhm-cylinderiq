@@ -43,6 +43,8 @@ final class ReportVideoPicker: NSObject, UIImagePickerControllerDelegate, UINavi
         picker.videoMaximumDuration = Self.longest
         picker.videoQuality = .typeHigh
         picker.delegate = self
+        // Swiping the sheet away sends no cancel message, which would leave the video buttons waiting.
+        picker.isModalInPresentation = true
         presenter.present(picker, animated: true)
     }
 
