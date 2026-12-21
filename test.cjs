@@ -411,6 +411,10 @@ const helper=JSON.parse(run(`(()=>{
   inch:checks({rodUnit:'in',rodOD:'3.5',headUnit:'mm',headX:'88.95',headY:'88.98'}),
   typo:checks({tubeUnit:'mm',tubeX:'140.03',tubeY:'104.03',critUnit:'mm',stroke:'480',retracted:'860',extended:'1304'}),
   parts:checks({findings:'Replace seal kit and spherical bearing.'},{0:'1'}),
+  chrome:checks({rodNote:'Threads good. Rod scored near eye.',headNote:'Grooves intact.'}),
+  chromeMark:checks({headNote:'Grooves intact.'},{},{photoMarks:{'4-0':{marks:[{tool:'damage',type:'Scoring'}]}}}),
+  chromeDone:checks({rodNote:'Rod scored near eye.',headNote:'Gland bushing has light scoring.'}),
+  chromeNone:checks({rodNote:'No scoring on chrome. Threads pitted.'}),
   crack:checks({ndtRod:'Crack at toe of weld',ndtHead:'No reportable indications recorded',findings:'Reseal.'})
  };
  limits={tubeOval:'0.05',rodGap:'0.1'};
@@ -435,6 +439,8 @@ const helper=JSON.parse(run(`(()=>{
 assert.deepEqual(helper.fine,[]);assert.deepEqual(helper.inch,[]);
 assert.match(helper.typo.join('|'),/Tube bore: X and Y are 36 mm apart/);assert.match(helper.typo.join('|'),/is 444 mm, but the stroke is 480 mm/);
 assert.deepEqual(helper.parts,['Spherical bearing is in the notes but not selected in Parts & Repairs.']);
+for(const x of [helper.chrome,helper.chromeMark])assert.deepEqual(x,['Chrome damage is recorded on the rod. Inspect the gland bushing for scoring and note its condition.']);
+assert.deepEqual(helper.chromeDone,[]);assert.deepEqual(helper.chromeNone,[]);
 assert.equal(helper.crack.length,1);assert.match(helper.crack[0],/Rod-eye weld has an NDT result/);
 assert.match(helper.limit.join(),/out of round by 0.1 mm. Your limit is 0.05 mm/);assert.match(helper.limitInch.join(),/0.076 mm/);
 assert.match(helper.gap.join(),/clearance is 0.15 mm. Your limit is 0.1 mm/);
