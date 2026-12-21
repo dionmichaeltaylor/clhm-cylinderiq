@@ -256,6 +256,8 @@ let jobHistory=readList(HISTORY_STORE),watchNotes=readList(WATCH_STORE);
 const keepList=(key,list)=>{try{localStorage.setItem(key,JSON.stringify(list));return true}catch{return false}};
 const plainText=x=>String(x??'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const PLACE={1:'As received',2:'After wash',3:'Teardown',4:'Rod',5:'Tube',6:'Gland',7:'Piston',8:'Welds'};
+// Fitted on nearly every repair, so they say nothing about this cylinder.
+const ROUTINE_PARTS=new Set(['Seal kit','Pin dust seals']);
 const NOTED=[[/^scor/,'scoring'],[/^pit(s|t|$)/,'pitting'],[/^crack/,'crack'],[/^leak/,'leaking'],[/^(wear|worn|wore)/,'wear'],[/^(bent|bend)/,'bend'],[/^(corro|rust)/,'corrosion'],[/^dent/,'dent'],[/^gall/,'galling'],[/^chip/,'chipping'],[/^peel/,'peeling'],[/^damag/,'damage'],[/^(broke|break|fractur)/,'break']];
 function historyRow(x,key){
  const d=x.record,v=d.values,issues=new Map(),add=(i,name)=>issues.set(i+name,{i,label:PLACE[i]+': '+name});
@@ -276,7 +278,7 @@ function watchFor(){
  const same=serial?past.filter(h=>plainText(h.serial)===serial):[],similar=brand?past.filter(h=>!same.includes(h)&&plainText(h.brand)===brand):[];
  const tally=(jobs,least,who)=>{
   const seen=new Map();
-  for(const h of jobs)for(const x of [...h.issues,...h.parts.map(name=>({i:9,label:name+' needed'}))]){const t=seen.get(x.i+x.label)??{...x,count:0};t.count++;seen.set(x.i+x.label,t)}
+  for(const h of jobs)for(const x of [...h.issues,...h.parts.filter(name=>!ROUTINE_PARTS.has(name)).map(name=>({i:9,label:name+' needed'}))]){const t=seen.get(x.i+x.label)??{...x,count:0};t.count++;seen.set(x.i+x.label,t)}
   return [...seen.values()].filter(x=>x.count>=least).sort((a,b)=>b.count-a.count).slice(0,8).map(x=>({i:x.i,text:x.label,why:'Found on '+x.count+' of '+jobs.length+' past '+(jobs.length===1?'job':'jobs')+' for '+who,again:x.count>1}));
  };
  const notes=watchNotes.filter(n=>(!n.cyl||plainText(n.cyl)===cyl)&&(!n.brand||(brand&&brand.includes(plainText(n.brand))))).map(n=>({i:n.i,text:n.text,why:'Shop note for '+([n.brand,n.cyl].filter(Boolean).join(' ')||'every')+' cylinders'}));

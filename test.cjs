@@ -443,14 +443,14 @@ console.log('PASS: shop assistant checks readings, limits, units and parts; draf
 const watch=JSON.parse(run(`(()=>{
  const keep={data,jobHistory,watchNotes};
  const job=(key,serial,cyl,rodNote,chosen,sample)=>historyRow({record:{values:{job:key,serial,cyl,brand:'EX 300',rodNote,findings:'F'+key},parts:chosen,photoDamage:{'5-0':[{type:'Pitting'}]},sampleData:sample}},key);
- jobHistory=[job('1','A-1','Bucket','Scoring near eye. No cracks.',{0:'1'}),job('2','a1','Bucket','Scored again',{}),job('3','B2','Bucket','Scored',{}),job('4','C3','bucket','Clean',{}),job('5','A-1','Boom','Bent rod',{}),job('6','A-1','Bucket','Bent rod',{},true)];
+ jobHistory=[job('1','A-1','Bucket','Scoring near eye. No cracks.',{0:'1',2:'1'}),job('2','a1','Bucket','Scored again',{}),job('3','B2','Bucket','Scored',{}),job('4','C3','bucket','Clean',{}),job('5','A-1','Boom','Bent rod',{}),job('6','A-1','Bucket','Bent rod',{},true)];
  watchNotes=[{id:'n',cyl:'Bucket',brand:'ex-300',i:6,text:'Check wiper'},{id:'m',cyl:'Boom',brand:'',i:4,text:'Other'}];
  data={...blank(),localID:'now',values:{job:'9',serial:'A1',cyl:'Bucket',brand:'EX-300'}};
  const out=watchFor();const page=watchUI(4);
  ({data,jobHistory,watchNotes}=keep);
  return JSON.stringify({items:out.items.map(x=>x.text+'|'+x.why+(x.again?'|again':'')),same:out.same.map(x=>x.job),page});
 })()`));
-assert.deepEqual(watch.items,['Check wiper|Shop note for ex-300 Bucket cylinders','Tube: pitting|Found on 2 of 2 past jobs for this cylinder|again','Rod: scoring|Found on 2 of 2 past jobs for this cylinder|again','Seal kit needed|Found on 1 of 2 past jobs for this cylinder','Tube: pitting|Found on 2 of 2 past jobs for similar cylinders|again']);
+assert.deepEqual(watch.items,['Check wiper|Shop note for ex-300 Bucket cylinders','Tube: pitting|Found on 2 of 2 past jobs for this cylinder|again','Rod: scoring|Found on 2 of 2 past jobs for this cylinder|again','Rod-eye bushing needed|Found on 1 of 2 past jobs for this cylinder','Tube: pitting|Found on 2 of 2 past jobs for similar cylinders|again']);
 assert.equal(watch.same.length,2);assert.match(watch.page,/Rod: scoring/);assert.doesNotMatch(watch.page,/pitting|wiper/);
 assert.ok(run('jobHistory.length')>0); // submitting a job adds it to the history
 console.log('PASS: watch-for uses shop notes and past jobs, keeps practice jobs apart, and flags recurring issues.');
