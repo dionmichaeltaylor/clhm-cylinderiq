@@ -7,6 +7,7 @@ xcodebuild -project ios/CylinderIQ.xcodeproj -target CylinderIQ -configuration R
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CONFIGURATION_BUILD_DIR="$out/device" build
 app="$out/device/CylinderIQ.app"
 test -f "$app/index.html"
+test -f "$app/report-pages.js"
 test -f "$app/sample-job-tag-qr.svg"
 test -f "$app/CylinderIQ"
 # Give each GitHub build a distinct, valid iOS build number without changing the app bundle ID.

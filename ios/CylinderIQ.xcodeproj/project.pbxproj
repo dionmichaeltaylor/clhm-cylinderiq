@@ -12,7 +12,7 @@
  A00000000000000000000006 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CylinderIQ/CylinderIQApp.swift; sourceTree = "<group>"; };
  A00000000000000000000007 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A0000000000000000000000A,A00000000000000000000018,A00000000000000000000019,A0000000000000000000001D,A0000000000000000000001E,A00000000000000000000021,A00000000000000000000022); runOnlyForDeploymentPostprocessing = 0; };
  A00000000000000000000008 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
- A00000000000000000000009 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A0000000000000000000000D,A0000000000000000000000E,A0000000000000000000001A); runOnlyForDeploymentPostprocessing = 0; };
+ A00000000000000000000009 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A0000000000000000000000D,A0000000000000000000000E,A0000000000000000000001A,A00000000000000000000024); runOnlyForDeploymentPostprocessing = 0; };
  A0000000000000000000000A = {isa = PBXBuildFile; fileRef = A00000000000000000000006; };
  A0000000000000000000000B = {isa = PBXFileReference; lastKnownFileType = text.html; name = index.html; path = ../index.html; sourceTree = "<group>"; };
  A0000000000000000000000C = {isa = PBXFileReference; lastKnownFileType = text.xml; name = "sample-job-tag-qr.svg"; path = "../sample-job-tag-qr.svg"; sourceTree = "<group>"; };
@@ -34,6 +34,8 @@
  A0000000000000000000001C = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CylinderIQ/ReportEmailView.swift; sourceTree = "<group>"; };
  A0000000000000000000001D = {isa = PBXBuildFile; fileRef = A0000000000000000000001B; };
  A0000000000000000000001E = {isa = PBXBuildFile; fileRef = A0000000000000000000001C; };
+ A00000000000000000000023 = {isa = PBXFileReference; lastKnownFileType = text; name = "report-pages.js"; path = "../report-pages.js"; sourceTree = "<group>"; };
+ A00000000000000000000024 = {isa = PBXBuildFile; fileRef = A00000000000000000000023; };
  A0000000000000000000001F = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CylinderIQ/ReportPDF.swift; sourceTree = "<group>"; };
  A00000000000000000000020 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CylinderIQ/ReportVideo.swift; sourceTree = "<group>"; };
  A00000000000000000000021 = {isa = PBXBuildFile; fileRef = A0000000000000000000001F; };

@@ -480,7 +480,7 @@ const reportStyles=(c=REPORT_BRANDS.clhm)=>`<style>
 .clhmReport .rTiles td{padding:7pt 8pt 0 0;border-top:1px solid rgba(255,255,255,.24)}
 .clhmReport .rTiles small{display:block;font-size:7.5pt;color:${c.bright}}
 .clhmReport .rTiles b{font-size:11.5pt}
-.clhmReport .rCard{background:#fff;border:1px solid ${c.line};border-radius:11pt;padding:12pt 13pt 8pt;margin:0 0 10pt;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.clhmReport .rCard{background:#fff;border:1px solid ${c.line};border-radius:11pt;padding:12pt 13pt 8pt;margin:0 0 10pt}
 .clhmReport .rKeep,.clhmReport .rFinding,.clhmReport .rNotice,.clhmReport figure,.clhmReport .rFacts tr,.clhmReport .rTable tr,.clhmReport .rMedia tr{page-break-inside:avoid;break-inside:avoid}
 .clhmReport h2{font:700 13pt/1.2 Helvetica,Arial,sans-serif;letter-spacing:-.2pt;margin:0 0 8pt;page-break-after:avoid;break-after:avoid}
 .clhmReport h2 span{display:inline-block;min-width:21pt;margin-right:7pt;padding:3pt 4pt;border-radius:6pt;background:${c.accent};color:#fff;font-size:9pt;text-align:center;letter-spacing:0;vertical-align:1pt}
@@ -501,8 +501,13 @@ const reportStyles=(c=REPORT_BRANDS.clhm)=>`<style>
 .clhmReport .rMedia td{width:50%;padding:0 4pt 8pt}
 .clhmReport .rMedia td:first-child{padding-left:0}.clhmReport .rMedia td:last-child{padding-right:0}
 .clhmReport figure{margin:0;border:1px solid ${c.line};border-radius:9pt;overflow:hidden;background:#fff}
-.clhmReport figure img{display:block;width:100%;height:158pt;object-fit:contain;background:${c.dark}}
+.clhmReport figure img{display:block;width:100%;height:158pt;object-fit:contain;background:${c.soft}}
 .clhmReport .rHero figure img{height:262pt}
+.clhmReport .rMedia.rSolo td{padding:0 0 8pt}
+.clhmReport .rSolo figure{display:flex}
+.clhmReport .rSolo figure img{width:62%;height:178pt}
+.clhmReport .rSolo figcaption{flex:1;padding:11pt 12pt;font-size:9.5pt}
+.clhmReport .rSolo figcaption span{display:block;margin-bottom:2pt}
 .clhmReport figcaption{font-size:8.5pt;line-height:1.35;color:${c.ink};padding:6pt 8pt 7pt}
 .clhmReport figcaption span{color:${c.accent};font-weight:700}
 .clhmReport figcaption i{display:block;font-style:normal;color:${c.muted}}
@@ -576,9 +581,11 @@ function reportLead(title,kicker,job,rev,sample,subtitle){
 function reportEvidence(items,seq,hero=false){
  const shown=items.filter(x=>safeImage(x.url)),named=items.filter(x=>!safeImage(x.url));
  const cells=shown.map(x=>'<td><figure><img src="'+esc(x.url)+'" alt="'+esc(x.label)+'"><figcaption><span>'+seq.prefix+'-'+String(++seq.n).padStart(3,'0')+'</span> '+esc(x.label)+(x.note?'<i>'+esc(x.note)+'</i>':'')+'</figcaption></figure></td>');
+ // One photo gets the full width, with its caption beside it.
+ if(cells.length===1)hero=hero||'solo';
  let rows='';
  for(let i=0;i<cells.length;i+=(hero?1:2))rows+='<tr>'+cells[i]+(hero?'':cells[i+1]??'<td></td>')+'</tr>';
- return (rows?(hero?'':'<h3>PHOTOS</h3>')+'<table class="rMedia'+(hero?' rHero':'')+'" role="presentation"><tbody>'+rows+'</tbody></table>':'')+
+ return (rows?(hero===true?'':'<h3>PHOTOS</h3>')+'<table class="rMedia'+(hero===true?' rHero':hero?' rSolo':'')+'" role="presentation"><tbody>'+rows+'</tbody></table>':'')+
   (named.length?'<p class="rNote">Noted without a picture: '+esc(named.map(x=>x.label).join(', '))+'.</p>':'');
 }
 function reportVideos(list,seq,label){
@@ -658,8 +665,8 @@ function styledReport(mode,x,a,brand='clhm'){
   const j=a.identity;
   result=reportLead('Complete cylinder job package','COMBINED / JOB RECORD',j,x.rev,sampleRecord(x.record),'Teardown to reassembly')+
    '<div class="rFinding"><b>Recorded QC disposition</b><p>'+esc(reportValue(a.outcome))+'</p></div>'+
-   reportCard('What is in this package',reportTable(['Part','Contents','Signed by'],[['1','Disassembly inspection, revision '+x.rev,reportValue(x.record.values.tech)],
-    ['2','Assembly, pressure test and QC',[a.entry.values.tech,a.entry.values.qcBy].filter(Boolean).join(', ')||'—']]),'',true)+
+   reportCard('What is in this package',reportTable(['Contents','Signed by'],[['Disassembly inspection, revision '+x.rev,reportValue(x.record.values.tech)],
+    ['Assembly, pressure test and QC',[a.entry.values.tech,a.entry.values.qcBy].filter(Boolean).join(', ')||'—']]),'',true)+
    evidenceRecord([...disassemblyRecord(x),...assemblyRecord(a)])+
    '<div class="rNext">'+styledDisassembly(x,false)+'</div><div class="rNext">'+styledAssembly(a,false)+'</div>';
  }

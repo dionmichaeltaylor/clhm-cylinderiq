@@ -704,18 +704,20 @@ private struct CylinderWorkbench: UIViewRepresentable {
                     return
                 }
             } catch { finish(false); return }
-            guard let pdf = ReportPDF.render(html, job: job, kind: kindName, revision: revision,
-                                            sample: meta.isSample) else { finish(false); return }
-            let snapshot = (payload["editorSnapshot"] as? String).flatMap { $0.utf8.count <= ReportArchiveStore.maxSnapshotBytes ? Data($0.utf8) : nil }
-            do {
-                let videos = (payload["videos"] as? [[String: Any]] ?? []).compactMap { row -> ArchivedVideo? in
-                    guard let id = row["id"] as? String, let name = row["name"] as? String else { return nil }
-                    return ArchivedVideo(id: id, name: name)
-                }
-                let report = try archiveStore.archive(pdf: pdf, metadata: meta, editableSnapshot: snapshot, videos: videos)
-                finish(true)
-                finishPDF(report, export: export, submitted: submitted)
-            } catch { finish(false) }
+            Task {
+                guard let pdf = await ReportPDF.render(html, job: job, kind: kindName, revision: revision,
+                                                sample: meta.isSample) else { finish(false); return }
+                let snapshot = (payload["editorSnapshot"] as? String).flatMap { $0.utf8.count <= ReportArchiveStore.maxSnapshotBytes ? Data($0.utf8) : nil }
+                do {
+                    let videos = (payload["videos"] as? [[String: Any]] ?? []).compactMap { row -> ArchivedVideo? in
+                        guard let id = row["id"] as? String, let name = row["name"] as? String else { return nil }
+                        return ArchivedVideo(id: id, name: name)
+                    }
+                    let report = try archiveStore.archive(pdf: pdf, metadata: meta, editableSnapshot: snapshot, videos: videos)
+                    finish(true)
+                    finishPDF(report, export: export, submitted: submitted)
+                } catch { finish(false) }
+            }
         }
 
         private func checkpointAssembly(_ payload: [String: Any], view: WKWebView) {
@@ -805,16 +807,18 @@ private struct CylinderWorkbench: UIViewRepresentable {
                   let job = request["job"] as? String,
                   job.range(of: #"^[0-9]{5}(-[0-9]{2})?$"#, options: .regularExpression) != nil,
                   let kind = request["kind"] as? String, let revision = request["revision"] as? Int,
-                  (1...1_000_000).contains(revision),
-                  let pdf = ReportPDF.render(html, job: job, kind: kind, revision: revision,
-                                            sample: localShop || request["sample"] as? Bool == true) else { return }
-            let printer = UIPrintInteractionController.shared
-            let info = UIPrintInfo(dictionary: nil)
-            info.jobName = "Carol Lake Inspects report"
-            info.outputType = .general
-            printer.printInfo = info
-            printer.printingItem = pdf
-            printer.present(animated: true)
+                  (1...1_000_000).contains(revision) else { return }
+            let sample = localShop || request["sample"] as? Bool == true
+            Task {
+                guard let pdf = await ReportPDF.render(html, job: job, kind: kind, revision: revision, sample: sample) else { return }
+                let printer = UIPrintInteractionController.shared
+                let info = UIPrintInfo(dictionary: nil)
+                info.jobName = "Carol Lake Inspects report"
+                info.outputType = .general
+                printer.printInfo = info
+                printer.printingItem = pdf
+                printer.present(animated: true)
+            }
         }
 
         func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
