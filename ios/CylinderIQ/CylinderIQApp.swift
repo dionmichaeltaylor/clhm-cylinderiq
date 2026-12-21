@@ -564,6 +564,7 @@ private struct CylinderWorkbench: UIViewRepresentable {
         bridge.add(context.coordinator, name: "archiveCylinderIQ")
         bridge.add(context.coordinator, name: "checkpointCylinderIQ")
         bridge.add(context.coordinator, name: "videoCylinderIQ")
+        bridge.add(context.coordinator, name: "writerCylinderIQ")
         if localShop {
             bridge.add(context.coordinator, name: "openShopReport")
             bridge.addUserScript(WKUserScript(source: "Object.defineProperty(window, 'localShopTest', { value: true })",
@@ -629,6 +630,7 @@ private struct CylinderWorkbench: UIViewRepresentable {
         view.configuration.userContentController.removeScriptMessageHandler(forName: "archiveCylinderIQ")
         view.configuration.userContentController.removeScriptMessageHandler(forName: "checkpointCylinderIQ")
         view.configuration.userContentController.removeScriptMessageHandler(forName: "videoCylinderIQ")
+        view.configuration.userContentController.removeScriptMessageHandler(forName: "writerCylinderIQ")
         view.configuration.userContentController.removeScriptMessageHandler(forName: "openShopReport")
         view.stopLoading()
         view.uiDelegate = nil
@@ -743,6 +745,22 @@ private struct CylinderWorkbench: UIViewRepresentable {
                                      in: nil, in: .page, completionHandler: nil)
         }
 
+        private func handleWriter(_ payload: [String: Any], view: WKWebView) {
+            if payload["action"] as? String == "status" {
+                view.callAsyncJavaScript("window.cylinderWriterStatus(state)", arguments: ["state": NoteWriter.status],
+                                         in: nil, in: .page, completionHandler: nil)
+                return
+            }
+            guard payload["action"] as? String == "write", let id = payload["id"] as? String,
+                  let text = payload["text"] as? String else { return }
+            let summary = payload["task"] as? String == "summary"
+            Task {
+                let draft = await NoteWriter.write(text, summary: summary) ?? ""
+                view.callAsyncJavaScript("window.cylinderWriterResult(id, text)", arguments: ["id": id, "text": draft],
+                                         in: nil, in: .page, completionHandler: nil)
+            }
+        }
+
         private var videoPicker: ReportVideoPicker?
 
         private func handleVideo(_ payload: [String: Any], view: WKWebView) {
@@ -782,6 +800,10 @@ private struct CylinderWorkbench: UIViewRepresentable {
             }
             if message.name == "checkpointCylinderIQ", let payload = message.body as? [String: Any], let view = reportWebView {
                 checkpointAssembly(payload, view: view)
+                return
+            }
+            if message.name == "writerCylinderIQ", let payload = message.body as? [String: Any], let view = reportWebView {
+                handleWriter(payload, view: view)
                 return
             }
             if message.name == "videoCylinderIQ", let payload = message.body as? [String: Any], let view = reportWebView {

@@ -50,6 +50,10 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Use the Apple tools that include on-device writing help
+        run: |
+          ls -d /Applications/Xcode*.app
+          echo "DEVELOPER_DIR=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)/Contents/Developer" >> "$GITHUB_ENV"
       - name: Build unsigned universal device app
         run: bash ios/scripts/build-demo.sh
       - name: Verify branded universal package
@@ -57,6 +61,8 @@ jobs:
           app=build/device/CylinderIQ.app
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$app/Info.plist")" = "Carol Lake Inspects"
           test -f "$app/Assets.car"
+          # The writing help must be present, but optional, so the app still opens on older iPads.
+          otool -l "$app/CylinderIQ" | grep -B2 'FoundationModels.framework' | grep -q LC_LOAD_WEAK_DYLIB
           if [[ "$GITHUB_RUN_NUMBER" -lt 10000 ]]; then test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Info.plist")" = "$GITHUB_RUN_NUMBER"; fi
           unzip -t build/CylinderIQ-unsigned.ipa
       - name: Save unsigned artifact

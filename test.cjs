@@ -129,7 +129,7 @@ nodes.designerLabel.value='New label';
 run("act('publishForm');act('go:10')");
 assert.match(nodes.main.innerHTML,/Coordinator check/);
 assert.doesNotMatch(nodes.main.innerHTML,/New label/);
-run("delete data.parts[6];act('assist')");
+run("delete data.parts[6];act('review')");
 assert.match(nodes.main.innerHTML,/rechrome is in the notes/);
 run("act('queue')");
 assert.match(nodes.main.innerHTML,/Disassembly is still a draft/);
@@ -403,6 +403,57 @@ assert.deepEqual(photoReport.files,[{id:'clip',name:'DV-01 Rod inspection'}]);
 assert.equal(photoReport.copies,1); // one stored copy, however many times it is used
 assert.deepEqual(photoReport.back,{a:picture,b:[picture]});
 assert.deepEqual(photoReport.plain,{a:1});
+const helper=JSON.parse(run(`(()=>{
+ const keep={data,limits};
+ const checks=(values,parts={},more={})=>{data={...blank(),values,parts,...more};return shopChecks().map(c=>c.text)};
+ const out={
+  fine:checks({rodUnit:'mm',rodOD:'90',rodX:'76.011',rodY:'76.03',rodOAL:'820',chromeL:'620',headUnit:'mm',headX:'90.12',headY:'90.15',critUnit:'mm',stroke:'480',retracted:'860',extended:'1340',rodNote:'Reuse seals. No scoring.'}),
+  inch:checks({rodUnit:'in',rodOD:'3.5',headUnit:'mm',headX:'88.95',headY:'88.98'}),
+  typo:checks({tubeUnit:'mm',tubeX:'140.03',tubeY:'104.03',critUnit:'mm',stroke:'480',retracted:'860',extended:'1304'}),
+  parts:checks({findings:'Replace seal kit and spherical bearing.'},{0:'1'}),
+  crack:checks({ndtRod:'Crack at toe of weld',ndtHead:'No reportable indications recorded',findings:'Reseal.'})
+ };
+ limits={tubeOval:'0.05',rodGap:'0.1'};
+ out.limit=checks({tubeUnit:'mm',tubeX:'140.03',tubeY:'140.13'});
+ out.limitInch=checks({tubeUnit:'in',tubeX:'5.513',tubeY:'5.516'});
+ out.gap=checks({rodUnit:'mm',rodOD:'90',headUnit:'mm',headX:'90.12',headY:'90.15'});
+ data=keep.data;limits=keep.limits;
+ const f=(a,b,all=true)=>sameFacts(a,b,all);
+ out.facts={
+  tidy:f('rod has scorring 310 mm frm eye, crome is chiped','The rod has scoring 310 mm from the eye. The chrome is chipped.'),
+  number:f('scoring 310 mm from eye','Scoring 301 mm from the eye.'),
+  unit:f('runout 0.03 mm','Runout is 0.03 in.'),
+  added:f('rod scored','The rod is scored and pitted.'),
+  flipped:f('no cracks found in rod','Cracks were found in the rod.'),
+  kept:f('no cracks found in rod','No cracks were found in the rod.'),
+  dropped:f('rod scored. gland leaking','The rod is scored.'),
+  safe:f('rod polished','The rod was polished and is safe.'),
+  shorter:f('Rod: Scoring.\\nTube: Light polish.','The rod has scoring.',false)
+ };
+ return JSON.stringify(out);
+})()`));
+assert.deepEqual(helper.fine,[]);assert.deepEqual(helper.inch,[]);
+assert.match(helper.typo.join('|'),/Tube bore: X and Y are 36 mm apart/);assert.match(helper.typo.join('|'),/is 444 mm, but the stroke is 480 mm/);
+assert.deepEqual(helper.parts,['Spherical bearing is in the notes but not selected in Parts & Repairs.']);
+assert.equal(helper.crack.length,1);assert.match(helper.crack[0],/Rod-eye weld has an NDT result/);
+assert.match(helper.limit.join(),/out of round by 0.1 mm. Your limit is 0.05 mm/);assert.match(helper.limitInch.join(),/0.076 mm/);
+assert.match(helper.gap.join(),/clearance is 0.15 mm. Your limit is 0.1 mm/);
+assert.deepEqual(helper.facts,{tidy:true,number:false,unit:false,added:false,flipped:false,kept:true,dropped:false,safe:false,shorter:true});
+console.log('PASS: shop assistant checks readings, limits, units and parts; drafts that change a fact are refused.');
+const watch=JSON.parse(run(`(()=>{
+ const keep={data,jobHistory,watchNotes};
+ const job=(key,serial,cyl,rodNote,chosen,sample)=>historyRow({record:{values:{job:key,serial,cyl,brand:'EX 300',rodNote,findings:'F'+key},parts:chosen,photoDamage:{'5-0':[{type:'Pitting'}]},sampleData:sample}},key);
+ jobHistory=[job('1','A-1','Bucket','Scoring near eye. No cracks.',{0:'1'}),job('2','a1','Bucket','Scored again',{}),job('3','B2','Bucket','Scored',{}),job('4','C3','bucket','Clean',{}),job('5','A-1','Boom','Bent rod',{}),job('6','A-1','Bucket','Bent rod',{},true)];
+ watchNotes=[{id:'n',cyl:'Bucket',brand:'ex-300',i:6,text:'Check wiper'},{id:'m',cyl:'Boom',brand:'',i:4,text:'Other'}];
+ data={...blank(),localID:'now',values:{job:'9',serial:'A1',cyl:'Bucket',brand:'EX-300'}};
+ const out=watchFor();const page=watchUI(4);
+ ({data,jobHistory,watchNotes}=keep);
+ return JSON.stringify({items:out.items.map(x=>x.text+'|'+x.why+(x.again?'|again':'')),same:out.same.map(x=>x.job),page});
+})()`));
+assert.deepEqual(watch.items,['Check wiper|Shop note for ex-300 Bucket cylinders','Tube: pitting|Found on 2 of 2 past jobs for this cylinder|again','Rod: scoring|Found on 2 of 2 past jobs for this cylinder|again','Seal kit needed|Found on 1 of 2 past jobs for this cylinder','Tube: pitting|Found on 2 of 2 past jobs for similar cylinders|again']);
+assert.equal(watch.same.length,2);assert.match(watch.page,/Rod: scoring/);assert.doesNotMatch(watch.page,/pitting|wiper/);
+assert.ok(run('jobHistory.length')>0); // submitting a job adds it to the history
+console.log('PASS: watch-for uses shop notes and past jobs, keeps practice jobs apart, and flags recurring issues.');
 console.log('PASS: extra photos, notes and video stills in the report; missing photos listed; each photo stored once.');
 console.log('PASS: branded disassembly, assembly and package; parts filtering, long notes, photo guards, revision identity and QC hold presentation.');
 if(process.env.INSPECTS_RENDER_FIXTURES) {

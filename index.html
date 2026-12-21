@@ -4,7 +4,8 @@
 :root{--ink:#152e38;--muted:#4a6269;--accent:#00735e;--dark:#101b22;--line:#d2dfe0;--bg:#edf4f4;--white:#fff;--amber:#8a471c}
 *{box-sizing:border-box}body{margin:0;background:var(--dark);color:var(--ink);font:16px/1.45 system-ui,sans-serif}button,input,select,textarea{font:inherit}button{cursor:pointer;border:0;border-radius:9px;padding:.66rem .9rem;font-weight:700;min-height:44px;color:inherit;background:#e1ebeb}button:hover{filter:brightness(.96)}:focus-visible{outline:3px solid #5697ff;outline-offset:3px}button:disabled{cursor:default;opacity:.58}.primary{background:var(--accent);color:white}.link{background:none;color:var(--accent)}.danger{color:var(--amber)}
 header{max-width:1420px;margin:auto;color:white;padding:22px 28px;display:flex;justify-content:space-between;align-items:center;gap:20px}header img{width:158px;display:block;max-width:42vw}header .brand{display:flex;align-items:center;gap:16px}header b{font-size:1.25rem}.overline,.tag{letter-spacing:.1em;font-size:.71rem;text-transform:uppercase;font-weight:780}.tag{background:#dff2eb;color:#005744;padding:5px 10px;border-radius:18px;display:inline-block}
-.shell{max-width:1380px;margin:0 auto 30px;border:7px solid #263941;border-radius:22px;overflow:hidden;background:var(--bg);display:grid;grid-template-columns:245px minmax(0,1fr);min-height:80vh}.rail{padding:18px 12px;background:#e1ecee;border-right:1px solid var(--line)}.rail .intro{padding:9px 9px 17px}.rail button{width:100%;background:none;text-align:left;display:flex;align-items:center;gap:9px;font-size:.85rem}.rail button span:first-child{min-width:24px;color:var(--accent);font-weight:800}.rail button.active{background:var(--accent);color:white}.rail button.active span{color:white}.mark{margin-left:auto}.body{padding:24px 30px;min-width:0}.heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}h1{font-size:clamp(1.62rem,3vw,2.45rem);margin:.15rem 0 .25rem;letter-spacing:-.036em;line-height:1.1}h2{font-size:1.05rem;margin:0 0 .7rem}p{margin:.3rem 0 .8rem}.muted,small{color:var(--muted)}.workspace{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(205px,1fr);gap:14px;margin-top:18px;align-items:start}.card{background:white;border:1px solid var(--line);border-radius:14px;padding:16px;min-width:0}.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}.field{display:grid;gap:4px;margin-bottom:12px}.field label,.label{font-weight:680;font-size:.88rem}input:not([type=checkbox]),textarea,select{width:100%;background:#f6fafb;border:1px solid #a2b7bb;border-radius:8px;min-height:44px;padding:8px;min-width:0;color:var(--ink)}textarea{min-height:75px;resize:vertical}.actions{border-top:1px solid var(--line);margin-top:18px;padding-top:13px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.notice{padding:10px 12px;background:#dcefe9;border-radius:9px;margin:12px 0;font-size:.88rem}.issues button{width:100%;text-align:left;background:#fff0e2;color:#753a15;margin:.25rem 0}.part{display:grid;grid-template-columns:minmax(0,1fr) 72px;align-items:center;gap:7px;padding:5px 0;border-top:1px solid var(--line)}.part label{min-height:44px;display:flex;align-items:center;gap:8px;font-size:.85rem}.part input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent)}.history{list-style:none;padding:0}.history li{border-bottom:1px solid var(--line);padding:.55rem 0}.media{border:1px dashed #9bb7b8;border-radius:9px;padding:10px;margin:8px 0}.media img,.media video{display:block;width:100%;max-height:190px;object-fit:contain}.media input{margin-top:6px;font-size:.77rem}.photoAdd{position:relative;display:flex;align-items:center;justify-content:center;min-height:44px;margin:8px 0;padding:.6rem .8rem;border-radius:9px;background:#e1ebeb;color:var(--accent);font-weight:700;text-align:center;cursor:pointer}.photoAdd input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}.photoAdd:focus-within{outline:3px solid #5697ff;outline-offset:2px}.shot{margin:8px 0;border:1px solid var(--line);border-radius:11px;overflow:hidden;background:#f7fbfb}.shot img{display:block;width:100%;max-height:260px;object-fit:contain;background:var(--dark)}.shot figcaption{padding:9px 10px;display:grid;gap:6px;font-size:.88rem}.shot figcaption>input{width:100%;min-height:44px;border:1px solid #a4bcc0;border-radius:8px;padding:.45rem .6rem;background:#fff;color:var(--ink)}.shotTools{display:flex;flex-wrap:wrap;align-items:center}.shotTools .link{padding:.5rem .6rem}.shotTools .photoAdd{margin:0;padding:.5rem .6rem;background:none}.videoAdd{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.videoAdd button{flex:1 1 130px}.workspace.stacked{grid-template-columns:minmax(0,1fr)}.stacked .pair{grid-template-columns:repeat(auto-fill,minmax(min(205px,100%),1fr))}.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(205px,100%),1fr));gap:12px;align-items:stretch;margin-top:12px}.gallery>*{margin:0;min-width:0}.gallery .shot{display:flex;flex-direction:column}.gallery .shot img{height:156px;max-height:none;margin:0;border-radius:0}.gallery .shot figcaption{flex:1;grid-template-rows:auto auto 1fr}.gallery .shotTools{align-self:end;margin:0 -4px}.gallery .shotTools .link,.gallery .shotTools .photoAdd{padding:.5rem .4rem;font-size:.82rem}.stacked .pair .field:has(textarea){grid-column:1/-1}.gallery>.photoAdd{min-height:96px;border:1.5px dashed #8fb5b0;background:#f2f9f7}.gallery .videoAdd{align-content:center}.photoHead{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}.photoHead h2,.photoHead h3{margin:0}.photoGroup{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}.photoGroup h3{margin:0;font-size:1rem}.count{padding:.25rem .6rem;border-radius:99px;background:#fff0e2;color:#753a15;font-size:.8rem;font-weight:700}.count.full{background:#dff2eb;color:#005744}.mark em{display:inline-flex;gap:4px;align-items:center;font-style:normal;font-size:.75rem;opacity:.85}
+.shell{max-width:1380px;margin:0 auto 30px;border:7px solid #263941;border-radius:22px;overflow:hidden;background:var(--bg);display:grid;grid-template-columns:245px minmax(0,1fr);min-height:80vh}.rail{padding:18px 12px;background:#e1ecee;border-right:1px solid var(--line)}.rail .intro{padding:9px 9px 17px}.rail button{width:100%;background:none;text-align:left;display:flex;align-items:center;gap:9px;font-size:.85rem}.rail button span:first-child{min-width:24px;color:var(--accent);font-weight:800}.rail button.active{background:var(--accent);color:white}.rail button.active span{color:white}.mark{margin-left:auto}.body{padding:24px 30px;min-width:0}.heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}h1{font-size:clamp(1.62rem,3vw,2.45rem);margin:.15rem 0 .25rem;letter-spacing:-.036em;line-height:1.1}h2{font-size:1.05rem;margin:0 0 .7rem}p{margin:.3rem 0 .8rem}.muted,small{color:var(--muted)}.workspace{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(205px,1fr);gap:14px;margin-top:18px;align-items:start}.card{background:white;border:1px solid var(--line);border-radius:14px;padding:16px;min-width:0}.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}.field{display:grid;gap:4px;margin-bottom:12px}.field label,.label{font-weight:680;font-size:.88rem}input:not([type=checkbox]),textarea,select{width:100%;background:#f6fafb;border:1px solid #a2b7bb;border-radius:8px;min-height:44px;padding:8px;min-width:0;color:var(--ink)}textarea{min-height:75px;resize:vertical}.actions{border-top:1px solid var(--line);margin-top:18px;padding-top:13px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.notice{padding:10px 12px;background:#dcefe9;border-radius:9px;margin:12px 0;font-size:.88rem}.issues button{width:100%;text-align:left;background:#fff0e2;color:#753a15;margin:.25rem 0}.part{display:grid;grid-template-columns:minmax(0,1fr) 72px;align-items:center;gap:7px;padding:5px 0;border-top:1px solid var(--line)}.part label{min-height:44px;display:flex;align-items:center;gap:8px;font-size:.85rem}.part input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent)}.history{list-style:none;padding:0}.history li{border-bottom:1px solid var(--line);padding:.55rem 0}.media{border:1px dashed #9bb7b8;border-radius:9px;padding:10px;margin:8px 0}.media img,.media video{display:block;width:100%;max-height:190px;object-fit:contain}.media input{margin-top:6px;font-size:.77rem}.watch{border-left:5px solid #d98a2b}.watch ul{list-style:none;margin:8px 0 0;padding:0}.watch li{padding:9px 0;border-top:1px solid var(--line)}.watch small{display:block;color:var(--muted)}.watch details{margin-top:8px}.watch summary{min-height:44px;display:flex;align-items:center;color:var(--accent);font-weight:700;cursor:pointer}#watch:empty{display:none}.checks{margin-top:12px;padding:11px 14px;border-radius:10px;background:#fff4e8;color:#6b3512;font-size:.92rem}.checks ul{margin:5px 0 0;padding-left:1.2rem}.checks li+li{margin-top:4px}.assistant{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}.assistant p{margin:.4rem 0}.limits{align-items:end}.helper .link{padding:.5rem .5rem .5rem 0;margin-right:10px}.helper p{margin:.45rem 0}.draft{margin-top:8px;padding:12px 14px;border:1px solid #9ccabf;border-radius:10px;background:#f0f9f6}.draft p{white-space:pre-wrap;overflow-wrap:anywhere}.draft>div{display:flex;gap:10px;margin-top:8px}
+.photoAdd{position:relative;display:flex;align-items:center;justify-content:center;min-height:44px;margin:8px 0;padding:.6rem .8rem;border-radius:9px;background:#e1ebeb;color:var(--accent);font-weight:700;text-align:center;cursor:pointer}.photoAdd input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}.photoAdd:focus-within{outline:3px solid #5697ff;outline-offset:2px}.shot{margin:8px 0;border:1px solid var(--line);border-radius:11px;overflow:hidden;background:#f7fbfb}.shot img{display:block;width:100%;max-height:260px;object-fit:contain;background:var(--dark)}.shot figcaption{padding:9px 10px;display:grid;gap:6px;font-size:.88rem}.shot figcaption>input{width:100%;min-height:44px;border:1px solid #a4bcc0;border-radius:8px;padding:.45rem .6rem;background:#fff;color:var(--ink)}.shotTools{display:flex;flex-wrap:wrap;align-items:center}.shotTools .link{padding:.5rem .6rem}.shotTools .photoAdd{margin:0;padding:.5rem .6rem;background:none}.videoAdd{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.videoAdd button{flex:1 1 130px}.workspace.stacked{grid-template-columns:minmax(0,1fr)}.stacked .pair{grid-template-columns:repeat(auto-fill,minmax(min(205px,100%),1fr))}.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(205px,100%),1fr));gap:12px;align-items:stretch;margin-top:12px}.gallery>*{margin:0;min-width:0}.gallery .shot{display:flex;flex-direction:column}.gallery .shot img{height:156px;max-height:none;margin:0;border-radius:0}.gallery .shot figcaption{flex:1;grid-template-rows:auto auto 1fr}.gallery .shotTools{align-self:end;margin:0 -4px}.gallery .shotTools .link,.gallery .shotTools .photoAdd{padding:.5rem .4rem;font-size:.82rem}.stacked .pair .field:has(textarea){grid-column:1/-1}.gallery>.photoAdd{min-height:96px;border:1.5px dashed #8fb5b0;background:#f2f9f7}.gallery .videoAdd{align-content:center}.photoHead{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}.photoHead h2,.photoHead h3{margin:0}.photoGroup{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}.photoGroup h3{margin:0;font-size:1rem}.count{padding:.25rem .6rem;border-radius:99px;background:#fff0e2;color:#753a15;font-size:.8rem;font-weight:700}.count.full{background:#dff2eb;color:#005744}.mark em{display:inline-flex;gap:4px;align-items:center;font-style:normal;font-size:.75rem;opacity:.85}
 .markup{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;background:var(--dark);color:#fff;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}.markupBar{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:10px}.markupBar>div{display:flex;flex-wrap:wrap;gap:6px}.markupBar button{background:#263941;color:#fff}.markupBar button[aria-pressed=true]{background:#dff2eb;color:#005744}.markupBar button.primary{background:var(--accent)}.markupBar i{display:inline-block;width:13px;height:13px;border-radius:50%;margin-right:6px;border:1px solid rgba(0,0,0,.4)}.markupLabel{padding:0 10px 8px}.markupLabel[hidden]{display:none}.markupLabel input{width:min(420px,100%);min-height:44px;border:0;border-radius:9px;padding:.5rem .7rem}.markupBar{padding-bottom:6px}.markupDamage,.markupFound{padding:0 10px 8px}.markupDamage[hidden]{display:none}.markupDamage p{margin:0 0 6px;font-size:.88rem;color:#c3d3d3}.markupDamage>div{display:flex;gap:6px;overflow-x:auto}.markupDamage button{flex:none;background:#263941;color:#fff}.markupDamage button[aria-pressed=true]{background:#e5232f;color:#fff}.markupFound:empty{display:none}.markupFound{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:6px;max-height:27vh;overflow:auto}.markupFound label{display:flex;gap:8px;align-items:center;font-size:.9rem}.markupFound b,.found i{flex:none;width:22px;height:22px;border-radius:50%;background:#e5232f;color:#fff;text-align:center;line-height:22px;font-size:.78rem;font-style:normal;font-weight:700}.markupFound span{flex:none}.markupFound input{flex:1;min-width:0;min-height:44px;border:0;border-radius:9px;padding:.45rem .7rem}.found{display:flex;gap:7px;align-items:center}
 .markupStage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:8px}.markupStage canvas{max-width:100%;max-height:100%;touch-action:none;border-radius:8px}
 .printOnly{display:none}@media(max-width:800px){header{padding:12px}.shell{margin:0;border-width:2px;border-radius:12px;display:block}.rail{display:flex;overflow-x:auto;gap:4px;padding:6px}.rail .intro{display:none}.rail button{flex:0 0 auto;width:auto}.rail button .mark{display:none}.body{padding:17px}}@media(max-width:560px){.workspace,.pair{grid-template-columns:1fr}.heading{display:block}}@media print{body{background:white;color:black;font-size:11pt}header,.shell{display:none}.printOnly{display:block}.printOnly table{border-collapse:collapse;width:100%}.printOnly td{padding:.25rem;border-bottom:1px solid #ddd}.printOnly section{break-inside:avoid}.printOnly img{max-width:160px}}
@@ -155,7 +156,7 @@ function btn(html,action,classes='',disabled=false){return '<button type="button
 function input(f){
  const id='f-'+f.id,v=esc(data.values[f.id]), disabled=locked()||(insideApp()&&f.id==='job'&&(shopTest()||data.revisions.length))?' disabled':'',attrs=' id="'+id+'" data-val="'+f.id+'"'+disabled;
  let ctl=f.type==='select'?'<select'+attrs+'><option value="">Select…</option>'+f.choices.map(k=>'<option '+(k===data.values[f.id]?'selected':'')+'>'+esc(k)+'</option>').join('')+'</select>':f.type==='textarea'?'<textarea'+attrs+'>'+v+'</textarea>':'<input'+attrs+' type="'+f.type+'" '+(f.type==='number'?'min="0" step="any" inputmode="decimal"':'')+' value="'+v+'">';
- return '<div class="field"><label for="'+id+'">'+esc(f.label)+'</label>'+ctl+'</div>'
+ return '<div class="field"><label for="'+id+'">'+esc(f.label)+'</label>'+ctl+(f.type==='textarea'?helperUI('d~'+f.id):'')+'</div>'
 }
 /* One place to read and change any photo. d~<slot> is disassembly, a~<field>~<n> is assembly. */
 function photoSlot(ref){
@@ -247,6 +248,54 @@ function historyFlags(i){
  if(!visible.length)return '';
  return '<section class="card" style="margin-top:14px"><h2>Watch points from previous job</h2><p class="muted">Previously recorded issues from the linked sample job. Confirm what you actually observe. Not a prediction or a pass/fail result. These history flags do not appear on the PDF.</p>'+visible.map(f=>'<div class="part"><label><input type="checkbox" data-fault="'+f.id+'" '+(data.values['seen_'+f.id]?'checked':'')+' '+(locked()?'disabled':'')+'> '+f.name+' · observed again</label><small>'+(data.values['seen_'+f.id]?'Repeat finding':'Check area')+'</small></div>').join('')+'</section>';
 }
+/* ---- Watch for: what to expect on this cylinder before starting. It uses the shop's own notes and the
+   issues recorded on past jobs. It stays in the app and never goes on a report. ---- */
+const HISTORY_STORE='clhm-job-history-v1',WATCH_STORE='clhm-watch-notes-v1';
+const readList=key=>{try{const x=JSON.parse(localStorage.getItem(key));return Array.isArray(x)?x:[]}catch{return []}};
+let jobHistory=readList(HISTORY_STORE),watchNotes=readList(WATCH_STORE);
+const keepList=(key,list)=>{try{localStorage.setItem(key,JSON.stringify(list));return true}catch{return false}};
+const plainText=x=>String(x??'').toLowerCase().replace(/[^a-z0-9]/g,'');
+const PLACE={1:'As received',2:'After wash',3:'Teardown',4:'Rod',5:'Tube',6:'Gland',7:'Piston',8:'Welds'};
+const NOTED=[[/^scor/,'scoring'],[/^pit(s|t|$)/,'pitting'],[/^crack/,'crack'],[/^leak/,'leaking'],[/^(wear|worn|wore)/,'wear'],[/^(bent|bend)/,'bend'],[/^(corro|rust)/,'corrosion'],[/^dent/,'dent'],[/^gall/,'galling'],[/^chip/,'chipping'],[/^peel/,'peeling'],[/^damag/,'damage'],[/^(broke|break|fractur)/,'break']];
+function historyRow(x,key){
+ const d=x.record,v=d.values,issues=new Map(),add=(i,name)=>issues.set(i+name,{i,label:PLACE[i]+': '+name});
+ for(const [k,list] of Object.entries(d.photoDamage??{}))for(const m of list){const i=parseInt(k,10);if(PLACE[i]&&m.type!=='Other')add(i,m.type.toLowerCase())}
+ for(const [i,id] of [[3,'tearNote'],[4,'rodNote'],[5,'tubeNote'],[6,'headNote'],[7,'pistonNote']])for(const w of words(String(v[id]??''))){
+  const name=!w.no&&NOTED.find(([test])=>test.test(w.word))?.[1];if(name)add(i,name)}
+ return {key,job:v.job,date:v.received,serial:v.serial,unit:v.unit,brand:v.brand,cyl:v.cyl,sample:sampleRecord(d),issues:[...issues.values()],
+  parts:d.none?[]:Object.keys(d.parts).map(k=>Number(k)===parts.length-1?d.other:parts[k]).filter(Boolean),findings:String(v.findings??'').slice(0,300)};
+}
+function rememberJob(x){
+ const row=historyRow(x,data.localID??x.record.values.job);
+ jobHistory=jobHistory.filter(h=>h.key!==row.key).concat(row).slice(-3000);keepList(HISTORY_STORE,jobHistory);
+}
+function watchFor(){
+ const v=data.values,cyl=plainText(v.cyl),brand=plainText(v.brand),serial=plainText(v.serial),sample=sampleRecord(data);
+ const past=jobHistory.filter(h=>!!h.sample===sample&&h.key!==data.localID&&h.job!==v.job&&cyl&&plainText(h.cyl)===cyl);
+ // The serial belongs to the machine, so the same cylinder means the same serial and the same position.
+ const same=serial?past.filter(h=>plainText(h.serial)===serial):[],similar=brand?past.filter(h=>!same.includes(h)&&plainText(h.brand)===brand):[];
+ const tally=(jobs,least,who)=>{
+  const seen=new Map();
+  for(const h of jobs)for(const x of [...h.issues,...h.parts.map(name=>({i:9,label:name+' needed'}))]){const t=seen.get(x.i+x.label)??{...x,count:0};t.count++;seen.set(x.i+x.label,t)}
+  return [...seen.values()].filter(x=>x.count>=least).sort((a,b)=>b.count-a.count).slice(0,8).map(x=>({i:x.i,text:x.label,why:'Found on '+x.count+' of '+jobs.length+' past '+(jobs.length===1?'job':'jobs')+' for '+who,again:x.count>1}));
+ };
+ const notes=watchNotes.filter(n=>(!n.cyl||plainText(n.cyl)===cyl)&&(!n.brand||(brand&&brand.includes(plainText(n.brand))))).map(n=>({i:n.i,text:n.text,why:'Shop note for '+([n.brand,n.cyl].filter(Boolean).join(' ')||'every')+' cylinders'}));
+ return {items:[...notes,...tally(same,1,'this cylinder'),...tally(similar,2,'similar cylinders')],same:[...same].sort((a,b)=>String(b.date).localeCompare(String(a.date)))};
+}
+function watchUI(i){
+ const {items,same}=watchFor(),here=i===0?items:items.filter(x=>x.i===i);
+ if(!here.length&&i!==0)return '';
+ return '<section class="card watch"><div class="photoHead"><h2>Watch for</h2>'+(i===0?btn('Edit shop notes','watch','link'):'')+'</div>'+(here.length?'<ul>'+here.map(x=>'<li><b>'+esc(x.text)+'</b>'+(x.again?' <span class="count">Recurring</span>':'')+'<small>'+esc(x.why)+(i===0&&x.i?' · '+esc(sections[x.i][0]):'')+'</small></li>').join('')+'</ul>':
+  '<p class="muted">'+(data.values.cyl?'Nothing recorded yet for this type of cylinder.':'Enter the cylinder type, brand and serial to see what to expect.')+'</p>')+
+  (i===0&&same.length?'<details><summary>'+same.length+' past '+(same.length===1?'job':'jobs')+' for this cylinder</summary>'+same.slice(0,10).map(h=>'<p><b>E2 '+esc(h.job)+'</b> · '+esc(h.date)+'<br>'+esc(h.findings||'No findings recorded.')+'</p>').join('')+'</details>':'')+
+  (here.length?'<p class="muted">From past records. Confirm what you actually find.</p>':'')+'</section>';
+}
+function watchEditor(){
+ const field=(id,label,hint)=>'<div class="field"><label for="'+id+'">'+label+'</label><input id="'+id+'" maxlength="80" placeholder="'+hint+'"></div>';
+ return '<div class="overline">Watch for</div><h1>Shop notes</h1><p>Add what your techs should expect on certain cylinders. A note appears when the cylinder type and brand match. Leave either one empty to match all.</p>'+(banner?'<div class="notice" role="status">'+esc(banner)+'</div>':'')+
+  '<section class="card"><h2>Add a note</h2><div class="pair limits">'+field('watch-cyl','Cylinder type','Bucket')+field('watch-brand','Brand / model','EX-300')+'<div class="field"><label for="watch-section">Show it on</label><select id="watch-section">'+sections.map((x,i)=>i===10?'':'<option value="'+i+'">'+esc(i?x[0]:'Job & equipment (start of job)')+'</option>').join('')+'</select></div></div><div class="field"><label for="watch-text">What to watch for</label><textarea id="watch-text" maxlength="200" placeholder="Check the rod near the eye for scoring"></textarea></div>'+btn('Add note','addWatch','primary')+'</section>'+
+  '<section class="card" style="margin-top:14px"><h2>Saved notes</h2>'+(watchNotes.length?watchNotes.map(n=>'<div class="part"><div><b>'+esc(n.text)+'</b><br><small>'+esc([n.brand,n.cyl].filter(Boolean).join(' · ')||'Every cylinder')+' · '+esc(sections[n.i]?.[0])+'</small></div>'+btn('Remove','dropWatch:'+n.id,'link')+'</div>').join(''):'<p class="muted">No notes yet.</p>')+'</section>';
+}
 function previousJob(){
  const v=data.values,linked=priorMatches(v), entered=String(v.priorJob??'').trim();
  return '<section class="card" style="margin-top:14px"><h2>Previous job # <small>(optional)</small></h2><p class="muted">Enter the prior E2 number to link its Monday job. The link and history flags stay in the app and are not printed on the PDF.</p><div class="field"><label for="priorJob">Earlier E2 job number</label><input id="priorJob" data-val="priorJob" inputmode="numeric" maxlength="12" placeholder="e.g. 00001" value="'+esc(v.priorJob)+'" '+(locked()?'disabled':'')+'></div><p id="priorState" role="status">'+priorState(v,linked,entered)+'</p>'+(locked()?'':btn('Use sample previous job','linkPrior','link')+btn('Check previous job #','checkPrior','link'))+btn('View linked job','prior','primary',!linked)+'</section>';
@@ -286,18 +335,178 @@ function helpers(){
  if(got&&data.assembly&&!data.assembly.submitted)problems.push('Assembly is still a draft.');
  return problems;
 }
-function reviewSuggestions(){
- const v=data.values, text=[v.findings,v.rodNote,v.headNote,v.tubeNote].filter(Boolean).join(' ');
- const out=[];
- if(/\brechrome\b/i.test(text)&&!Object.hasOwn(data.parts,6))out.push(['Rod rechrome is in the notes but not selected in Parts & Repairs.','go:9']);
- if(v.symptom&&/\bleak/i.test(v.symptom)&&!v.headNote?.trim())out.push(['Reported leakage has no head/gland observation yet.','go:6']);
- if(priorMatches(v))out.push(['Review the documented prior watch points. The historical result is not a current finding.','go:0']);
+/* ---- Shop assistant: checks. Plain arithmetic and shop rules, so they work on every device and offline.
+   They point something out. They never change an entry or block a submission. ---- */
+const LIMIT_STORE='clhm-shop-limits-v1';
+const LIMITS=[
+ ['eyeOval','Rod-eye and tube-eye bore, X to Y difference','mm'],['bearingOval','Bearing ID, X to Y difference','mm'],
+ ['tubeOval','Tube bore, X to Y difference','mm'],['headOval','Gland rod bore, X to Y difference','mm'],['pistonOval','Piston OD, X to Y difference','mm'],
+ ['runout','Rod runout','mm'],['rodGap','Rod to gland clearance','mm'],['pistonGap','Piston to tube clearance','mm'],
+ ['rodRa','Rod surface roughness','µm'],['tubeRa','Tube surface roughness','µm'],['torque','Torque difference from specified','%']
+];
+let limits={};try{limits=JSON.parse(localStorage.getItem(LIMIT_STORE))??{}}catch{}
+const limitFor=id=>num(limits[id])&&Number(limits[id])>0?Number(limits[id]):null;
+const shown=(n,digits=3)=>String(Number(n.toFixed(digits)));
+const partCalls=[
+ [0,/\b(seal kits?|seals?)\b/i,'Seal kit'],[1,/\bgland bush/i,'Gland bushing'],[2,/\brod[- ]?eye bush/i,'Rod-eye bushing'],[3,/\btube[- ]?eye bush/i,'Tube-eye bushing'],
+ [5,/\b(wear rings?|guide bands?)\b/i,'Wear rings'],[14,/\bspherical bearings?\b/i,'Spherical bearing'],[15,/\bgrease fittings?\b/i,'Grease fitting'],
+ [17,/\b(lock ?nut|piston nut)\b/i,'Piston locknut'],[20,/\bport plugs?\b/i,'Port plugs']
+];
+function shopChecks(){
+ const v=data.values,out=[],say=(i,text)=>out.push({i,text,to:'go:'+i});
+ const mm=(id,unit)=>num(v[id])&&Number(v[id])>0&&v[unit]?Number(v[id])*(v[unit]==='in'?25.4:1):null;
+ const pair=(i,name,x,y,unit,limit)=>{
+  const a=mm(x,unit),b=mm(y,unit);if(a===null||b===null)return;
+  const gap=Math.abs(a-b),max=limitFor(limit);
+  if(gap>Math.max(a,b)*.02)say(i,name+': X and Y are '+shown(gap)+' mm apart. Check for a typing mistake.');
+  else if(max!==null&&gap>max+1e-9)say(i,name+' is out of round by '+shown(gap)+' mm. Your limit is '+shown(max)+' mm.');
+ };
+ const over=(i,name,value,limit,unit)=>{const max=limitFor(limit);if(value!==null&&max!==null&&value>max+1e-9)say(i,name+' is '+shown(value)+' '+unit+'. Your limit is '+shown(max)+' '+unit+'.')};
+ const plain=id=>num(v[id])?Number(v[id]):null;
+ pair(4,'Rod-eye bore','rodX','rodY','rodUnit','eyeOval');pair(4,'Rod bearing','rodBX','rodBY','rodUnit','bearingOval');
+ pair(5,'Tube bore','tubeX','tubeY','tubeUnit','tubeOval');pair(5,'Tube-eye bore','tubeEyeX','tubeEyeY','tubeUnit','eyeOval');pair(5,'Tube bearing','tubeBX','tubeBY','tubeUnit','bearingOval');
+ pair(6,'Gland rod bore','headX','headY','headUnit','headOval');pair(7,'Piston','pistonX','pistonY','pistonUnit','pistonOval');
+ over(4,'Rod runout',num(v.runout)&&v.rodUnit?Number(v.runout)*(v.rodUnit==='in'?25.4:1):null,'runout','mm');
+ over(4,'Rod surface roughness',plain('rodRa'),'rodRa','µm');
+ for(const id of ['tubeRa1','tubeRa2'])over(5,'Tube surface roughness '+id.slice(-1),plain(id),'tubeRa','µm');
+ // Sizes that have to agree with each other, whatever the shop's limits are.
+ const rod=mm('rodOD','rodUnit'),bores=[mm('tubeX','tubeUnit'),mm('tubeY','tubeUnit')].filter(x=>x!==null),glands=[mm('headX','headUnit'),mm('headY','headUnit')].filter(x=>x!==null),pistons=[mm('pistonX','pistonUnit'),mm('pistonY','pistonUnit')].filter(x=>x!==null);
+ const bigger=(i,part,a,hole,b)=>{if(a!==null&&b!==null&&a>=b)say(i,part+' ('+shown(a)+' mm) is not smaller than the '+hole+' ('+shown(b)+' mm). Check both readings.')};
+ const least=list=>list.length?Math.min(...list):null,most=list=>list.length?Math.max(...list):null;
+ bigger(6,'Rod outside diameter',rod,'gland rod bore',least(glands));bigger(7,'Piston',most(pistons),'tube bore',least(bores));
+ bigger(5,'Tube bore',most(bores),'tube outside diameter',mm('tubeOD','tubeUnit'));
+ const chrome=mm('chromeL','rodUnit'),rodL=mm('rodOAL','rodUnit');
+ if(chrome!==null&&rodL!==null&&chrome>rodL)say(4,'Chrome length is longer than the rod. Check both readings.');
+ if(rod!==null&&glands.length&&most(glands)>rod)over(6,'Rod to gland clearance',most(glands)-rod,'rodGap','mm');
+ if(pistons.length&&bores.length&&most(bores)>least(pistons))over(7,'Piston to tube clearance',most(bores)-least(pistons),'pistonGap','mm');
+ const stroke=mm('stroke','critUnit'),closed=mm('retracted','critUnit'),open=mm('extended','critUnit');
+ if(closed!==null&&open!==null){
+  if(open<=closed)say(8,'Extended length is not longer than retracted length. Check both readings.');
+  else if(stroke!==null&&Math.abs(open-closed-stroke)>Math.max(1,stroke*.01))say(8,'Extended minus retracted is '+shown(open-closed,1)+' mm, but the stroke is '+shown(stroke,1)+' mm.');
+ }
+ // Notes against the parts list, one sentence at a time.
+ const notes=['tearNote','rodNote','tubeNote','headNote','pistonNote','findings'].map(id=>v[id]).filter(Boolean),all=notes.join('. ');
+ const calls=all.split(/[.;!?\n]+(?:\s|$)/).filter(x=>/\b(replac|new|quote|recommend|install|requir|need)/i.test(x)&&!/\b(no|not|retain|reuse|intact)\b/i.test(x));
+ if(/\brechrome\b/i.test(all)&&!Object.hasOwn(data.parts,6))say(9,'Rod rechrome is in the notes but not selected in Parts & Repairs.');
+ for(const [k,word,name] of partCalls)if(calls.some(x=>word.test(x))&&!Object.hasOwn(data.parts,k))say(9,name+' is in the notes but not selected in Parts & Repairs.');
+ const marked=Object.values(data.photoMarks??{}).flatMap(damageIn);
+ if(data.none&&marked.length)say(9,'Damage is marked on a photo, but No parts required is selected. Check that no repair is needed.');
+ if(marked.some(m=>m.type==='Crack')&&!/\bcrack/i.test(all))say(10,'A crack is marked on a photo but is not in the findings.');
+ for(const [id,label] of [['ndtThread','Rod thread end'],['ndtRod','Rod-eye weld'],['ndtHead','Head-flange weld'],['ndtEye','Eye-flange weld']]){
+  const t=String(v[id]??'');if(/\b(crack|indication|reject|fail)/i.test(t)&&!/\b(no|none|not|without)\b/i.test(t)&&!/\b(crack|indication|weld|ndt|reject)/i.test(v.findings??''))say(10,label+' has an NDT result to report, but the findings do not mention it.');
+ }
+ if(v.symptom&&/\bleak/i.test(v.symptom)&&!v.headNote?.trim())say(6,'Reported leakage has no head/gland observation yet.');
+ if(priorMatches(v))say(0,'Review the documented prior watch points. The historical result is not a current finding.');
  return out;
 }
+function assemblyChecks(){
+ const v=data.assembly?.values??{},out=[],say=(i,text)=>out.push({i,text,to:'asstep:'+i});
+ const n=id=>num(v[id])&&Number(v[id])>0?Number(v[id]):null;
+ for(const [name,a,b,unit] of [['Gland torque','glandSpec','glandActual','glandUnit'],['Piston torque','pistonSpec','pistonActual','pistonUnit']]){
+  const want=n(a),got=n(b);if(want===null||got===null)continue;
+  const off=Math.abs(got-want)/want*100,max=limitFor('torque')??10;
+  if(off>max+1e-9)say(2,name+' recorded is '+shown(got)+' '+(v[unit]??'')+', '+shown(off,1)+'% '+(got<want?'below':'above')+' the specified '+shown(want)+'. Check the entry and the procedure.');
+ }
+ const target=n('testTarget');
+ for(const [id,name] of [['retractedPressure','Retracted'],['midPressure','Mid-stroke'],['extendedPressure','Extended']]){
+  const got=n(id);if(target!==null&&got!==null&&got<target)say(3,name+' test pressure ('+shown(got)+') is below the target ('+shown(target)+' '+(v.pressureUnit??'')+').');
+ }
+ const same=x=>String(x??'').trim().toLowerCase();
+ if(same(v.tech)&&same(v.tech)===same(v.qcBy))say(4,'The same person is entered as technician and QC reviewer.');
+ if(v.assemblyDate&&v.date&&v.date<v.assemblyDate)say(4,'QC sign-off is dated before the assembly.');
+ const received=currentInspection()?.record.values.received;
+ if(v.assemblyDate&&received&&v.assemblyDate<received)say(4,'Assembly is dated before the cylinder was received.');
+ return out;
+}
+/* On a section: only what concerns it, and nothing at all when it looks fine. */
+const checkNotes=list=>list.length?'<div class="checks" role="status"><b>Worth a second look</b><ul>'+list.map(c=>'<li>'+esc(c.text)+'</li>').join('')+'</ul></div>':'';
+function assistantCard(list){
+ const unset=!LIMITS.some(([id])=>limitFor(id)!==null);
+ return '<div class="assistant"><h2>Shop assistant</h2>'+(list.length?'<p>'+list.length+(list.length===1?' thing is':' things are')+' worth a second look. You can still submit.</p><div class="issues">'+list.map(c=>btn(esc(c.text)+' →',c.to)).join('')+'</div>':'<p>Nothing stands out in what has been entered so far. This is not a QC check.</p>')+
+  (unset?'<p class="muted">No shop limits are set, so wear is not being checked against a limit.</p>':'')+
+  ({ready:'',off:'<p class="muted">Turn on Apple Intelligence in Settings to get help with wording.</p>',loading:'<p class="muted">Writing help is still downloading to this device.</p>'}[writer]??'')+btn(unset?'Set shop limits':'Shop limits','limits','link')+'</div>';
+}
+
+/* ---- Shop assistant: wording. The model runs on the device. A draft is only offered, and only if it
+   says the same thing as the original. ---- */
+let limitsFrom='review',writer='unsupported',writing=null;
+const writerBridge=()=>window.webkit?.messageHandlers?.writerCylinderIQ;
+const askWriter=()=>writerBridge()?.postMessage({action:'status'});
+window.cylinderWriterStatus=state=>{
+ if(writer===state)return;writer=state;
+ if(!/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName??'')&&!document.querySelector?.('.markup'))render();
+};
+function textSlot(ref){
+ const [type,id]=ref.split('~'),asm=type==='a',owner=asm?data.assembly:data;
+ return {id:(asm?'as-':'f-')+id,value:String(owner?.values?.[id]??''),open:()=>!!owner&&owner===(asm?data.assembly:data)&&!(asm?isAsmSaveLocked():locked()),set(v){owner.values[id]=v}};
+}
+const SAME_DAMAGE=[/^scor/,/^pit(s|t|$)/,/^crack/,/^leak/,/^(wear|worn|wore)/,/^(bent|bend)/,/^corro/,/^rust/,/^dent/,/^damag/,/^(broke|break)/,/^fractur/,/^gall/,/^chip/,/^peel/,/^scratch/,/^contamin/,/^loose/,/^rechrom/,/^replac/,/^repair/,/^polish/,/^(reus|retain)/,/^hon(e|ing)/,/^safe/,/^(pass|passed|passes)$/,/^fail/,/^releas/,/^approv/,/^accept/,/^toleran/];
+const SAME_PART=[/^seal/,/^bush/,/^bearing/,/^gland/,/^piston/,/^rods?$/,/^(tube|barrel)/,/^thread/,/^groove/,/^chrom/,/^wiper/,/^(lock)?nuts?$/,/^eye/,/^ports?$/,/^flange/,/^weld/,/^pins?$/,/^bolt/,/^left$/,/^right$/,/^top$/,/^bottom$/,/^upper$/,/^lower$/,/^inside$/,/^outside$/];
+function closeWords(a,b){
+ if(a[0]!==b[0]||Math.min(a.length,b.length)<5||Math.abs(a.length-b.length)>2)return false;
+ let row=Array.from({length:b.length+1},(_,i)=>i);
+ for(let i=1;i<=a.length;i++){const next=[i];for(let j=1;j<=b.length;j++)next[j]=Math.min(row[j]+1,next[j-1]+1,row[j-1]+(a[i-1]===b[j-1]?0:1));row=next}
+ return row[b.length]<=2;
+}
+function words(text){
+ return text.toLowerCase().split(/[.;!?\n]+(?:\s|$)/).flatMap(part=>{
+  const no=/\b(no|not|none|never|without|cannot)\b|n['’]t\b/.test(part);
+  return (part.match(/[a-z]+/g)??[]).map(word=>({word,no,damage:SAME_DAMAGE.findIndex(x=>x.test(word)),part:SAME_PART.findIndex(x=>x.test(word))}));
+ });
+}
+const readings=text=>(text.toLowerCase().match(/\d+(?:[.,]\d+)*(?:\s*(?:mm|µm|um|inch(?:es)?|in(?![a-z])|"|psi|bar|mpa|thou|°))?/g)??[]).map(x=>x.replace(/\s/g,'').replace(/inch(es)?|"/,'in').replace('µ','u'));
+/* True only when every reading, part and damage word in the draft is in the original, with the same yes or no. */
+function sameFacts(original,draft,everything){
+ const from=words(original),to=words(draft),had=readings(original),has=readings(draft);
+ const known=(w,list)=>list.some(x=>w.damage>=0?(x.damage===w.damage||closeWords(x.word,w.word))&&x.no===w.no:x.part===w.part||closeWords(x.word,w.word));
+ if(has.some(x=>!had.includes(x))||to.some(w=>(w.damage>=0||w.part>=0)&&!known(w,from)))return false;
+ return !everything||(had.every(x=>has.includes(x))&&from.every(w=>w.damage<0||known(w,to)));
+}
+/* The inspection's own notes, marked damage and parts, in one place. No customer or job details. */
+function inspectionNotes(){
+ const v=data.values,line=(name,text)=>String(text??'').trim()?name+': '+String(text).trim().replace(/[.\s]*$/,'')+'.':'';
+ const marked=Object.values(data.photoMarks??{}).flatMap(damageIn).map(m=>m.type+(m.note?' ('+m.note+')':''));
+ const chosen=data.none?['None required']:Object.entries(data.parts).map(([k,q])=>(q?q+' x ':'')+(Number(k)===parts.length-1?data.other:parts[k])).filter(Boolean);
+ return [line('Reported',v.symptom),line('Rod',v.rodNote),line('Tube',v.tubeNote),line('Gland',v.headNote),line('Piston',v.pistonNote),line('Marked on photos',marked.join(', ')),line('Parts and repairs',chosen.join(', '))].filter(Boolean).join('\n');
+}
+function helperUI(ref){
+ const slot=textSlot(ref),findings=ref==='d~findings';
+ if(!slot.open()||(writer!=='ready'&&!findings))return '';
+ let body;
+ if(writing?.ref===ref&&writing.busy)body='<p class="muted" role="status">Writing a draft…</p>';
+ else if(writing?.ref===ref&&writing.draft)body='<div class="draft" role="status"><b>Suggested wording</b><p>'+esc(writing.draft)+'</p>'+(writing.message?'<small>'+esc(writing.message)+'</small>':'')+'<div>'+btn('Use this','useDraft','primary')+btn('Keep mine','dropDraft','link')+'</div></div>';
+ else body=(writing?.ref===ref&&writing.message?'<p class="muted" role="status">'+esc(writing.message)+'</p>':'')+(writer==='ready'?btn('Tidy my wording','tidy:'+ref,'link'):'')+(findings?btn('Draft from inspection','draftFindings','link'):'');
+ return '<div class="helper" id="help-'+ref+'">'+body+'</div>';
+}
+function showHelper(ref){const box=$('help-'+ref);if(box)box.outerHTML=helperUI(ref)}
+function askForDraft(ref,task,source){
+ if(writing?.busy)return;
+ const slot=textSlot(ref),id=newLocalID();if(!slot.open())return;
+ const last=writing?.ref;writing={id,ref,task,source,before:slot.value,busy:true};if(last&&last!==ref)showHelper(last);showHelper(ref);
+ try{writerBridge().postMessage({action:'write',id,task,text:source});setTimeout(()=>window.cylinderWriterResult(id,''),45000)}catch{window.cylinderWriterResult(id,'')}
+}
+window.cylinderWriterResult=(id,text)=>{
+ if(writing?.id!==id||!writing.busy)return;
+ const {ref,task,source,before}=writing,draft=String(text??'').trim(),good=!!draft&&draft.length<=2000&&sameFacts(source,draft,task==='note');
+ const why=draft?'The draft changed a fact, so it was thrown out.':'No draft could be written.';
+ if(good&&draft===source.trim())writing={ref,message:'Your wording already reads well.'};
+ else if(good)writing={ref,before,draft};
+ else if(task==='summary')writing={ref,before,draft:source,message:why+' These are your own notes, gathered together.'};
+ else writing={ref,message:why+' Your wording is unchanged.'};
+ showHelper(ref);
+};
+function useDraft(){
+ const w=writing,slot=w?.draft?textSlot(w.ref):null;if(!slot?.open())return;
+ if(slot.value!==w.before){writing={ref:w.ref,message:'You changed the text after asking, so it was left alone. Ask again if you still want a draft.'};showHelper(w.ref);return}
+ slot.set(w.draft);save();const box=$(slot.id);if(box)box.value=w.draft;
+ writing=null;showHelper(w.ref);refreshChecks();
+}
+const checksHere=()=>view==='assembly'?assemblyChecks().filter(c=>c.i===assemblyStep):shopChecks().filter(c=>c.i===index&&c.i>0);
+function refreshChecks(){const box=$('checks');if(box)box.innerHTML=checkNotes(checksHere())}
 function renderHelpers(){
  $('rail').innerHTML='<div class="intro">CLHM / Coordinator workspace</div>'+btn('Job workspace','home','link');
  $('compact').innerHTML='<div class="overline">CLHM / Coordinator workspace</div>';
- const back='<div class="actions">'+btn(view==='assist'?'Back to review':'Back to job workspace',view==='assist'?'review':'home','link')+'</div>';
+ const back='<div class="actions">'+btn(view==='limits'?'Back to review':view==='watch'?'Back to inspection':'Back to job workspace',view==='limits'?limitsFrom:view==='watch'?'go:0':'home','link')+'</div>';
  if(view==='recipients'){
   const assigned=data.mailRoster??['Coordinator (sample)','Ray (sample)','Kris (sample)','Matthew Walsh (sample)'];
   $('main').innerHTML='<div class="overline">Coordinator area · local preview</div><h1>Internal report recipients</h1><p>Submit sends to the approved CLHM list only when the live app mailbox is configured. Customer email is not an option.</p><section class="card"><h2>Default internal list</h2><ul class="history">'+assigned.map((x,i)=>'<li>'+esc(x)+' '+(data.mailRoster?btn('Remove','removeRecipient:'+i,'link'):'')+'</li>').join('')+'</ul><label class="label" for="addRecipient">Add a fictional CLHM address</label><input id="addRecipient" type="email" placeholder="sample.name@clmw.ca" maxlength="110"><div class="actions">'+btn('Add preview recipient','addRecipient','primary')+'</div><small>Preview only: domain-filtered locally. Live changes require an authorized coordinator and a verified company directory match.</small>'+(banner?'<p role="status">'+esc(banner)+'</p>':'')+'</section>'+back;return
@@ -306,9 +515,9 @@ function renderHelpers(){
   const problems=helpers();
   $('main').innerHTML='<div class="overline">Coordinator area · demo</div><h1>Exception queue</h1><p>See what needs a decision before moving the job forward.</p><section class="card">'+(problems.length?'<ul>'+problems.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'<p>No pending items in this demo session.</p>')+'</section>'+back; return
  }
- if(view==='assist'){
-  const hits=reviewSuggestions();
-  $('main').innerHTML='<div class="overline">Optional pre-submit review</div><h1>Review assistant preview</h1><p>This demo uses local rules, not a live AI model. It does not change the inspection, enter readings, or authorize release.</p><section class="card">'+(hits.length?'<div class="issues">'+hits.map(([t,to])=>btn(esc(t),to)).join('')+'</div>':'<p>No sample contradictions flagged.</p>')+'</section>'+back;return
+ if(view==='watch'){$('main').innerHTML=watchEditor()+back;return}
+ if(view==='limits'){
+  $('main').innerHTML='<div class="overline">Shop assistant</div><h1>Shop limits</h1><p>Enter the largest value your shop accepts. The assistant points out anything over it. Leave a box empty to skip that check. Inch readings are converted.</p><section class="card"><div class="pair limits">'+LIMITS.map(([id,label,unit])=>'<div class="field"><label for="limit-'+id+'">'+label+' ('+unit+')</label><input id="limit-'+id+'" data-limit="'+id+'" type="number" min="0" step="any" inputmode="decimal" value="'+esc(limits[id])+'"></div>').join('')+'</div><p class="muted">Use limits approved by your shop. They are saved on this device, are not OEM limits, and never pass or fail a job.</p></section>'+back;return
  }
  const b=blueprint();
  $('main').innerHTML='<div class="overline">Coordinator area · local template</div><h1>Form designer preview</h1><p>The base inspection stays intact. This pilot lets you publish one extra note field for the next draft.</p><section class="card"><h2>Published version '+b.rev+'</h2><div class="field"><label for="designerLabel">Extra field label</label><input id="designerLabel" value="'+esc(b.fieldLabel)+'" maxlength="60"></div><label><input type="checkbox" id="designerRequired" '+(b.required?'checked':'')+'> Required</label><div class="actions">'+btn('Publish template version','publishForm','primary')+'</div>'+(banner?'<p role="status">'+esc(banner)+'</p>':'')+'</section>'+back;
@@ -321,7 +530,7 @@ function extraFieldUI(){
 function render(){
  if(view==='shopIntake'){renderShop();return}
  if(view==='home'){renderHome();return}
- if(['queue','designer','assist','recipients'].includes(view)){renderHelpers();return}
+ if(['queue','designer','limits','watch','recipients'].includes(view)){renderHelpers();return}
  if(view==='prior'){renderPrior();return}
  if(view==='assembly'){renderAssembly();return}
  if(['manual','scan','tag'].includes(view)){renderStart();return}
@@ -332,10 +541,10 @@ function render(){
  const top='<div class="actions">'+(shopTest()?(locked()?btn('Return to queue','shopReturn','link'):data.editing?btn('Job queue','home','link'):btn('Park disassembly draft','shopPark','link')):btn('Job workspace','home','link')+(insideApp()?(locked()?btn('Start a different job','newJob','link'):btn('Discard draft','reset','link')):btn('Load sample inspection','sampleAll','link',locked()||data.revisions.length>0)+btn('Reset demo','reset','link')))+'</div>';
  if(!review){
  const s=sections[index];
- $('main').innerHTML=heading(esc(s[0]),esc(s[1]))+(banner?'<div class="notice" role="status">'+esc(banner)+'</div>':'')+'<div class="workspace stacked"><section class="card"><h2>'+(index===9?'Parts list':'Inspection details')+'</h2>'+(index===9?partsView():'<div class="pair">'+s[2].map(input).join('')+(index===10?extraFieldUI():'')+'</div>')+'</section><section class="card"><div class="photoHead"><h2>Photos & video</h2>'+photoCount(sectionPhotos(index))+'</div><small>'+(sampleRecord(data)?'Practice job. Use practice photos only. ':'')+'Photos and notes appear in the report.</small>'+'<div class="gallery">'+evidence(index)+'</div></section><aside class="card" id="comparison">'+comparison(index)+'</aside></div>'+(index===0?previousJob():'')+historyFlags(index)+'<div class="actions">'+btn('Back','back','link',index===0)+btn(index===10?'Review inspection':'Next section','next','primary')+'</div>'+top;return
+ $('main').innerHTML=heading(esc(s[0]),esc(s[1]))+(banner?'<div class="notice" role="status">'+esc(banner)+'</div>':'')+'<div class="workspace stacked">'+(locked()?'':'<div id="watch">'+watchUI(index)+'</div>')+'<section class="card"><h2>'+(index===9?'Parts list':'Inspection details')+'</h2>'+(index===9?partsView():'<div class="pair">'+s[2].map(input).join('')+(index===10?extraFieldUI():'')+'</div>')+(locked()?'':'<div id="checks">'+checkNotes(checksHere())+'</div>')+'</section><section class="card"><div class="photoHead"><h2>Photos & video</h2>'+photoCount(sectionPhotos(index))+'</div><small>'+(sampleRecord(data)?'Practice job. Use practice photos only. ':'')+'Photos and notes appear in the report.</small>'+'<div class="gallery">'+evidence(index)+'</div></section><aside class="card" id="comparison">'+comparison(index)+'</aside></div>'+(index===0?previousJob():'')+historyFlags(index)+'<div class="actions">'+btn('Back','back','link',index===0)+btn(index===10?'Review inspection':'Next section','next','primary')+'</div>'+top;return
  }
  let core=locked()?'<h2>Revision '+current.rev+' recorded</h2><p>Submitted. This revision is read-only.</p>'+(insideApp()?btn('Save PDF to Files','exportDis','primary')+' '+btn('Edit & resubmit','edit','link'):btn('Edit & resubmit','edit','primary')+' '+btn('Print disassembly report','print','link'))+(canShare()?btn('Share disassembly PDF','shareDis','link'):'')+assemblyHandoffUI()+scopeView(current):('<h2>'+(issues.length?issues.length+' required items to fix':'Ready to '+(data.editing?'resubmit':'submit'))+'</h2>'+(data.editing?'<label for="reason" class="label">What changed?</label><textarea id="reason" data-reason>'+esc(data.reason)+'</textarea>':'')+(issues.length?'<div class="issues">'+issues.map((v,i)=>btn(esc(v.text)+' →','fix:'+i)).join('')+'</div>':'<p>All required fields and evidence are present. Technician sign-off only. This is not a QC or release check.</p>'));
- $('main').innerHTML=heading('Review & submit',esc(data.values.customer||'Demo job')+' · E2 '+esc(data.values.job||'00000')+(data.editing?' · Corrected revision '+rev:''))+(banner?'<div class="notice" role="status">'+esc(banner)+'</div>':'')+'<div class="workspace"><section class="card">'+core+(!locked()?btn('Review assistant preview','assist','link'):'')+'</section><aside class="card">'+(shopTest()?shopReportQueue():'<h2>Report filing (simulated)</h2><p>Monday.com · matching job’s Files section</p><p>Internal email on submit: <b>Not connected</b></p>'+(locked()?'<p>Monday: <b>'+esc(current.monday)+'</b></p>'+(current.monday==='Needs job match'?'<p>The report is saved in this demo. Filing waits for a verified job match.</p>'+(isDemo(current.record.values)?btn('Simulate verified match & retry','retry','link'):''):''):'<label><input type="checkbox" id="hold" '+(hold?'checked':'')+'> Simulate a missing Monday match</label>'))+'<h2>Revision history</h2><ol class="history">'+data.revisions.map(x=>'<li><strong>Rev '+x.rev+'</strong> · '+(x===current?'Latest submitted':'Superseded')+'<br><small>'+esc(x.reason)+'</small></li>').join('')+'</ol></aside></div><div class="actions">'+btn('Back to inspection','go:10','link')+(locked()?'':btn(insideApp()?(data.editing?'Resubmit & Save PDF':'Submit & Save PDF'):(data.editing?'Resubmit revision '+rev:'Submit inspection'),'submit','primary',!!issues.length))+'</div>'+top;
+ $('main').innerHTML=heading('Review & submit',esc(data.values.customer||'Demo job')+' · E2 '+esc(data.values.job||'00000')+(data.editing?' · Corrected revision '+rev:''))+(banner?'<div class="notice" role="status">'+esc(banner)+'</div>':'')+'<div class="workspace"><section class="card">'+core+(!locked()?assistantCard(shopChecks()):'')+'</section><aside class="card">'+(shopTest()?shopReportQueue():'<h2>Report filing (simulated)</h2><p>Monday.com · matching job’s Files section</p><p>Internal email on submit: <b>Not connected</b></p>'+(locked()?'<p>Monday: <b>'+esc(current.monday)+'</b></p>'+(current.monday==='Needs job match'?'<p>The report is saved in this demo. Filing waits for a verified job match.</p>'+(isDemo(current.record.values)?btn('Simulate verified match & retry','retry','link'):''):''):'<label><input type="checkbox" id="hold" '+(hold?'checked':'')+'> Simulate a missing Monday match</label>'))+'<h2>Revision history</h2><ol class="history">'+data.revisions.map(x=>'<li><strong>Rev '+x.rev+'</strong> · '+(x===current?'Latest submitted':'Superseded')+'<br><small>'+esc(x.reason)+'</small></li>').join('')+'</ol></aside></div><div class="actions">'+btn('Back to inspection','go:10','link')+(locked()?'':btn(insideApp()?(data.editing?'Resubmit & Save PDF':'Submit & Save PDF'):(data.editing?'Resubmit revision '+rev:'Submit inspection'),'submit','primary',!!issues.length))+'</div>'+top;
 }
 function sample(){
  Object.values(urlMap).forEach(x=>URL.revokeObjectURL(x));urlMap={};hold=false;const d=blank(), s={job:'00000-01',priorJob:previousFixture,customer:'Sample Mining',unit:'EX-17',serial:'DEMO-EX17-001',brand:'Demo Excavation / EX-300',cyl:'Bucket',received:'2026-12-03',carrier:'Sample Mine Transport',receiveNote:'Ports protected. Unit tag legible.',tearNote:'Components labelled and staged.',rodOD:'90.000',rodOAL:'820.00',chromeL:'620.00',runout:'0.030',chromeType:'Hard chrome',rodRa:'0.36',rodX:'76.011',rodY:'76.030',rodBX:'60.140',rodBY:'60.240',tubeL:'670.00',tubeOD:'164.980',tubeX:'140.030',tubeY:'',tubeRa1:'0.34',tubeRa2:'0.39',tubeEyeX:'76.014',tubeEyeY:'76.024',tubeBX:'60.022',tubeBY:'60.031',headX:'90.120',headY:'90.150',pistonX:'139.620',pistonY:'139.641',stroke:'480.00',retracted:'860.00',extended:'1340.00',rodNote:'Longitudinal scoring. Recommend rechrome and bushing replacement.',tubeNote:'Light bore polish; retain pending fit review.',headNote:'Wiper lip damaged. Grooves appear intact.',pistonNote:'Light polish only; retain pending fit review.',symptom:'External leakage reported at the gland.',findings:'Quote rechrome, seal kit and rod-eye bushing. Root cause not confirmed.',tech:'Morgan Sample'};
@@ -417,7 +626,7 @@ function asmField(f){
  if(type==='select')control='<select'+att+'><option value="">Select…</option>'+asmOptions(id).map(o=>'<option '+(v===o?'selected':'')+'>'+esc(o)+'</option>').join('')+'</select>';
  else if(type==='textarea')control='<textarea'+att+'>'+esc(v)+'</textarea>';
  else control='<input'+att+' type="'+type+'" '+(type==='number'?'min="0" step="'+(asmPhotos[id]?'1':'any')+'" inputmode="decimal"':'')+' value="'+esc(v)+'">';
- if(!asmPhotos[id])return '<div class="field"><label for="as-'+id+'">'+esc(label)+'</label>'+control+'</div>';
+ if(!asmPhotos[id])return '<div class="field"><label for="as-'+id+'">'+esc(label)+'</label>'+control+(type==='textarea'?helperUI('a~'+id):'')+'</div>';
  // The count follows the photos. It is only typed when there is no camera behind it, such as a practice job.
  const photos=data.assembly.photoImages?.[id]??[],typed=!photos.length&&(!insideApp()||sampleRecord(currentInspection().record)),name=label.replace(/ \(count\)$/,'');
  return '<div class="photoGroup"><div class="photoHead"><h3>'+esc(name)+'</h3>'+photoCount([Number(v)||0,asmPhotos[id]])+'</div><div class="gallery">'+
@@ -450,9 +659,9 @@ function renderAssembly(){
  if(stage===4){
  const remaining=asmStages.flatMap((n,j)=>asmIssues(j).map(b=>({j,b})));
  const holds=asmHolds();
- reviewCard='<aside class="card"><h2>Before submitting</h2>'+(!isAsmSaveLocked()?(remaining.length?'<p>'+remaining.length+' items still need attention.</p><div class="issues">'+remaining.map(x=>btn(esc(x.b),'asstep:'+x.j)).join('')+'</div>':'<p>Required records entered. The app does not validate OEM limits or authorize release.</p>'):'<p>Assembly report recorded in the demo. No real upload or release.</p>')+(holds.length?'<div class="notice"><b>Hold</b><ul>'+holds.map(h=>'<li>'+esc(h)+'</li>').join('')+'</ul></div>':'')+(isAsmSaveLocked()?(shopTest()?shopReportQueue():insideApp()?'<p>Assembly PDF: <b>'+reportStatus('assembly',x.rev)+'</b></p>':'<p>Monday Files: '+esc(latestAssembly()?.monday??'Pending')+' (demo)</p><p>Internal email on submit: <b>Not connected</b></p>')+(insideApp()?btn('Save assembly PDF to Files','exportAsm','primary'):btn('Print assembly report','printAsm','primary'))+(canShare()?btn('Share assembly PDF','shareAsm','link'):'')+' '+(latestAssembly()?.outcome==='Meets recorded QC criteria'?(insideApp()?btn('Save full package to Files','exportPackage','link'):btn('Print full job package','package','link'))+(canShare()?btn('Share full package PDF','sharePackage','link'):''):'<p>Full package waits for a completed QC disposition.</p>'):'')+'</aside>';
+ reviewCard='<aside class="card"><h2>Before submitting</h2>'+(!isAsmSaveLocked()?(remaining.length?'<p>'+remaining.length+' items still need attention.</p><div class="issues">'+remaining.map(x=>btn(esc(x.b),'asstep:'+x.j)).join('')+'</div>':'<p>Required records entered. The app does not validate OEM limits or authorize release.</p>'):'<p>Assembly report recorded in the demo. No real upload or release.</p>')+(holds.length?'<div class="notice"><b>Hold</b><ul>'+holds.map(h=>'<li>'+esc(h)+'</li>').join('')+'</ul></div>':'')+(isAsmSaveLocked()?'':assistantCard(assemblyChecks()))+(isAsmSaveLocked()?(shopTest()?shopReportQueue():insideApp()?'<p>Assembly PDF: <b>'+reportStatus('assembly',x.rev)+'</b></p>':'<p>Monday Files: '+esc(latestAssembly()?.monday??'Pending')+' (demo)</p><p>Internal email on submit: <b>Not connected</b></p>')+(insideApp()?btn('Save assembly PDF to Files','exportAsm','primary'):btn('Print assembly report','printAsm','primary'))+(canShare()?btn('Share assembly PDF','shareAsm','link'):'')+' '+(latestAssembly()?.outcome==='Meets recorded QC criteria'?(insideApp()?btn('Save full package to Files','exportPackage','link'):btn('Print full job package','package','link'))+(canShare()?btn('Share full package PDF','sharePackage','link'):''):'<p>Full package waits for a completed QC disposition.</p>'):'')+'</aside>';
  }
- $('main').innerHTML='<div class="heading"><div><div class="overline">Hydraulic cylinder · Assembly</div><h1>'+asmStages[stage]+'</h1><p>'+esc(x.record.values.customer)+' · '+esc(x.record.values.unit)+' · E2 '+esc(x.record.values.job)+'</p></div><span class="tag">'+(isAsmSaveLocked()?'Assembly recorded':shopTest()?'Offline test':sampleRecord(x.record)?'Sample data only':'Local assembly draft')+'</span></div><div class="asmTrack" aria-hidden="true">'+asmStages.map((_,j)=>'<i class="'+(j===stage?'here':!asmIssues(j).length?'done':'')+'"></i>').join('')+'</div>'+(banner?'<div class="notice" role="status">'+esc(banner)+'</div>':'')+'<div class="workspace stacked"><section class="card">'+list+'<div class="pair">'+asmFields[stage].filter(([id])=>!asmPhotos[id]).map(asmField).join('')+'</div></section>'+asmEvidence(stage)+ (reviewCard||'<aside class="card"><h2>Same job, separate report</h2><p>Disassembly revision '+x.rev+' remains unchanged. No finding, measurement, torque or test result has been copied into assembly.</p><p>Use approved job-specific procedures. The demo provides no real torque or pressure settings.</p>'+(isAsmSaveLocked()||(insideApp()&&!sampleRecord(x.record))?'':btn('Load sample assembly entries','sampleAsm','link'))+'</aside>')+'</div><div class="actions">'+btn('Back to disassembly','review','link')+(shopTest()&&isAsmSaveLocked()?btn('Return to queue','shopReturn','link'):'')+(stage<4?btn('Next stage','asstep:'+(stage+1),'primary'):(isAsmSaveLocked()?'':btn(insideApp()?'Submit Assembly & Save PDF':'Submit assembly report','submitAsm','primary')) ) +(!isAsmSaveLocked()&&canPauseAssembly()?btn('Pause & Save Draft','pauseAsm','link',!!pendingAssemblyDraft):'')+(!isAsmSaveLocked()?btn('Discard assembly draft','discardAsm','link',!!pendingAssemblyDraft):'')+'</div>';
+ $('main').innerHTML='<div class="heading"><div><div class="overline">Hydraulic cylinder · Assembly</div><h1>'+asmStages[stage]+'</h1><p>'+esc(x.record.values.customer)+' · '+esc(x.record.values.unit)+' · E2 '+esc(x.record.values.job)+'</p></div><span class="tag">'+(isAsmSaveLocked()?'Assembly recorded':shopTest()?'Offline test':sampleRecord(x.record)?'Sample data only':'Local assembly draft')+'</span></div><div class="asmTrack" aria-hidden="true">'+asmStages.map((_,j)=>'<i class="'+(j===stage?'here':!asmIssues(j).length?'done':'')+'"></i>').join('')+'</div>'+(banner?'<div class="notice" role="status">'+esc(banner)+'</div>':'')+'<div class="workspace stacked"><section class="card">'+list+'<div class="pair">'+asmFields[stage].filter(([id])=>!asmPhotos[id]).map(asmField).join('')+'</div>'+(isAsmSaveLocked()?'':'<div id="checks">'+checkNotes(checksHere())+'</div>')+'</section>'+asmEvidence(stage)+ (reviewCard||'<aside class="card"><h2>Same job, separate report</h2><p>Disassembly revision '+x.rev+' remains unchanged. No finding, measurement, torque or test result has been copied into assembly.</p><p>Use approved job-specific procedures. The demo provides no real torque or pressure settings.</p>'+(isAsmSaveLocked()||(insideApp()&&!sampleRecord(x.record))?'':btn('Load sample assembly entries','sampleAsm','link'))+'</aside>')+'</div><div class="actions">'+btn('Back to disassembly','review','link')+(shopTest()&&isAsmSaveLocked()?btn('Return to queue','shopReturn','link'):'')+(stage<4?btn('Next stage','asstep:'+(stage+1),'primary'):(isAsmSaveLocked()?'':btn(insideApp()?'Submit Assembly & Save PDF':'Submit assembly report','submitAsm','primary')) ) +(!isAsmSaveLocked()&&canPauseAssembly()?btn('Pause & Save Draft','pauseAsm','link',!!pendingAssemblyDraft):'')+(!isAsmSaveLocked()?btn('Discard assembly draft','discardAsm','link',!!pendingAssemblyDraft):'')+'</div>';
 }
 function sampleAssembly(){
  const a=data.assembly,x=currentInspection();
@@ -1022,6 +1231,16 @@ function act(a){
  else if(cmd==='shopClearParts'&&shopTest()&&locked()&&shopRow(data.values.job)?.stage==='parts'){if(!shopStage('ready'))banner='Could not clear the parts hold locally.'}
  else if(cmd==='shopReturn'&&shopTest()&&locked()){if(assemblyDraftOpen()||pendingFor(data.localID+':')||shopMissingReports().length)banner='Finish saving submitted reports or pause assembly before switching jobs.';else if(!exitLocalShop())banner='Could not return to the queue. The current job is still open.';}
  else if(cmd==='markup'){openMarkup(arg);return}
+ else if(cmd==='addWatch'){
+  const get=id=>String($(id)?.value??'').trim(),text=get('watch-text').slice(0,200);
+  if(!text)banner='Write what to watch for first.';
+  else{const next=[...watchNotes,{id:newLocalID(),cyl:get('watch-cyl'),brand:get('watch-brand'),i:Number(get('watch-section'))||0,text}];if(keepList(WATCH_STORE,next)){watchNotes=next;banner='Note added.'}else banner='Could not save the note on this device.'}
+ }
+ else if(cmd==='dropWatch'){if(window.confirm('Remove this note?')){watchNotes=watchNotes.filter(n=>n.id!==arg);keepList(WATCH_STORE,watchNotes);banner=''}}
+ else if(cmd==='tidy'){const t=textSlot(arg);if(t.value.trim())askForDraft(arg,'note',t.value.slice(0,5000));return}
+ else if(cmd==='draftFindings'){const t=inspectionNotes();if(!t){writing={ref:'d~findings',message:'Fill in the rod, tube, gland or piston notes first.'};showHelper(writing.ref)}else if(writer==='ready')askForDraft('d~findings','summary',t.slice(0,5000));else{writing={ref:'d~findings',before:textSlot('d~findings').value,draft:t,message:'Your own notes, gathered together. Edit them after you add them.'};showHelper(writing.ref)}return}
+ else if(cmd==='useDraft'){useDraft();return}
+ else if(cmd==='dropDraft'){const ref=writing?.ref;writing=null;if(ref)showHelper(ref);return}
  else if(cmd==='dropPhoto'){const slot=photoSlot(arg);if(slot?.open()&&window.confirm('Remove this photo?'))slot.drop()}
  else if(cmd==='video'){const [key,source]=arg.split('~');requestVideo(key,source)}
  else if(cmd==='playVideo'){window.webkit?.messageHandlers?.videoCylinderIQ?.postMessage({action:'play',id:arg});return}
@@ -1037,7 +1256,7 @@ function act(a){
   else{data.mailRoster=[...roster,addr];banner='Added to the local preview. Nothing was emailed.'}
  }else if(cmd==='removeRecipient'){
   const roster=data.mailRoster;if(roster&&Number.isInteger(+arg)&&+arg>=0&&+arg<roster.length)roster.splice(+arg,1);
- }else if(['queue','designer','assist','recipients'].includes(cmd)){view=cmd;scrollTop()}
+ }else if(['queue','designer','limits','watch','recipients'].includes(cmd)){if(cmd==='limits')limitsFrom=view==='assembly'?'assembly':'review';view=cmd;scrollTop()}
  else if(cmd==='publishForm'){const label=$('designerLabel').value.trim().slice(0,60), required=$('designerRequired').checked;const rev=blueprint().rev+1;data.template={rev,fieldLabel:label,required:!!label&&required};banner='Template version '+rev+' published locally. Existing inspections keep their original fields.'}
  else if(cmd==='sound'){data.sound=!data.sound;if(data.sound)assemblySound()}
  else if(cmd==='assembly'){openAssembly()}
@@ -1093,7 +1312,7 @@ function act(a){
  else if(cmd==='sample'&&!locked()){if(data.photos[arg]){photoSlot('d~'+arg).drop()}else if(!insideApp()||sampleRecord(data))data.photos[arg]='Sample photo · '+mediaNames[index][+arg.split('-')[1]];if(urlMap[arg])URL.revokeObjectURL(urlMap[arg]);delete urlMap[arg]}
  else if(cmd==='newJob'&&insideApp()&&locked()){if(assemblyDraftOpen()||pendingFor(data.localID+':')||!data.archived?.[data.localID+':disassembly:'+currentInspection().rev]){banner='Finish the assembly draft or finish saving this inspection before starting another job.';render();return}if(!window.confirm('Close this job and start a different one? PDFs saved in Reports are kept.'))return;data=blank();pendingArchive={};view='manual';manualNumber='';banner='';index=0;review=false;hold=false}
  else if(cmd==='reset'){if(!window.confirm(insideApp()?'Discard this draft? Archived PDFs are not removed.':'Reset only this browser’s demo?'))return;Object.values(asmMedia).flat().forEach(a=>URL.revokeObjectURL(a.url));asmMedia={};Object.values(urlMap).forEach(x=>URL.revokeObjectURL(x));urlMap={};data=blank();index=0;review=false;view='home';hold=false}
- else if(cmd==='submit'&&!locked()&&!allIssues().length){view='form';review=true;const wasEditing=data.editing;const {values,parts,photos,none,other,sampleData,photoImages,photoNotes,videos,photoMarks}=data;if(insideApp()&&!/^[0-9]{5}(-[0-9]{2})?$/.test(String(values.job??'').trim())){banner='Enter the exact E2 job number before submitting.';render();return}data.revisions.push({rev:data.revisions.length+1,reason:data.reason||'Initial submission',record:snapshot({values,parts,photos,none,other,sampleData,photoImages,photoNotes,videos,photoDamage:Object.fromEntries(Object.entries(photoMarks??{}).map(([k,m])=>[k,damageIn(m)]).filter(([k,m])=>m.length&&photoImages?.[k])),template:data.draftTemplate}),monday:hold||!isDemo(values)?'Needs job match':'Simulated filed'});data.editing=false;banner=insideApp()?'Inspection recorded. Saving the PDF to Reports…':'Demo revision recorded. No external upload occurred.';
+ else if(cmd==='submit'&&!locked()&&!allIssues().length){view='form';review=true;const wasEditing=data.editing;const {values,parts,photos,none,other,sampleData,photoImages,photoNotes,videos,photoMarks}=data;if(insideApp()&&!/^[0-9]{5}(-[0-9]{2})?$/.test(String(values.job??'').trim())){banner='Enter the exact E2 job number before submitting.';render();return}data.revisions.push({rev:data.revisions.length+1,reason:data.reason||'Initial submission',record:snapshot({values,parts,photos,none,other,sampleData,photoImages,photoNotes,videos,photoDamage:Object.fromEntries(Object.entries(photoMarks??{}).map(([k,m])=>[k,damageIn(m)]).filter(([k,m])=>m.length&&photoImages?.[k])),template:data.draftTemplate}),monday:hold||!isDemo(values)?'Needs job match':'Simulated filed'});rememberJob(data.revisions.at(-1));data.editing=false;banner=insideApp()?'Inspection recorded. Saving the PDF to Reports…':'Demo revision recorded. No external upload occurred.';
   if(shopTest()){
    if(!save()){data.revisions.pop();data.editing=wasEditing;banner='Could not save the submission on this device. Your draft is still open. Free storage and try again.';}
    else{shopStage('disassembly');shopArchiveDrain('disassembly');}
@@ -1268,10 +1487,13 @@ document.addEventListener('change',e=>{
  else if(d.val===undefined&&d.qty===undefined&&d.reason===undefined&&d.other===undefined)return;
  save();if(d.fault!==undefined||d.part!==undefined||d.none!==undefined||d.media)render();
 });
-document.addEventListener('input',e=>{const t=e.target,d=t.dataset;if(view==='assembly'&&pendingAssemblyDraft)return;if(d.photonote!==undefined){const slot=photoSlot(d.photonote);if(slot?.open()){slot.setNote(t.value.slice(0,140));save()}return}if(view==='assembly'&&!isAsmSaveLocked()&&assemblyMatches()){if(d.asmvalue!==undefined){data.assembly.values[d.asmvalue]=t.value;save();return}if(d.asnote!==undefined){data.assembly.notes[d.asnote]=t.value;save();return}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)askWriter()});
+document.addEventListener('input',e=>{const t=e.target,d=t.dataset;if(view==='assembly'&&pendingAssemblyDraft)return;if(d.photonote!==undefined){const slot=photoSlot(d.photonote);if(slot?.open()){slot.setNote(t.value.slice(0,140));save()}return}if(view==='assembly'&&!isAsmSaveLocked()&&assemblyMatches()){if(d.asmvalue!==undefined){data.assembly.values[d.asmvalue]=t.value;save();refreshChecks();return}if(d.asnote!==undefined){data.assembly.notes[d.asnote]=t.value;save();return}}
  if(d.shopQuery!==undefined&&shopTest()&&view==='home'){shopQuery=t.value.slice(0,120);const results=$('shop-results');if(results)results.innerHTML=renderShopRows();return}
- if(d.manual!==undefined){manualNumber=t.value;return}if(locked()||(insideApp()&&d.val==='job'&&(shopTest()||data.revisions.length)))return;if(d.val!==undefined)data.values[d.val]=t.value;else if(d.qty!==undefined)data.parts[d.qty]=t.value;else if(d.other!==undefined)data.other=t.value;else if(d.reason!==undefined)data.reason=t.value;else return;save();if(!review&&prior[index]&&d.val!==undefined){const a=$('comparison');if(a)a.innerHTML=comparison(index)}if(d.val==='priorJob'){const state=$('priorState');if(state)state.textContent=priorState(data.values);const open=document.querySelector('[data-act="prior"]');if(open)open.disabled=!priorMatches(data.values)}if(review){const b=document.querySelector('[data-act="submit"]');if(b)b.disabled=!!allIssues().length}});
+ if(d.limit!==undefined){limits[d.limit]=t.value;try{localStorage.setItem(LIMIT_STORE,JSON.stringify(limits))}catch{}return}
+ if(d.manual!==undefined){manualNumber=t.value;return}if(locked()||(insideApp()&&d.val==='job'&&(shopTest()||data.revisions.length)))return;if(d.val!==undefined)data.values[d.val]=t.value;else if(d.qty!==undefined)data.parts[d.qty]=t.value;else if(d.other!==undefined)data.other=t.value;else if(d.reason!==undefined)data.reason=t.value;else return;save();if(!review){refreshChecks();if(index===0&&['cyl','brand','serial'].includes(d.val)){const w=$('watch');if(w)w.innerHTML=watchUI(0)}}if(!review&&prior[index]&&d.val!==undefined){const a=$('comparison');if(a)a.innerHTML=comparison(index)}if(d.val==='priorJob'){const state=$('priorState');if(state)state.textContent=priorState(data.values);const open=document.querySelector('[data-act="prior"]');if(open)open.disabled=!priorMatches(data.values)}if(review){const b=document.querySelector('[data-act="submit"]');if(b)b.disabled=!!allIssues().length}});
 function start(){
+askWriter();
 if(taggedRoute())view='scan';
 if(shopTest()&&hasDraft()&&locked()){
  syncShopStage();

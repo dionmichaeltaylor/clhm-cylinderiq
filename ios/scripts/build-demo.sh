@@ -10,6 +10,8 @@ test -f "$app/index.html"
 test -f "$app/report-pages.js"
 test -f "$app/sample-job-tag-qr.svg"
 test -f "$app/CylinderIQ"
+# Keep the app's own design when it is built with the iOS 26 tools.
+/usr/libexec/PlistBuddy -c 'Add :UIDesignRequiresCompatibility bool true' "$app/Info.plist"
 # Give each GitHub build a distinct, valid iOS build number without changing the app bundle ID.
 if [[ "${GITHUB_RUN_NUMBER:-}" =~ ^[1-9][0-9]{0,3}$ ]]; then
   /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${GITHUB_RUN_NUMBER}" "$app/Info.plist"

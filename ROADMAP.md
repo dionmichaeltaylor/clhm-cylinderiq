@@ -7,6 +7,9 @@ The order below is a proposal. No dates are set.
 ## Done
 - Disassembly inspection, linked assembly report and QC sign-off.
 - Photos, notes, markup and short videos in every section.
+- Shop assistant: checks readings, limits, clearances, torque, test pressure and parts against the notes. Works on every iPad, offline.
+- Writing help on newer iPads: tidies notes and drafts findings with Apple's on-device model. No cost, and nothing leaves the iPad.
+- Watch for: shop notes and past issues for the cylinder being inspected.
 - Damage markers on photos: numbered circles, notes, close-ups and a plain-English "Damage found" list in the report.
 - One complete package per job, in the app's design.
 - Email from the app: the disassembly report first, then the complete package.
@@ -14,35 +17,29 @@ The order below is a proposal. No dates are set.
 
 ## Next
 1. **Shop trial.** Run this build on a real cylinder with the people who will use it. Fix what slows them down.
-2. **Measurement checks.** Flag readings that are out of tolerance or out of round, using limits the shop approves. Works offline.
-3. **AI assistant.** See below.
-4. **Cylinder history.** Past jobs, earlier readings and repeat failures for the same serial number.
+2. **Import old GoCanvas reports.** Bring past jobs in from a GoCanvas CSV export, so "Watch for" starts with real history. Needs one sample export to match the columns.
+3. **Share history between iPads.** History, shop notes and limits are saved on each device today.
+4. **Photo learning.** See below.
 5. **Monday.com.** Look up a job by E2 number and file the finished package to it.
 6. **Metal Works.** Its own side of the app, with its own colours and forms.
 
-Staff sign-in is needed before the assistant, Monday.com or anything else that uses a shared company server.
+Staff sign-in is needed before Monday.com or anything else that uses a shared company server.
 
-## AI assistant
-A helper inside each inspection. In order of build:
+## Shop assistant
+Built from two free parts: the shop's own rules, and the model Apple includes on newer iPads (M-series or A17 Pro, iPadOS 26 or later, Apple Intelligence on). There is no AI account, key or server.
 
-1. **Write it up.** The technician types or dictates rough notes, and the assistant turns them into a clear finding.
-2. **Check it over.** Before Submit, it points out missing readings, missing photos and answers that disagree with each other.
-3. **Summarize the job.** It drafts the findings and the repair scope for the estimator.
-4. **Ask about a job.** "When did we last see this cylinder?" Needs cylinder history first.
-5. **Look at photos.** It circles suspected damage with a note for the technician to accept or remove. Damage markers already keep the original photo, the damage type and its position, which is what training needs. Still needed: a way to gather those photos from each iPad, and a few hundred examples of each type. Rod scoring first.
+Still to come:
+- **Name the damage.** After a technician circles a spot, suggest the type. Damage markers already keep the original photo, the type and the position, which is what training needs. It also needs a way to gather photos from each iPad, and about 100 examples of one type for a first trial. Rod scoring first.
+- **Find the damage.** Circle suspected damage on a new photo, for the technician to accept or remove. Needs several hundred examples of each type.
 
 Rules it must follow:
 - It only suggests. The technician accepts, edits or rejects every suggestion before it reaches a report.
 - It never fills in a measurement, torque, pressure or QC result, and never signs or releases a job.
 - The inspection always works without it, including with no connection.
-- Its access key stays on a company server, never in the app.
-
-What exists today: screens and server code for a small note and scope helper. It is switched off. It only arranges fixed phrases from a list of findings, so it is a starting point and not the assistant described here.
+- A draft that changes a reading, a part or a damage word is thrown out.
 
 ## Decisions needed
-- What job information may be sent to an AI provider: findings only, or also notes, readings and photos? Customer names can be left out either way.
-- Which AI provider, and a monthly spending limit.
-- Who hosts the company server.
+- Where shared history is kept, and who hosts it.
 - Who approves the measurement limits.
 - Who the demo is for, and when.
 - Whether customers ever receive these reports.
