@@ -415,6 +415,16 @@ const helper=JSON.parse(run(`(()=>{
   chromeMark:checks({headNote:'Grooves intact.'},{},{photoMarks:{'4-0':{marks:[{tool:'damage',type:'Scoring'}]}}}),
   chromeDone:checks({rodNote:'Rod scored near eye.',headNote:'Gland bushing has light scoring.'}),
   chromeNone:checks({rodNote:'No scoring on chrome. Threads pitted.'}),
+  bent:checks({rodNote:'Rod bent at mid-stroke.'}),
+bentIn:checks({rodUnit:'in',runout:'0.015',pistonNote:'Wear on one side.'}),
+  bentMm:checks({rodUnit:'mm',runout:'0.381',pistonNote:'Wear on one side.',headNote:'Bushing checked.'}),
+  straight:checks({rodUnit:'in',runout:'0.014'}).concat(checks({rodUnit:'mm',runout:'0.38'})),
+  bushing:checks({headNote:'Gland bushing worn.'}),
+  bore:checks({tubeNote:'Scored along bore.'}),
+  piston:checks({pistonNote:'Scoring on OD.'}),
+  dirt:checks({tearNote:'Metal shavings in oil.'}),
+  linksDone:checks({tubeNote:'Bore scored.',pistonNote:'Wear rings scored.',tearNote:'Metal in oil.',headNote:'Bushing worn.',rodNote:'Chrome clean. Not bent.'}),
+  linksNone:checks({tubeNote:'No scoring in bore.',pistonNote:'Not scored.',tearNote:'No debris.',rodNote:'Threads scored.'}),
   crack:checks({ndtRod:'Crack at toe of weld',ndtHead:'No reportable indications recorded',findings:'Reseal.'})
  };
  limits={tubeOval:'0.05',rodGap:'0.1'};
@@ -441,6 +451,11 @@ assert.match(helper.typo.join('|'),/Tube bore: X and Y are 36 mm apart/);assert.
 assert.deepEqual(helper.parts,['Spherical bearing is in the notes but not selected in Parts & Repairs.']);
 for(const x of [helper.chrome,helper.chromeMark])assert.deepEqual(x,['Chrome damage is recorded on the rod. Inspect the gland bushing for scoring and note its condition.']);
 assert.deepEqual(helper.chromeDone,[]);assert.deepEqual(helper.chromeNone,[]);
+assert.equal(helper.bent.length,2);assert.match(helper.bent.join(),/gland bushing.*piston/);assert.match(helper.bentIn.join('|'),/Runout is 0.015 in\. .*bent rod\.\|The rod looks bent. Inspect the gland bushing/);
+assert.equal(helper.bentMm.length,1);assert.match(helper.bentMm[0],/0.381 mm/);assert.deepEqual(helper.straight,[]);
+assert.match(helper.bushing.join(),/Inspect the rod chrome/);assert.match(helper.bore.join(),/wear rings/);assert.match(helper.piston.join(),/Inspect the tube bore/);assert.match(helper.dirt.join(),/Metal or dirt/);
+for(const x of [helper.bushing,helper.bore,helper.piston,helper.dirt])assert.equal(x.length,1);
+assert.deepEqual(helper.linksDone,[]);assert.deepEqual(helper.linksNone,[]);
 assert.equal(helper.crack.length,1);assert.match(helper.crack[0],/Rod-eye weld has an NDT result/);
 assert.match(helper.limit.join(),/out of round by 0.1 mm. Your limit is 0.05 mm/);assert.match(helper.limitInch.join(),/0.076 mm/);
 assert.match(helper.gap.join(),/clearance is 0.15 mm. Your limit is 0.1 mm/);

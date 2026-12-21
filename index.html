@@ -340,10 +340,12 @@ function helpers(){
 /* ---- Shop assistant: checks. Plain arithmetic and shop rules, so they work on every device and offline.
    They point something out. They never change an entry or block a submission. ---- */
 const LIMIT_STORE='clhm-shop-limits-v1';
+// The shop treats a rod with 15 thou of runout or more as bent.
+const BENT_MM=.015*25.4;
 const LIMITS=[
  ['eyeOval','Rod-eye and tube-eye bore, X to Y difference','mm'],['bearingOval','Bearing ID, X to Y difference','mm'],
  ['tubeOval','Tube bore, X to Y difference','mm'],['headOval','Gland rod bore, X to Y difference','mm'],['pistonOval','Piston OD, X to Y difference','mm'],
- ['runout','Rod runout','mm'],['rodGap','Rod to gland clearance','mm'],['pistonGap','Piston to tube clearance','mm'],
+ ['rodGap','Rod to gland clearance','mm'],['pistonGap','Piston to tube clearance','mm'],
  ['rodRa','Rod surface roughness','µm'],['tubeRa','Tube surface roughness','µm'],['torque','Torque difference from specified','%']
 ];
 let limits={};try{limits=JSON.parse(localStorage.getItem(LIMIT_STORE))??{}}catch{}
@@ -368,7 +370,8 @@ function shopChecks(){
  pair(4,'Rod-eye bore','rodX','rodY','rodUnit','eyeOval');pair(4,'Rod bearing','rodBX','rodBY','rodUnit','bearingOval');
  pair(5,'Tube bore','tubeX','tubeY','tubeUnit','tubeOval');pair(5,'Tube-eye bore','tubeEyeX','tubeEyeY','tubeUnit','eyeOval');pair(5,'Tube bearing','tubeBX','tubeBY','tubeUnit','bearingOval');
  pair(6,'Gland rod bore','headX','headY','headUnit','headOval');pair(7,'Piston','pistonX','pistonY','pistonUnit','pistonOval');
- over(4,'Rod runout',num(v.runout)&&v.rodUnit?Number(v.runout)*(v.rodUnit==='in'?25.4:1):null,'runout','mm');
+ const runout=num(v.runout)&&v.rodUnit?Number(v.runout)*(v.rodUnit==='in'?25.4:1):null,bentByRunout=runout!==null&&runout>=BENT_MM-1e-9;
+ if(bentByRunout)say(4,'Runout is '+shown(Number(v.runout),4)+' '+v.rodUnit+'. The shop treats '+(v.rodUnit==='in'?'0.015 in':'0.381 mm (15 thou)')+' or more as a bent rod.');
  over(4,'Rod surface roughness',plain('rodRa'),'rodRa','µm');
  for(const id of ['tubeRa1','tubeRa2'])over(5,'Tube surface roughness '+id.slice(-1),plain(id),'tubeRa','µm');
  // Sizes that have to agree with each other, whatever the shop's limits are.
@@ -397,11 +400,25 @@ function shopChecks(){
  for(const [id,label] of [['ndtThread','Rod thread end'],['ndtRod','Rod-eye weld'],['ndtHead','Head-flange weld'],['ndtEye','Eye-flange weld']]){
   const t=String(v[id]??'');if(/\b(crack|indication|reject|fail)/i.test(t)&&!/\b(no|none|not|without)\b/i.test(t)&&!/\b(crack|indication|weld|ndt|reject)/i.test(v.findings??''))say(10,label+' has an NDT result to report, but the findings do not mention it.');
  }
- // Damaged chrome runs through the gland bushing, so one calls for a look at the other.
- const surface=/\b(scor|pit(s|t|\b)|chip|peel|gall|scratch|corro|rust|flak|rechrom|(worn|damaged|bad|cracked) chrome|chrome (is |was )?(worn|damaged|bad|cracked|wear|damage))/i;
- const badChrome=String(v.rodNote??'').split(/[.;!?\n]+(?:\s|$)/).some(x=>surface.test(x)&&!/\b(no|not|none|without)\b/i.test(x)&&(/\bchrom|\brechrom/i.test(x)||!/\b(thread|bearing|bush)/i.test(x)))||
-  Object.entries(data.photoMarks??{}).some(([k,m])=>parseInt(k,10)===4&&damageIn(m).some(x=>['Scoring','Pitting','Corrosion','Chrome damage'].includes(x.type)));
- if(badChrome&&!/\bbush/i.test(v.headNote??'')&&!Object.hasOwn(data.parts,1))say(6,'Chrome damage is recorded on the rod. Inspect the gland bushing for scoring and note its condition.');
+ // One kind of damage often causes another. Each reminder clears once its part is mentioned in that section's note.
+ const found=(id,test)=>String(v[id]??'').split(/[.;!?\n]+(?:\s|$)/).some(x=>!/\b(no|not|none|without)\b/i.test(x)&&test(x));
+ const markedOn=(section,types)=>Object.entries(data.photoMarks??{}).some(([k,m])=>parseInt(k,10)===section&&damageIn(m).some(x=>types.includes(x.type)));
+ const scored=/\b(scor|scratch|gall|goug)/i,surface=/\b(scor|pit(s|t|\b)|chip|peel|gall|scratch|corro|rust|flak|rechrom|(worn|damaged|bad|cracked) chrome|chrome (is |was )?(worn|damaged|bad|cracked|wear|damage))/i;
+ const follow=(when,from,to,seen,text)=>{if(when&&!seen)out.push({i:to,from,text,to:'go:'+to})};
+ const bushingSeen=/\bbush/i.test(v.headNote??'')||Object.hasOwn(data.parts,1);
+ follow(found('rodNote',x=>surface.test(x)&&(/\bchrom|\brechrom/i.test(x)||!/\b(thread|bearing|bush)/i.test(x)))||markedOn(4,['Scoring','Pitting','Chrome damage']),4,6,bushingSeen,
+  'Chrome damage is recorded on the rod. Inspect the gland bushing for scoring and note its condition.');
+ const bent=found('rodNote',x=>/\b(bent|bend|bow(ed)?)\b/i.test(x))||markedOn(4,['Dent or bend'])||bentByRunout;
+ follow(bent,4,6,bushingSeen,'The rod looks bent. Inspect the gland bushing for wear on one side and note its condition.');
+ follow(bent,4,7,/\b(wear|worn|scor|polish)/i.test(v.pistonNote??''),'The rod looks bent. Inspect the piston for wear on one side and note what you find.');
+ follow(found('headNote',x=>/\bbush/i.test(x)&&(scored.test(x)||/\b(worn|wear)\b/i.test(x)))||markedOn(6,['Bushing wear']),6,4,/\bchrom|\bsurface/i.test(v.rodNote??'')||surface.test(v.rodNote??''),
+  'Gland bushing damage is recorded. Inspect the rod chrome for scoring and note its condition.');
+ follow(found('tubeNote',x=>scored.test(x)&&!/\b(eye|bush|bearing|thread)/i.test(x))||markedOn(5,['Scoring','Bore damage']),5,7,/\b(wear ring|wear|worn|scor|polish)/i.test(v.pistonNote??''),
+  'Tube bore scoring is recorded. Inspect the piston and wear rings for scoring or embedded metal and note their condition.');
+ follow(found('pistonNote',x=>scored.test(x)&&!/\bthread/i.test(x))||markedOn(7,['Scoring']),7,5,/\bbore\b/i.test(v.tubeNote??''),
+  'Piston scoring is recorded. Inspect the tube bore for scoring and note its condition.');
+ follow(found('tearNote',x=>/\bmetal|\bshaving|\bcontamina|\bdebris/i.test(x)),3,5,/\bbore\b/i.test(v.tubeNote??''),
+  'Metal or dirt was found during teardown. Inspect the tube bore for scoring and note its condition.');
  if(v.symptom&&/\bleak/i.test(v.symptom)&&!v.headNote?.trim())say(6,'Reported leakage has no head/gland observation yet.');
  if(priorMatches(v))say(0,'Review the documented prior watch points. The historical result is not a current finding.');
  return out;
@@ -508,7 +525,7 @@ function useDraft(){
  slot.set(w.draft);save();const box=$(slot.id);if(box)box.value=w.draft;
  writing=null;showHelper(w.ref);refreshChecks();
 }
-const checksHere=()=>view==='assembly'?assemblyChecks().filter(c=>c.i===assemblyStep):shopChecks().filter(c=>c.i===index&&c.i>0);
+const checksHere=()=>view==='assembly'?assemblyChecks().filter(c=>c.i===assemblyStep):shopChecks().filter(c=>(c.i===index&&c.i>0)||c.from===index);
 function refreshChecks(){const box=$('checks');if(box)box.innerHTML=checkNotes(checksHere())}
 function renderHelpers(){
  $('rail').innerHTML='<div class="intro">CLHM / Coordinator workspace</div>'+btn('Job workspace','home','link');
