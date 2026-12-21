@@ -36,7 +36,7 @@ final class ReportPDF: NSObject, WKNavigationDelegate {
     private static let longest: UInt64 = 60_000_000_000
 
     static func render(_ markup: String, job: String, kind: String, revision: Int, sample: Bool,
-                       brand: ReportBrand = .clhm) async -> Data? {
+                       brand: ReportBrand = .clhm, compressed: Bool = true) async -> Data? {
         let title: String
         switch kind {
         case "disassembly": title = "Disassembly inspection"
@@ -63,12 +63,15 @@ final class ReportPDF: NSObject, WKNavigationDelegate {
                 context.restoreGState()
             }
         }
-        return await compact(drawn)
+        return compressed ? await compact(drawn) : drawn
     }
 
     /// The system stores photos uncompressed, several megabytes each. This stores them as JPEG, so a full report can be emailed.
+    /// Reports saved by earlier versions go through here when they leave the app. A PDF that already holds JPEG photos is
+    /// returned as it is, so photos never lose quality twice.
     static func compact(_ data: Data) async -> Data {
-        await Task.detached(priority: .userInitiated) {
+        guard data.range(of: Data("/DCTDecode".utf8)) == nil else { return data }
+        return await Task.detached(priority: .userInitiated) {
             guard let document = PDFDocument(data: data),
                   let smaller = document.dataRepresentation(options: [PDFDocumentWriteOption.saveImagesAsJPEGOption: true]),
                   smaller.count < data.count, PDFDocument(data: smaller)?.pageCount == document.pageCount else { return data }

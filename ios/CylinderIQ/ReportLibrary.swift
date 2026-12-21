@@ -252,8 +252,13 @@ final class ReportArchiveStore: ObservableObject {
     }
 
     /// Export only the exact revision visible in this scoped archive. Never re-render
-    /// from an editable snapshot or substitute a new revision.
-    func pdfDataForExport(of report: ArchivedReport) throws -> Data {
+    /// from an editable snapshot or substitute a new revision. The copy that leaves the
+    /// app has compressed photos; the archived file itself never changes.
+    func pdfDataForExport(of report: ArchivedReport) async throws -> Data {
+        await ReportPDF.compact(try verifiedPDF(of: report))
+    }
+
+    private func verifiedPDF(of report: ArchivedReport) throws -> Data {
         guard let url = pdfURL(for: report),
               let fileSize = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
               (1...maximumBytes).contains(fileSize), fileSize == report.byteCount else {
@@ -543,6 +548,7 @@ private struct ArchivedReportView: View {
     @State private var playing: PlayingVideo?
     @State private var resumeError = false
     @State private var isExporting = false
+    @State private var preparing = false
     @State private var exportDocument: SavedReportExportDocument?
     @State private var exportStatus: ExportStatus?
 
@@ -597,17 +603,21 @@ private struct ArchivedReportView: View {
                 }.padding(.horizontal).padding(.bottom, 4)
                 Button {
                     exportStatus = nil
-                    do {
-                        exportDocument = SavedReportExportDocument(pdf: try store.pdfDataForExport(of: report))
-                        isExporting = true
-                    } catch {
-                        exportDocument = nil
-                        exportStatus = .failed
+                    preparing = true
+                    Task {
+                        defer { preparing = false }
+                        do {
+                            exportDocument = SavedReportExportDocument(pdf: try await store.pdfDataForExport(of: report))
+                            isExporting = true
+                        } catch {
+                            exportDocument = nil
+                            exportStatus = .failed
+                        }
                     }
                 } label: {
-                    Label("Save PDF to Files", systemImage: "square.and.arrow.down")
+                    Label(preparing ? "Preparing PDF…" : "Save PDF to Files", systemImage: "square.and.arrow.down")
                 }
-                .disabled(isExporting)
+                .disabled(isExporting || preparing)
                 .padding(.horizontal).padding(.bottom, 4)
                 Text("Choose On My iPad or On My iPhone for a device copy. The copy stays in Files outside this app.")
                     .font(.caption)

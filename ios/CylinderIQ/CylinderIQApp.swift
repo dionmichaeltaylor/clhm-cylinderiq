@@ -663,8 +663,10 @@ private struct CylinderWorkbench: UIViewRepresentable {
 
         private func finishPDF(_ report: ArchivedReport, export: Bool, submitted: Bool) {
             guard export else { return }
-            do { onExport(try archiveStore.pdfDataForExport(of: report), report, submitted) }
-            catch { onExportFailure() }
+            Task {
+                do { onExport(try await archiveStore.pdfDataForExport(of: report), report, submitted) }
+                catch { onExportFailure() }
+            }
         }
 
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {

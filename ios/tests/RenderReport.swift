@@ -41,6 +41,18 @@ final class RenderReport: UIResponder, UIApplicationDelegate {
         return image.jpegData(compressionQuality: quality)!.base64EncodedString()
     }
 
+    /// Earlier versions saved photos uncompressed. Saving or emailing one of those reports must shrink it, once.
+    @MainActor private func checkOlderReport(_ markup: String) async {
+        guard let old = await ReportPDF.render(markup, job: "91001-01", kind: "package", revision: 1, sample: true, compressed: false),
+              let before = PDFDocument(data: old) else { print("FAIL: older report did not render"); exit(1) }
+        let small = await ReportPDF.compact(old), again = await ReportPDF.compact(small)
+        guard small.count < old.count / 3, small.count < 14_000_000, again == small,
+              let after = PDFDocument(data: small), after.pageCount == before.pageCount, after.string == before.string else {
+            print("FAIL: older report went from \(old.count / 1024) KB to \(small.count / 1024) KB, or its text changed"); exit(1)
+        }
+        print("PASS: older report, \(old.count / 1024) KB saved, \(small.count / 1024) KB when it leaves the app, same text and pages")
+    }
+
     @MainActor private func draw() async {
         let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         for (name, brand) in [("package", ReportBrand.clhm), ("clmw", .clmw)] {
@@ -56,6 +68,7 @@ final class RenderReport: UIResponder, UIApplicationDelegate {
             let photos = markup.components(separatedBy: "<img ").count - 1
             guard data.count < 14_000_000 else { print("FAIL: \(name) is \(data.count / 1024) KB, too large to email"); exit(1) }
             guard data.count > 200_000 else { print("FAIL: \(name) has \(photos) photos but is only \(data.count) bytes"); exit(1) }
+            if name == "package" { await checkOlderReport(markup) }
             try! data.write(to: folder.appendingPathComponent(name + ".pdf"))
             print(String(format: "PASS: %@ report, %d pages, %d photos, %d KB, %.1f s", name, pdf.pageCount, photos,
                          data.count / 1024, Date().timeIntervalSince(started)))

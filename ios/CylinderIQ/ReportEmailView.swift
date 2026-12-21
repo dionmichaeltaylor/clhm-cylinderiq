@@ -86,9 +86,7 @@ final class ReportSender: ObservableObject {
         defer { busy = false }
         let previous = record
         do {
-            var pdf = try store.pdfDataForExport(of: report)
-            // Reports saved by earlier versions hold uncompressed photos. The saved copy stays as it is.
-            if pdf.count > Self.maximumBytes { pdf = await ReportPDF.compact(pdf) }
+            let pdf = try await store.pdfDataForExport(of: report)
             guard pdf.count <= Self.maximumBytes else {
                 throw MailFailure.notSent("This PDF is too large to email. Use Save PDF to Files instead.")
             }
