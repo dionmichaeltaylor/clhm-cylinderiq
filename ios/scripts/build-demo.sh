@@ -8,6 +8,7 @@ xcodebuild -project ios/CylinderIQ.xcodeproj -target CylinderIQ -configuration R
 app="$out/device/CylinderIQ.app"
 test -f "$app/index.html"
 test -f "$app/report-pages.js"
+test -f "$app/sample-395.js"
 test -f "$app/sample-job-tag-qr.svg"
 test -f "$app/CylinderIQ"
 # Keep the app's own design when it is built with the iOS 26 tools.

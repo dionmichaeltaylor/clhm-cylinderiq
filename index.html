@@ -151,9 +151,11 @@ async function loadPhotos(){
  photoDB=await openPhotoDB();if(!photoDB)return;
  const used=new Set();
  for(let i=0;i<localStorage.length;i++)for(const m of (localStorage.getItem(localStorage.key(i))??'').matchAll(/photo-ref:([A-Za-z0-9.-]+)/g))used.add(m[1]);
+ // With no saved text to compare against, nothing is known to be unused, so no photo is removed.
+ const hasText=localStorage.getItem(STORE)!==null;
  await new Promise(done=>{
   const t=photoDB.transaction('photos','readwrite'),q=t.objectStore('photos').openCursor();
-  q.onsuccess=()=>{const c=q.result;if(!c)return;if(used.has(c.key)){photoByID.set(c.key,c.value);photoIDs.set(c.value,c.key)}else c.delete();c.continue()};
+  q.onsuccess=()=>{const c=q.result;if(!c)return;if(used.has(c.key)){photoByID.set(c.key,c.value);photoIDs.set(c.value,c.key)}else if(hasText)c.delete();c.continue()};
   t.oncomplete=t.onerror=t.onabort=done;
  });
 }
@@ -1453,10 +1455,25 @@ const defaultCases=Object.freeze([
  {job:'91001-01',customer:'Sample Mining',unit:'TEST-EX17',serial:'TEST-EX17-001',brand:'Demo Excavation / EX-300',cyl:'Bucket',received:'2026-12-04',carrier:'Sample transport',stage:'intake',scenario:'fast'},
  {job:'91002-01',customer:'Sample Field Services',unit:'TEST-GR08',serial:'TEST-GR08-002',brand:'Demo Motor Grader',cyl:'Steering',received:'2026-12-04',carrier:'Sample transport',stage:'intake',scenario:'manual'}
 ]);
+/* A complete practice inspection with real shop photos. It joins the queue on iPads that already have jobs, and changes none of them. */
+const filledCase=Object.freeze({job:'91395-01',customer:'Sample Mining',unit:'TEST-395',serial:'Not recorded',brand:'Caterpillar 395',cyl:'Bucket',received:'2026-12-11',carrier:'Runner',stage:'intake',scenario:'filled'});
+const withFilled=rows=>rows.length<40&&!rows.some(v=>v.job===filledCase.job)?[...rows,{...filledCase}]:rows;
+let filledLoading=null,filledReady=false;
+// Its photos go into photo storage first, so opening it never writes them all into the saved text.
+const loadFilled=()=>filledLoading??=new Promise(done=>{
+ const s=document.createElement('script');s.src='sample-395.js';
+ s.onload=async()=>{for(const url of Object.values(window.sample395?.photoImages??{}))await keepPhoto(url);done(!!window.sample395)};s.onerror=()=>{filledLoading=null;done(false)};document.head.append(s);
+});
+function fillSample(){
+ const {values,parts:chosen,photoImages,photoNotes}=snapshot(window.sample395);
+ Object.assign(data.values,values);data.parts=chosen;data.photoImages=photoImages;data.photoNotes=photoNotes;
+ for(const k of Object.keys(photoImages))data.photos[k]='Photo · '+(photoNotes[k]??slotName(k));
+ adoptPhotos();
+}
 const readShop=()=>{
  try {
-  const raw=localStorage.getItem(SHOP);if(raw===null)return defaultCases.map(v=>({...v}));
-  const rows=JSON.parse(raw);return Array.isArray(rows)?rows.filter(v=>v&&shopId(v.job)&&Object.hasOwn(stageLabels,v.stage)).slice(0,40):[];
+  const raw=localStorage.getItem(SHOP);if(raw===null)return withFilled(defaultCases.map(v=>({...v})));
+  const rows=JSON.parse(raw);return Array.isArray(rows)?withFilled(rows.filter(v=>v&&shopId(v.job)&&Object.hasOwn(stageLabels,v.stage)).slice(0,40)):[];
  }catch{return []}
 };
 /* People type both "Bucket" and "Bucket cylinder". */
@@ -1573,9 +1590,15 @@ function openShop(job){
  }
  const parked=shopDraft(job);
  if(parked){data=parked.data;index=parked.index>=0&&parked.index<sections.length?parked.index:0;view='form';review=false;scrollTop();if(save())localStorage.removeItem(draftKey(job));return}
+ if(item.scenario==='filled'&&!filledReady){
+  banner='Opening '+job+'…';
+  loadFilled().then(ok=>{if(hasDraft()||view!=='home')return;filledReady=ok;if(ok)openShop(job);else banner='The sample photos could not be opened. Try again.';save();render()});
+  return;
+ }
  const {customer,unit,serial,brand,cyl,received,carrier}=item;
  const values={job,customer,unit,serial,brand,cyl,received,carrier};
  if(item.scenario==='fast'){sample();Object.assign(data.values,values);delete data.values.priorJob;view='form';index=0;review=false;banner='Practice job loaded with three fields to finish: reading, photo, quantity.'}
+ else if(item.scenario==='filled'){startDraft(values);fillSample();banner='This sample is filled in with photos. Look through it, sign the last step and submit.'}
  else{startDraft(values);banner='Intake carried forward. Add inspection findings and evidence.'}
  data.sampleData=true;
  if(!shopStage('disassembly'))banner='Job open; the local queue could not be updated.';
