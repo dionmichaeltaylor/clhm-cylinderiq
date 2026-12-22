@@ -5,14 +5,13 @@ A private site for deciding who can use the app. It holds names, roles, connecte
 ## Put it online (about 15 minutes, no commands)
 
 1. Make a free account at cloudflare.com, in the shop owner's name. Turn on its two-step sign-in.
-2. In the dashboard open **Workers & Pages**, choose **Create**, then connect GitHub and pick this repository.
-3. Use these settings:
-   - Project name: `carol-lake-admin`
-   - Branch: `claude/direct-report-email`
+2. In the dashboard open **Workers & Pages**, choose **Create application**, and make the plain starter ("Hello World") Worker. Name it `carol-lake-admin`. **Do not import the repository on this screen:** it can publish the whole `main` branch, source files included.
+3. Open the new project's **Settings**, then **Build**, connect GitHub, pick this repository and check every setting before saving:
+   - Git branch: `claude/direct-report-email`
    - Root directory: `admin`
    - Build command: leave empty
    - Deploy command: `npx wrangler deploy`
-4. Deploy. When it finishes, open the project's **Settings**, then **Variables and Secrets**. Add a **Secret** named `SETUP_CODE` with at least 12 characters that only you know. Save and deploy.
+4. Start a build. When it finishes, open the project's **Settings**, then **Variables and Secrets**. Add a **Secret** named `SETUP_CODE` with at least 12 characters that only you know. Save and deploy.
 5. Open the site address it gives you **right away**, enter your name and the setup code, and confirm with your fingerprint, face or device PIN.
 6. Print the recovery codes. Add a second owner.
 7. Once you can sign in, the setup code does nothing. It can be deleted.
