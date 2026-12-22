@@ -570,7 +570,7 @@ assert.equal(/v\.cyl\+' cylinder/.test(html),false);
 const flags=JSON.parse(run(`(()=>{
  const keep={data,limits};limits={};
  const mark=(type,note='')=>({marks:[{tool:'damage',type,note}]});
- const check=(values,more={})=>{data={...blank(),values,...more};return shopChecks().filter(c=>c.report).map(c=>c.text)};
+ const check=(values,more={})=>{data={...blank(),values,...more};return shopChecks().filter(c=>c.entry).map(c=>c.text)};
  const job={rodUnit:'in',rodOD:'3',rodOAL:'22',chromeL:'19',runout:'0.015',rodRa:'0.02',rodX:'1.6',rodY:'1.599',rodBX:'1.5',rodBY:'1.5',rodNote:'Chrome not damaged, threads need to be repaired, rod is bent',ndtThread:'Threads are ok',ndtRod:'Eyes are good',
   tubeUnit:'in',tubeOD:'7',tubeX:'5',tubeY:'4.99',tubeEyeX:'0',tubeEyeY:'0',tubeBX:'0',tubeBY:'0',tubeNote:'Tube in great shape - no damage noted.',headUnit:'in',headX:'3',headY:'3',headNote:'Gland in good shape',
   pistonUnit:'in',pistonX:'5',pistonY:'5',pistonNote:'Grooves are damaged',critUnit:'in',stroke:'20',retracted:'12',extended:'19',findings:'Recommend full repair.'};
@@ -582,15 +582,19 @@ const flags=JSON.parse(run(`(()=>{
  out.mixed=check({rodNote:'Chrome good near eye. Chrome chipped at gland end.'},{parts:{6:'1'}});
  out.all=check({tubeNote:'No damage noted.'},{photoMarks:{'5-0':mark('Bore damage')}});
  out.weld=check({ndtHead:'No reportable indications recorded',findings:'Crack at weld.'},{photoMarks:{'8-4':mark('Crack')}});
- out.asm=forReport(assemblyChecks({glandSpec:'100',glandActual:'60',glandUnit:'ft-lb',tech:'A',qcBy:'a'}),asmStages);
+ const av={glandSpec:'100',glandActual:'60',glandUnit:'ft-lb',tech:'A',qcBy:'a'};out.asm=assemblyChecks(av).map(c=>c.text);
+ out.asmReport=styledAssembly({sourceRev:1,identity:job,parts:[],entry:{values:av,parts:{},notes:{},photoImages:{}},sampleData:true,outcome:'Meets recorded QC criteria'});
+ out.answers=styledDisassembly({rev:1,reason:'',record:{...blank(),values:{...job,plugs:'No'}}});
  data=keep.data;limits=keep.limits;return JSON.stringify(out)})()`));
 for(const x of [/Chrome not damaged”, but scoring is marked on a photo, a photo note says “Recommend rechrome” and Rod rechrome is selected/,/threads need to be repaired”, but the NDT result for the rod thread end is “Threads are ok”/,/^Eye bore X, Eye bore Y, Bearing ID X and Bearing ID Y are recorded as 0\.$/,/Extended minus retracted is 7 in, but the stroke is 20 in/,/“Damaged threads”, but the piston note does not mention the threads/,/Rod outside diameter .* not smaller/,/Piston .* not smaller/])assert.ok(flags.real.some(t=>x.test(t)),String(x));
-assert.match(flags.report,/Items to look at/);assert.match(flags.report,/Chrome not damaged/);assert.doesNotMatch(flags.report,/Check both readings|Inspect the/);
+// The customer sees the entries, never the app's opinion of them. An answer of No is a finding, so it stays.
+for(const text of [flags.report,flags.asmReport]){assert.doesNotMatch(text,/Items to look at|does not mention|not smaller than|recorded as 0|but the|The rod note says|% below|same person/)}
+assert.match(flags.answers,/Items to look at/);assert.match(flags.answers,/Ports plugged as received\?/);assert.doesNotMatch(flags.answers,/The shop treats|stroke is/);
 assert.deepEqual(flags.clean,[]);assert.deepEqual(flags.mixed,[]);
 assert.deepEqual(flags.all,['The tube note says “No damage noted”, but bore damage is marked on a photo.']);
 assert.ok(flags.weld.some(t=>/head-flange weld .* crack is marked/.test(t)));
-assert.equal(flags.asm.length,2);assert.doesNotMatch(flags.asm[0][1],/Check the entry/);
-console.log('PASS: entries that do not agree are flagged to the technician and in the report, and matching ones are not.');
+assert.equal(flags.asm.length,2);
+console.log('PASS: entries that do not agree are flagged to the technician only, never in a report.');
 
 /* Whatever is sent out never says that a report was corrected. */
 const quiet=JSON.parse(run(`(()=>{const keep=data;data=blank();view='form';review=false;act('sampleAll');data.values.received='2026-12-04';data.values.tubeY='140.047';data.photos['8-3']='Photo';data.parts[0]='1';const x={record:snapshot(data),rev:7,reason:'Changed the bore size'};

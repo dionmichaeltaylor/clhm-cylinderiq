@@ -416,10 +416,9 @@ function contradictions(d,say){
   if(clear&&marks.some(([,k,m])=>(k==='8-'+n*2||k==='8-'+(n*2+1))&&m.some(x=>x.type==='Crack')))say(n<2?4:5,'The NDT result for the '+name+' is '+q(result)+', but a crack is marked on its photo.');
  });
 }
-/* `hint` is a prompt for the technician only. Everything said with `say` also shows in the report. */
-const forReport=(list,names)=>list.filter(c=>c.report).sort((a,b)=>a.i-b.i).map(c=>[names[c.i],c.text.replace(/ Check (both readings|for a typing mistake|the entry and the procedure)\./,'').replace('Your limit','The shop limit')]);
+/* For the technician only: these checks never go into a report. `entry` marks a problem with what was entered; a hint is a reminder. */
 function shopChecks(d=data){
- const v=d.values,out=[],say=(i,text)=>out.push({i,text,to:'go:'+i,report:true}),hint=(i,text)=>out.push({i,text,to:'go:'+i});
+ const v=d.values,out=[],say=(i,text)=>out.push({i,text,to:'go:'+i,entry:true}),hint=(i,text)=>out.push({i,text,to:'go:'+i});
  const mm=(id,unit)=>num(v[id])&&Number(v[id])>0&&v[unit]?Number(v[id])*(v[unit]==='in'?25.4:1):null;
  const pair=(i,name,x,y,unit,limit)=>{
   const a=mm(x,unit),b=mm(y,unit);if(a===null||b===null)return;
@@ -487,7 +486,7 @@ function shopChecks(d=data){
  return out;
 }
 function assemblyChecks(v=data.assembly?.values??{},received=currentInspection()?.record.values.received){
- const out=[],say=(i,text)=>out.push({i,text,to:'asstep:'+i,report:true});
+ const out=[],say=(i,text)=>out.push({i,text,to:'asstep:'+i,entry:true});
  const n=id=>num(v[id])&&Number(v[id])>0?Number(v[id]):null;
  for(const [name,a,b,unit] of [['Gland torque','glandSpec','glandActual','glandUnit'],['Piston torque','pistonSpec','pistonActual','pistonUnit']]){
   const want=n(a),got=n(b);if(want===null||got===null)continue;
@@ -508,7 +507,7 @@ function assemblyChecks(v=data.assembly?.values??{},received=currentInspection()
 const checkNotes=list=>list.length?'<div class="checks" role="status"><b>Worth a second look</b><ul>'+list.map(c=>'<li>'+esc(c.text)+'</li>').join('')+'</ul></div>':'';
 function assistantCard(list){
  const unset=!LIMITS.some(([id])=>limitFor(id)!==null);
- return '<div class="assistant"><h2>Shop assistant</h2>'+(list.length?'<p>'+list.length+(list.length===1?' thing is':' things are')+' worth a second look. You can still submit.'+(list.some(c=>c.report)?' Readings and notes that do not agree also show in the report, under Items to look at.':'')+'</p><div class="issues">'+list.map(c=>btn(esc(c.text)+' →',c.to)).join('')+'</div>':'<p>Nothing stands out in what has been entered so far. This is not a QC check.</p>')+
+ return '<div class="assistant"><h2>Shop assistant</h2>'+(list.length?'<p>'+list.length+(list.length===1?' thing is':' things are')+' worth a second look. You can still submit.'+(list.some(c=>c.entry)?' This list stays in the app, but the entries go in the report as written, so fix any that are wrong first.':'')+'</p><div class="issues">'+list.map(c=>btn(esc(c.text)+' →',c.to)).join('')+'</div>':'<p>Nothing stands out in what has been entered so far. This is not a QC check.</p>')+
   (unset?'<p class="muted">No shop limits are set, so wear is not being checked against a limit.</p>':'')+
   ({ready:'',off:'<p class="muted">Turn on Apple Intelligence in Settings to get help with wording.</p>',loading:'<p class="muted">Writing help is still downloading to this device.</p>'}[writer]??'')+btn(unset?'Set shop limits':'Shop limits','limits','link')+'</div>';
 }
@@ -1013,7 +1012,7 @@ function styledDisassembly(x,record=true){
   '<table class="rTable rParts"><tbody>'+Array.from({length:Math.ceil(partRows.length/2)},(_,n)=>'<tr>'+[partRows[n],partRows[n+Math.ceil(partRows.length/2)]].map(p=>'<td>'+(p?'<b>'+esc(p[1])+'</b>'+esc(p[0]):'')+'</td>').join('')+'</tr>').join('')+'</tbody></table>':
   reportTable(['Selected part or service','Quantity'],partRows):
   '<p class="rNote">'+(d.none?'No replacement parts were selected; technician confirmed.':'No valid parts entries were recorded.')+'</p>';
- const flagged=steps.flatMap((s,i)=>s[2].filter(f=>FLAGGED.has(v[f.id])).map(f=>[s[0],f.label,v[f.id]])).concat(forReport(shopChecks(d),steps.map(s=>s[0])));
+ const flagged=steps.flatMap((s,i)=>s[2].filter(f=>FLAGGED.has(v[f.id])).map(f=>[s[0],f.label,v[f.id]]));
  // The overall photo opens the report beside the recommendation. A marked one keeps its own full-width card.
  const opening=hero&&!hero.damage?.length&&findings.length<=420,symptom=String(v.symptom??'').trim();
  const openHTML=opening?'<section class="rCard rKeep"><div class="rTop'+(findings.length>70?' rLong':'')+'"><figure><img src="'+esc(hero.url)+'" alt="Overall as received"><figcaption><span>D-'+String(++seq.n).padStart(3,'0')+'</span> '+esc(hero.label)+(hero.note?'<i>'+esc(hero.note)+'</i>':'')+'</figcaption></figure><div>'+(findings?'<b>Findings and recommendation</b><p>'+esc(findings)+'</p>':'')+(symptom&&symptom.length<=200?'<b>Reported problem</b><p>'+esc(symptom)+'</p>':'')+'</div></div></section>':'';
@@ -1033,7 +1032,7 @@ function styledAssembly(r,record=true){
  const status=r.outcome==='Hold for correction'?'<p class="rNotice">HOLD FOR CORRECTION · NOT RELEASED</p>':
   '<div class="rFinding"><b>Recorded QC disposition</b><p>'+esc(reportValue(r.outcome))+'</p></div>';
  const photos=i=>[...asmFields[i].filter(([id])=>asmPhotos[id]).map(([id,label])=>[id,label.replace(/ photos \(count\)$/,'')]),['extra-'+i,'Extra photo']].flatMap(([id,label])=>(e.photoImages?.[id]??[]).map((p,n)=>({label:label+' '+(n+1),note:p.note,url:p.url,damage:damageIn(p.mark)})));
- const flagged=r.parts.filter(l=>FLAGGED.has(e.parts[l.k])).map(l=>['Parts verification',l.name,e.parts[l.k]]).concat(asmFields.flatMap((f,i)=>f.filter(([id])=>FLAGGED.has(v[id])).map(([id,label])=>[asmStages[i],label,v[id]])),forReport(assemblyChecks(v,j.received),asmStages));
+ const flagged=r.parts.filter(l=>FLAGGED.has(e.parts[l.k])).map(l=>['Parts verification',l.name,e.parts[l.k]]).concat(asmFields.flatMap((f,i)=>f.filter(([id])=>FLAGGED.has(v[id])).map(([id,label])=>[asmStages[i],label,v[id]])));
  const stagesHTML=asmStages.map((title,i)=>reportCard(title,reportFacts(stageFacts(i,v))+reportEvidence(photos(i),seq)+reportVideos(e.videos?.['asm-'+i],seq,title)+(i===asmStages.length-1?'<p class="rNote">Torque, pressure and QC entries are technician-recorded. This report does not independently authorize release.</p>':''),reportNumber(i+2))).join('');
  return reportLead('Hydraulic Cylinder Assembly Report','Assembly',j,r.sampleData||isDemo(j),'Linked assembly report')+status+damageCard(seq.damage)+attentionCard(flagged)+
   reportCard('Parts verification',partsRows.length?reportTable(['Selected part','Qty','Verification','Exception'],partsRows):
