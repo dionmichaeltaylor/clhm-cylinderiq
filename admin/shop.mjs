@@ -1,5 +1,6 @@
 // People, iPads and shop settings for Carol Lake Inspects.
-// Customer machines are kept here too, so a tech can fill in a job from a unit number. This holds no jobs, photos or reports. `db` is synchronous SQL: all(query, ...values) and tx(fn).
+// Customer machines are kept here too, so a tech can fill in a job from a unit number, and so are backup copies of shop jobs.
+// `db` is synchronous SQL: all(query, ...values) and tx(fn).
 const enc=new TextEncoder(),dec=new TextDecoder();
 const MIN=60_000,HOUR=60*MIN,DAY=24*HOUR;
 export const ROLES={technician:'Technician',admin:'Admin',owner:'Owner'};
@@ -46,6 +47,13 @@ const SCHEMA=[
  `CREATE TABLE IF NOT EXISTS tries(key TEXT PRIMARY KEY,count INTEGER NOT NULL,until INTEGER NOT NULL)`,
  `CREATE TABLE IF NOT EXISTS machines(id TEXT PRIMARY KEY,key TEXT NOT NULL UNIQUE,customer TEXT NOT NULL,unit TEXT NOT NULL,data TEXT NOT NULL,version INTEGER NOT NULL)`,
  `CREATE TABLE IF NOT EXISTS machinelist(id INTEGER PRIMARY KEY CHECK(id=1),version TEXT NOT NULL)`,
+ // A backup is a list of pieces. Each piece is stored once, however many jobs and iPads use it. `loose` lists pieces no backup uses yet.
+ `CREATE TABLE IF NOT EXISTS pieces(hash TEXT PRIMARY KEY,size INTEGER NOT NULL,data BLOB NOT NULL)`,
+ `CREATE TABLE IF NOT EXISTS loose(hash TEXT PRIMARY KEY,created INTEGER NOT NULL)`,
+ `CREATE TABLE IF NOT EXISTS backups(id TEXT NOT NULL,device TEXT NOT NULL,person TEXT NOT NULL,job TEXT NOT NULL,about TEXT NOT NULL,state TEXT NOT NULL,at INTEGER NOT NULL,PRIMARY KEY(id,device))`,
+ `CREATE TABLE IF NOT EXISTS used(hash TEXT NOT NULL,backup TEXT NOT NULL,PRIMARY KEY(hash,backup))`,
+ `CREATE INDEX IF NOT EXISTS used_backup ON used(backup)`,
+ `CREATE TABLE IF NOT EXISTS stored(id INTEGER PRIMARY KEY CHECK(id=1),bytes INTEGER NOT NULL)`,
  `CREATE TABLE IF NOT EXISTS log(id INTEGER PRIMARY KEY AUTOINCREMENT,at INTEGER NOT NULL,who TEXT NOT NULL,what TEXT NOT NULL)`
 ];
 
@@ -81,6 +89,9 @@ function readMachine(b,old){
  if(kept.size)m.extra=[...kept.values()];
  return m;
 }
+// The free hosting plan stops at 5 GB. Room is left for everything else kept here.
+export const BACKUP_ROOM=4_500_000_000;
+const PIECE=1_000_000,HASH=/^[\w-]{43}$/,BACKUP_ID=/^[\w-]{8,64}$/,JOB=/^\d{5}-\d{2}$/;
 const machineKey=m=>plainKey(m.customer)+'|'+plainKey(m.unit);
 const SETTING_NAMES={recipients:'the report emails',limits:'the shop limits',watch:'the watch-for notes',offlineDays:'how long an iPad can stay offline'};
 
@@ -102,7 +113,7 @@ export function rawSignature(der){
  const r=part(),s=part();if(p!==der.length)throw bad();const out=new Uint8Array(64);out.set(r);out.set(s,32);return out;
 }
 
-export function createShop({db,setupCode='',now=Date.now,mail=null}){
+export function createShop({db,setupCode='',now=Date.now,mail=null,room=BACKUP_ROOM}){
  for(const q of SCHEMA)db.all(q);
  const one=(q,...v)=>db.all(q,...v)[0]??null;
  const note=(who,what)=>{db.all('INSERT INTO log(at,who,what) VALUES(?,?,?)',now(),who,what);db.all('DELETE FROM log WHERE id<=(SELECT MAX(id) FROM log)-2000')};
@@ -134,6 +145,17 @@ export function createShop({db,setupCode='',now=Date.now,mail=null}){
  // "north pit" and "North Pit" are one customer. The spelling already on the list is kept.
  const spellings=()=>new Map(db.all('SELECT DISTINCT customer FROM machines').map(r=>[plainKey(r.customer),r.customer]));
  const machineSaved=(id,key,m,version)=>db.all('INSERT INTO machines VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET key=excluded.key,customer=excluded.customer,unit=excluded.unit,data=excluded.data,version=excluded.version',id,key,m.customer,m.unit,JSON.stringify(m),version);
+
+ /* Backup copies of shop jobs. Every iPad has its own copy of a job, so one can never overwrite another's work. */
+ const stored=()=>one('SELECT bytes FROM stored WHERE id=1')?.bytes??0;
+ const storedBy=n=>db.all('INSERT INTO stored VALUES(1,?) ON CONFLICT(id) DO UPDATE SET bytes=bytes+?',n,n);
+ function dropPieces(hashes){let n=0;for(const h of hashes)if(!one('SELECT hash FROM used WHERE hash=? LIMIT 1',h)){n+=db.all('DELETE FROM pieces WHERE hash=? RETURNING size',h)[0]?.size??0;db.all('DELETE FROM loose WHERE hash=?',h)}if(n)storedBy(-n)}
+ // An iPad that lost its connection part way gets two days to finish before its unused pieces are cleared.
+ const sweepPieces=()=>dropPieces(db.all('SELECT hash FROM loose WHERE created<? LIMIT 500',now()-2*DAY).map(r=>r.hash));
+ const backupKey=(id,device)=>id+'/'+device;
+ const backupRows=()=>db.all('SELECT b.id,b.device,b.job,b.about,b.at,p.name AS person,d.name AS pad FROM backups b LEFT JOIN people p ON p.id=b.person LEFT JOIN devices d ON d.id=b.device ORDER BY b.at DESC LIMIT 2000').map(({about,...r})=>({...JSON.parse(about),...r}));
+ const onShift=async bearer=>{const d=await device(bearer),p=d&&person(d.person);need(d?.state==='on'&&p?.active,401,'This device is not connected to the shop.');return {d,p}};
+ const hashList=(v,max)=>{need(Array.isArray(v)&&v.length<=max&&v.every(h=>typeof h==='string'&&HASH.test(h)),400,'That backup could not be read.');return [...new Set(v)]};
 
  async function session(p){const token=secret(),h=await hash(token);sweep();db.all('INSERT INTO sessions VALUES(?,?,?)',h,p.id,now()+12*HOUR);return token}
  async function who(token){
@@ -202,7 +224,7 @@ export function createShop({db,setupCode='',now=Date.now,mail=null}){
    cleared('recover');note(p.name,'signed in with a recovery code');return {session:await session(p)};
   },
 
-  /* The iPad app. A device token does nothing except these two calls. */
+  /* The iPad app. A device token does nothing except the calls that start with app/. */
   async 'app/join'(b){
    const h=await hash(plainCode(b.code)),token=secret(),th=await hash(token),id=secret(12);
    return db.tx(()=>{
@@ -218,7 +240,37 @@ export function createShop({db,setupCode='',now=Date.now,mail=null}){
    if(!d||d.state!=='on'||!p?.active)return {state:'off'};
    db.all('UPDATE devices SET seen=?,build=? WHERE id=?',now(),short(b.build,20),d.id);return {...appView(p),...machineView(b.machines)};
   },
-
+  async 'app/backup/put'(b,{bearer}){
+   await onShift(bearer);let bytes;
+   try{bytes=Uint8Array.from(atob(String(b.data??'')),c=>c.charCodeAt(0))}catch{throw fail(400,'That backup could not be read.')}
+   need(bytes.length&&bytes.length<=PIECE,413,'That is too much to save at once.');const h=b64(await crypto.subtle.digest('SHA-256',bytes));
+   return db.tx(()=>{
+    if(one('SELECT hash FROM pieces WHERE hash=?',h)){db.all('UPDATE loose SET created=? WHERE hash=?',now(),h);return {hash:h}}
+    if(stored()+bytes.length>room){sweepPieces();if(stored()+bytes.length>room)throw fail(507,'The backup is full. Ask an admin to remove old jobs on the admin website.','full')}
+    db.all('INSERT INTO pieces VALUES(?,?,?)',h,bytes.length,bytes);db.all('INSERT INTO loose VALUES(?,?)',h,now());storedBy(bytes.length);return {hash:h};
+   });
+  },
+  async 'app/backup/save'(b,{bearer}){
+   const {d,p}=await onShift(bearer),id=String(b.id??''),job=String(b.job??'');need(BACKUP_ID.test(id)&&JOB.test(job),400,'That backup could not be read.');
+   const state=hashList(b.state,200),pieces=new Set([...state,...hashList(b.files,3000)]);need(state.length,400,'That backup could not be read.');
+   const about=Object.fromEntries(['customer','unit','serial','brand','cyl','stage'].map(k=>[k,short(b.about?.[k],140)]));
+   return db.tx(()=>{
+    const missing=[...pieces].filter(h=>!one('SELECT hash FROM pieces WHERE hash=?',h));if(missing.length)return {missing};
+    const key=backupKey(id,d.id),before=new Set(db.all('SELECT hash FROM used WHERE backup=?',key).map(r=>r.hash)),gone=[...before].filter(h=>!pieces.has(h));
+    for(const h of pieces)if(!before.has(h)){db.all('INSERT INTO used VALUES(?,?)',h,key);db.all('DELETE FROM loose WHERE hash=?',h)}
+    for(const h of gone)db.all('DELETE FROM used WHERE hash=? AND backup=?',h,key);
+    db.all('INSERT INTO backups VALUES(?,?,?,?,?,?,?) ON CONFLICT(id,device) DO UPDATE SET person=excluded.person,job=excluded.job,about=excluded.about,state=excluded.state,at=excluded.at',id,d.id,p.id,job,JSON.stringify(about),JSON.stringify(b.state),now());
+    dropPieces(gone);sweepPieces();return {at:now()};
+   });
+  },
+  async 'app/backup/list'(_,{bearer}){await onShift(bearer);return {backups:backupRows()}},
+  async 'app/backup/open'(b,{bearer}){
+   await onShift(bearer);const row=one('SELECT state FROM backups WHERE id=? AND device=?',String(b.id??''),String(b.device??''));need(row,404,'That backup is no longer there.');return {state:JSON.parse(row.state)};
+  },
+  async 'app/backup/get'(b,{bearer}){
+   await onShift(bearer);const row=one('SELECT data FROM pieces WHERE hash=?',String(b.hash??''));need(row,404,'Part of that backup is missing.');
+   const bytes=new Uint8Array(row.data);let text='';for(let i=0;i<bytes.length;i+=8192)text+=String.fromCharCode(...bytes.subarray(i,i+8192));return {data:btoa(text)};
+  }
  };
  const device=async token=>token?one('SELECT * FROM devices WHERE hash=?',await hash(token)):null;
  function appView(p){
@@ -317,6 +369,13 @@ export function createShop({db,setupCode='',now=Date.now,mail=null}){
     return {added,changed,same};
    });
   },
+  async 'backups/list'(){return {backups:backupRows(),bytes:stored(),room}},
+  async 'backups/remove'(me,b){
+   return db.tx(()=>{
+    const row=db.all('DELETE FROM backups WHERE id=? AND device=? RETURNING id,device,job',String(b.id??''),String(b.device??''))[0];need(row,404,'That backup is already gone.');
+    dropPieces(db.all('DELETE FROM used WHERE backup=? RETURNING hash',backupKey(row.id,row.device)).map(r=>r.hash));note(me.name,'removed a backup of job '+row.job);return {saved:true};
+   });
+  },
   /* Only owners look after the sender. It is saved after a test email works, unless the mail server could not be tested from here. */
   async 'sender/save'(me,b){
    need(me.role==='owner',403,'Only an owner can change the email sender.');
@@ -356,7 +415,7 @@ export function createShop({db,setupCode='',now=Date.now,mail=null}){
   try{
    need(request.method==='POST',405,'Not available.');need(/^application\/json\b/.test(request.headers.get('content-type')??''),415,'Not available.');
    const app=name.startsWith('app/');if(!app)need(request.headers.get('origin')===url.origin,403,'Open the admin site directly and try again.');
-   const text=await request.text();need(text.length<=(name==='machines/import'?6_000_000:200_000),413,'That is too much to save at once.');
+   const text=await request.text();need(text.length<=(name==='machines/import'?6_000_000:name==='app/backup/put'?1_400_000:name==='app/backup/save'?400_000:200_000),413,'That is too much to save at once.');
    let body;try{body=JSON.parse(text||'{}')}catch{throw fail(400,'That could not be read.')}need(body&&typeof body==='object'&&!Array.isArray(body),400,'That could not be read.');
    const token=new RegExp('(?:^|; )'+COOKIE+'=([\\w-]{20,80})').exec(request.headers.get('cookie')??'')?.[1],bearer=/^Bearer ([\w-]{20,80})$/.exec(request.headers.get('authorization')??'')?.[1];
    let result;

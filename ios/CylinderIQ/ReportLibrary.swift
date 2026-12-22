@@ -519,7 +519,7 @@ struct ReportLibraryView: View {
                         }
                     }
                     Section {
-                        Text("Saved on this device only. The archive isn’t a backup and doesn’t confirm delivery.")
+                        Text("These reports are saved on this device. Shop jobs are backed up from the shop overview.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }

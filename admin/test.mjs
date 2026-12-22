@@ -111,6 +111,27 @@ mailProblem='unreachable';await dion('sender/save',{...box,untested:true});asser
  const before=(await M()).version;assert.equal((await dion('machines/import',{rows:[{customer:'North Pit',unit:'9'},{customer:'',unit:'1'}]},{ok:false})).status,400);assert.equal((await M()).version,before);assert.equal((await M()).machines.length,3,'a bad list adds nothing');
  assert.equal((await dion('machines/remove',{ids:['no']},{ok:false})).status,404);assert.deepEqual(await dion('machines/remove',{ids:list.map(m=>m.id)}),{removed:3});assert.deepEqual((await app(before)).machines.list,[])}
 
+/* Job backups: every iPad keeps its own copy, shared photos are stored once, and removing one never harms another. */
+{const code=(await dion('people/invite',{id:sam,kind:'device'})).code,other=await app('app/join',{code,device:'Second iPad',build:'70'}),count=()=>sqlite.prepare('SELECT COUNT(*) AS n,COALESCE(SUM(size),0) AS b FROM pieces').get();
+ const put=async(text,t=pad.token)=>(await app('app/backup/put',{data:Buffer.from(text).toString('base64')},t)).hash,save=(o,t=pad.token,ok=true)=>app('app/backup/save',{id:'job-id-one',job:'58001-01',about:{customer:'North Pit',unit:'EX-07',stage:'disassembly'},state:[],files:[],...o},t,ok);
+ assert.equal((await app('app/backup/put',{data:'QQ=='},undefined,false)).status,401);assert.equal((await dion('app/backup/list',{},{ok:false})).status,401,'a site sign-in is not an iPad');
+ const photo=await put('photo'),s1=await put('first');assert.equal(photo,sha('photo').toString('base64url'));assert.equal(await put('photo'),photo);assert.equal(count().n,2,'the same photo is stored once');
+ const absent=sha('never sent').toString('base64url');assert.deepEqual((await save({state:[s1],files:[absent]})).missing,[absent]);assert.equal((await app('app/backup/list',{},pad.token)).backups.length,0,'a backup with a piece missing is not saved');
+ for(const bad of [{state:[]},{state:['x']},{job:'58001',state:[s1]},{id:'x',state:[s1]},{state:[s1],files:'no'}])assert.equal((await save(bad,pad.token,false)).status,400);
+ assert.ok((await save({state:[s1],files:[photo]})).at);const s2=await put('second');await save({state:[s2],files:[photo]});assert.equal(count().n,2,'the older text is cleared');
+ const mine=await put('other copy',other.token);await save({state:[mine],files:[photo]},other.token);let list=(await app('app/backup/list',{},other.token)).backups;assert.equal(list.length,2,'two iPads keep two copies');
+ const first=list.find(b=>b.pad==='Shop iPad'),open=await app('app/backup/open',{id:first.id,device:first.device},other.token);assert.deepEqual(open.state,[s2]);
+ assert.equal(Buffer.from((await app('app/backup/get',{hash:photo},other.token)).data,'base64').toString(),'photo');assert.equal(first.customer,'North Pit');
+ const site=await dion('backups/list');assert.equal(site.backups.length,2);assert.equal(site.bytes,count().b);
+ await dion('backups/remove',{id:first.id,device:first.device});assert.equal((await dion('backups/remove',{id:first.id,device:first.device},{ok:false})).status,404);
+ assert.equal((await app('app/backup/get',{hash:photo},pad.token)).data,Buffer.from('photo').toString('base64'),'a photo another copy uses is kept');assert.equal(count().n,2);
+ await put('left over');clock+=3*86400000;await save({state:[mine],files:[photo]},other.token);assert.equal(count().n,2,'unused pieces are cleared after two days');assert.equal((await dion('state')).me,null);
+ const big='x'.repeat(1000001);assert.equal((await app('app/backup/put',{data:Buffer.from(big).toString('base64')},pad.token,false)).status,413);
+ sqlite.exec('UPDATE stored SET bytes=4500000000');const full=await app('app/backup/put',{data:Buffer.from('no room').toString('base64')},pad.token,false);assert.equal(full.status,507);assert.equal(full.code,'full');sqlite.exec('UPDATE stored SET bytes='+count().b);
+ clock-=3*86400000;
+ const od=(await dion('all')).people.find(p=>p.id===sam).devices.find(x=>x.name==='Second iPad');await dion('devices/set',{id:od.id,state:'off'});assert.equal((await app('app/backup/list',{},other.token,false)).status,401,'a locked iPad cannot read backups');await dion('devices/set',{id:od.id,state:'released'});
+}
+
 /* Losing a role or being turned off ends the admin session at once. */
 await dion('people/update',{id:ray,role:'technician'});assert.equal((await rayC('all',{},{ok:false})).status,401);assert.equal((await signin(client(),k2,{},false)).status,401);
 await dion('devices/set',{id:d.id,state:'released'});assert.equal(await check(),'released');assert.equal((await dion('devices/set',{id:d.id,state:'on'},{ok:false})).status,400);

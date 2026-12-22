@@ -20,7 +20,7 @@ The order below is a proposal. No dates are set.
 - Separate colours for Hydraulics & Machining and Metal Works reports.
 
 ## Next
-1. **Shop trial.** Run this build on a real cylinder with the people who will use it. Fix what slows them down.
+1. **Shop trial.** Run a real job in this build on a real cylinder with the people who will use it. Fix what slows them down.
 2. **Import old GoCanvas reports.** Bring past jobs in from a GoCanvas CSV export, so "Watch for" starts with real history. Needs one sample export to match the columns.
 3. **Share history between iPads.** History, shop notes and limits are saved on each device today.
 4. **Photo learning.** See below.
@@ -68,3 +68,9 @@ Notes and photo marks fill in the parts list, with the reason beside each part. 
 ## Built: watch-for notes from past jobs
 
 Twelve notes by cylinder type and model, counted from the shop's 2024 to 2026 inspection reports. They show at the step where they help, stay in the app and never print on a report. The raw reports are not kept in this repository.
+
+## Built: real job numbers and job backup
+
+The shop overview has two sides, Shop jobs and Practice. A shop job starts from its 5-digit E2 number (a second cylinder is -02) and needs a connected iPad. Numbers starting with 91 stay practice jobs. A mistyped number can be fixed until the inspection is submitted.
+
+Each shop job, with its photos and videos, is copied to the admin site while the iPad is online. A photo is stored once. Every iPad keeps its own copy of a job, so one never overwrites another. Get a job from backup brings a job onto any connected iPad, which redraws the reports without emailing them again. PDFs of older revisions are not redrawn. Practice jobs are not backed up. The free hosting plan holds 5 GB; the site's Job backups page shows the space used and removes old jobs.

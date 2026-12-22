@@ -6,7 +6,7 @@ import SwiftUI
 import UIKit
 #endif
 
-/// What the admin site says about the person using this device. It never holds job data.
+/// What the admin site says about the person using this device.
 struct ShopPass: Codable, Equatable {
     struct Person: Codable, Equatable { let id: String, name: String, role: String, roleName: String }
     struct Note: Codable, Equatable { let id: String, cyl: String, brand: String, i: Int, text: String }
@@ -143,7 +143,7 @@ final class ShopAccess: ObservableObject {
         if gate == .unreadable { load() }
         guard let current = pass, !checking else { return }
         update()
-        guard force || Date().timeIntervalSince(lastTry) > 300 else { return }
+        guard force || Date().timeIntervalSince(lastTry) > 60 else { return }
         checking = true
         lastTry = Date()
         defer { checking = false }
@@ -184,23 +184,78 @@ final class ShopAccess: ObservableObject {
 
     private static var build: String { Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "" }
 
+    /// One request to the site with this device's token. Used for job backups, whose text comes from the inspection page.
+    /// The answer is always JSON the page can read, with `error` set when it did not work.
+    func backup(_ call: String, _ body: Data) async -> String {
+        func problem(_ text: String, _ code: String) -> String {
+            let data = try? JSONEncoder().encode(["error": text, "code": code])
+            return data.map { String(decoding: $0, as: UTF8.self) } ?? "{}"
+        }
+        guard ["put", "save", "list", "open", "get"].contains(call), let pass, !pass.off else {
+            return problem("Connect this device to the shop first.", "off")
+        }
+        guard let answer = try? await send("app/backup/" + call, body, site: pass.site, token: pass.token, wait: 60) else {
+            return problem("No connection to the admin site.", "offline")
+        }
+        guard answer.0.count < 8_000_000, (try? JSONSerialization.jsonObject(with: answer.0)) is [String: Any] else {
+            return problem("The admin site is not answering. Try again in a minute.", "offline")
+        }
+        return String(decoding: answer.0, as: UTF8.self)
+    }
+
+    /// Videos stay as files, so they go up and come back without passing through the page.
+    func sendVideo(_ file: URL?) async -> String {
+        struct Piece: Encodable { let data: String }
+        struct Saved: Decodable { let hash: String }
+        // A clip that is no longer on this device has nothing to send.
+        guard let file, let handle = try? FileHandle(forReadingFrom: file) else { return #"{"hashes":[]}"# }
+        defer { try? handle.close() }
+        var hashes: [String] = []
+        do {
+            while let bytes = try handle.read(upToCount: 900_000), !bytes.isEmpty {
+                let answer = await backup("put", try JSONEncoder().encode(Piece(data: bytes.base64EncodedString())))
+                guard let saved = try? JSONDecoder().decode(Saved.self, from: Data(answer.utf8)) else { return answer }
+                hashes.append(saved.hash)
+            }
+            return String(decoding: try JSONEncoder().encode(["hashes": hashes]), as: UTF8.self)
+        } catch { return #"{"error":"A video could not be read on this device."}"# }
+    }
+
+    func bringVideo(_ hashes: [String], to file: URL) async -> String {
+        struct Piece: Decodable { let data: Data }
+        var whole = Data()
+        for hash in hashes.prefix(200) {
+            guard let body = try? JSONEncoder().encode(["hash": hash]) else { break }
+            let answer = await backup("get", body)
+            guard let piece = try? JSONDecoder().decode(Piece.self, from: Data(answer.utf8)) else { return answer }
+            whole.append(piece.data)
+        }
+        do { try whole.write(to: file, options: [.atomic, .completeFileProtection]); return #"{"saved":true}"# }
+        catch { return #"{"error":"There is not enough space on this device for a video in that job."}"# }
+    }
+
     private func post(_ name: String, _ body: [String: String], site: URL, token: String? = nil) async throws -> Data {
         struct Failure: Decodable { let error: String }
-        var request = URLRequest(url: site.appending(path: "v1/" + name), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        if let token { request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
-        request.httpBody = try JSONEncoder().encode(body)
-        let session = URLSession(configuration: .ephemeral, delegate: StayOnSite(), delegateQueue: nil)
-        defer { session.finishTasksAndInvalidate() }
-        let answer: (Data, URLResponse)
-        do { answer = try await session.data(for: request) }
-        catch { throw Problem(text: "No connection to the admin site. Check the internet and try again.") }
-        guard (answer.1 as? HTTPURLResponse)?.statusCode == 200, answer.0.count < 8_000_000 else {
+        let answer = try await send(name, try JSONEncoder().encode(body), site: site, token: token, wait: 20)
+        guard answer.1 == 200, answer.0.count < 8_000_000 else {
             let said = try? JSONDecoder().decode(Failure.self, from: answer.0).error
             throw Problem(text: said.map { String($0.prefix(200)) } ?? "The admin site is not answering. Try again in a minute.")
         }
         return answer.0
+    }
+
+    private func send(_ name: String, _ body: Data, site: URL, token: String?, wait: TimeInterval) async throws -> (Data, Int) {
+        var request = URLRequest(url: site.appending(path: "v1/" + name), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: wait)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let token { request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
+        request.httpBody = body
+        let session = URLSession(configuration: .ephemeral, delegate: StayOnSite(), delegateQueue: nil)
+        defer { session.finishTasksAndInvalidate() }
+        do {
+            let (data, response) = try await session.data(for: request)
+            return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
+        } catch { throw Problem(text: "No connection to the admin site. Check the internet and try again.") }
     }
 
     private final class StayOnSite: NSObject, URLSessionTaskDelegate {

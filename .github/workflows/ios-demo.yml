@@ -1,6 +1,11 @@
 name: Package Carol Lake Inspects - private demo base
 on:
   workflow_dispatch:
+    inputs:
+      report_pages:
+        description: Also draw the report pages (slow, only after a report change)
+        type: boolean
+        default: false
   push:
     branches: [inspects-private-demo-package]
     paths: ['.github/workflows/ios-demo.yml']
@@ -11,10 +16,14 @@ concurrency:
   cancel-in-progress: true
 jobs:
   checks:
-    runs-on: macos-15
+    # Plain Linux: a Mac minute counts ten times.
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
       - name: Verify browser workflow
         run: node test.cjs
       - name: Verify integration pilot guards
@@ -27,17 +36,8 @@ jobs:
           node backend/lookup-connect.test.mjs
           node --test backend/monday-oauth.test.mjs
           node admin/test.mjs
-      - name: Verify offline voice lookup rules
-        run: |
-          swiftc ios/CylinderIQ/JobVoiceLookup.swift ios/tests/JobVoiceLookupFixtures.swift -o /tmp/cylinderiq-voice
-          /tmp/cylinderiq-voice
-      - name: Verify shop sign-in rules
-        run: |
-          swiftc -D SHOP_ACCESS_TESTS -parse-as-library ios/CylinderIQ/ShopAccess.swift ios/tests/ShopAccessFixtures.swift -o /tmp/shop-access
-          /tmp/shop-access
-      - name: Verify direct report email against a local fake mail server
-        run: bash ios/tests/report-mail.sh
   report-pages:
+    if: inputs.report_pages
     runs-on: macos-15
     timeout-minutes: 20
     steps:
@@ -55,6 +55,16 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Verify offline voice lookup rules
+        run: |
+          swiftc ios/CylinderIQ/JobVoiceLookup.swift ios/tests/JobVoiceLookupFixtures.swift -o /tmp/cylinderiq-voice
+          /tmp/cylinderiq-voice
+      - name: Verify shop sign-in rules
+        run: |
+          swiftc -D SHOP_ACCESS_TESTS -parse-as-library ios/CylinderIQ/ShopAccess.swift ios/tests/ShopAccessFixtures.swift -o /tmp/shop-access
+          /tmp/shop-access
+      - name: Verify direct report email against a local fake mail server
+        run: bash ios/tests/report-mail.sh
       - name: Use the Apple tools that include on-device writing help
         run: |
           ls -d /Applications/Xcode*.app

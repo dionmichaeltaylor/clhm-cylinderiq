@@ -276,14 +276,14 @@ function launchShop(){
 }
 let shop=launchShop();
 assert.match(testNodes.main.innerHTML,/Shop job queue/);
-assert.match(testNodes.main.innerHTML,/TEST 91001-01/);
+assert.match(testNodes.main.innerHTML,/PRACTICE 91001-01/);
 shop("act('shopIntake')");
 for(const [k,v] of Object.entries({customer:'Fictional mine',unit:'TEST-33',serial:'SIM-33',brand:'Test press',cyl:'Hoist',received:'2026-12-04',carrier:'Test carrier'}))testNodes['shop-'+k]={value:v};
 shop("act('shopAdd');act('shopOpen:91003-01')");
 assert.equal(shop('data.values.customer'),'Fictional mine');
 assert.equal(shop('data.values.job'),'91003-01');
 shop("data.values.receiveNote='Practice receiving notes';go(1);act('shopPark')");
-assert.match(testNodes.main.innerHTML,/draft saved on this device/);
+assert.match(testNodes.main.innerHTML,/is saved\. Open it any time/);
 shop=launchShop();
 shop("act('shopOpen:91003-01')");
 assert.equal(shop('data.values.receiveNote'),'Practice receiving notes');
@@ -537,7 +537,7 @@ const originalRows = shop('JSON.stringify(readShop())');
 shop("view='home';act('shopFilter:hold')");
 assert.match(testNodes.main.innerHTML,/Shop overview/);
 assert.match(testNodes.main.innerHTML,/aria-pressed="true"/);
-assert.match(testNodes.main.innerHTML,/Fictional jobs only/);
+assert.match(testNodes.main.innerHTML,/Made-up jobs for trying things out/);
 assert.equal(shop('JSON.stringify(readShop())'),originalRows);
 console.log('PASS: dashboard searches, accurate stage classification, hold-first order, and no register mutations.');
 

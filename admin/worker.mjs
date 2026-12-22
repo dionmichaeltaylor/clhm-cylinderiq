@@ -5,8 +5,8 @@ import {createShop} from './shop.mjs';
 const open=({host,port})=>connect({hostname:host,port},{secureTransport:'on',allowHalfOpen:false});
 export class Shop{
  constructor(ctx,env){
-  const sql=ctx.storage.sql;
-  this.handle=createShop({db:{all:(q,...v)=>sql.exec(q,...v).toArray(),tx:fn=>ctx.storage.transactionSync(fn)},setupCode:String(env.SETUP_CODE??'').trim(),mail:(account,message)=>sendMail(account,message,open)});
+  const sql=ctx.storage.sql,plain=v=>v instanceof Uint8Array?v.slice().buffer:v;
+  this.handle=createShop({db:{all:(q,...v)=>sql.exec(q,...v.map(plain)).toArray(),tx:fn=>ctx.storage.transactionSync(fn)},setupCode:String(env.SETUP_CODE??'').trim(),mail:(account,message)=>sendMail(account,message,open)});
  }
  fetch(request){return this.handle(request)}
 }

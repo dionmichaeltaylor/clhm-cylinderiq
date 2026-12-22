@@ -101,7 +101,7 @@ private struct InspectionLaunch: View {
         .task {
             while !Task.isCancelled {
                 await shop.check()
-                try? await Task.sleep(for: .seconds(900))
+                try? await Task.sleep(for: .seconds(300))
             }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -191,7 +191,7 @@ private struct InspectionLaunch: View {
                         .buttonStyle(.borderedProminent)
                         .tint(InspectionDivision.clhm.accent)
                         .foregroundStyle(.black)
-                        Text("Try the shop workflow with fictional jobs: intake, inspection, assembly and reports.")
+                        Text("Shop jobs and practice jobs: intake, inspection, assembly and reports.")
                             .font(.footnote).foregroundStyle(.white.opacity(0.78))
                         HStack {
                             Button("Explore sample inspection") { preview = true }
@@ -446,7 +446,7 @@ private struct DivisionWorkspace: View {
                                       reopenedInspection = InspectionResume(snapshot: snapshot, assembly: assembly)
                                   })
             case .voice:
-                JobVoiceLookupView(records: reportStore.reports.filter { $0.metadata.isSample == isPreview }.map { report in
+                JobVoiceLookupView(records: reportStore.reports.filter { localShop || $0.metadata.isSample == isPreview }.map { report in
                     let m = report.metadata
                     return JobVoiceRecord(id: report.id, jobNumber: m.job, arrivalDate: m.arrival,
                                           cylinderType: m.cylinderType, unit: m.unit, serial: m.serial, customer: m.customer, savedAt: report.savedAt)
@@ -539,7 +539,7 @@ private struct DivisionWorkspace: View {
                 }
             }
             if isPreview || emailsOnSubmit {
-                Label((isPreview ? "Practice data only. " : "") + (emailsOnSubmit ? "Each submitted stage is emailed to your default recipients."
+                Label((isPreview && !localShop ? "Practice data only. " : "") + (emailsOnSubmit ? "Each submitted stage is emailed to your default recipients."
                        : "Reports stay on this device until you email one."), systemImage: emailsOnSubmit ? "paperplane" : "eye")
                     .font(.caption).foregroundStyle(.white.opacity(0.78)).padding(.bottom, 8)
             }
@@ -597,6 +597,7 @@ private struct CylinderWorkbench: UIViewRepresentable {
         bridge.add(context.coordinator, name: "checkpointCylinderIQ")
         bridge.add(context.coordinator, name: "videoCylinderIQ")
         bridge.add(context.coordinator, name: "writerCylinderIQ")
+        bridge.add(context.coordinator, name: "backupCylinderIQ")
         context.coordinator.access = access
         context.coordinator.machines = machines
         if localShop {
@@ -673,6 +674,7 @@ private struct CylinderWorkbench: UIViewRepresentable {
         view.configuration.userContentController.removeScriptMessageHandler(forName: "checkpointCylinderIQ")
         view.configuration.userContentController.removeScriptMessageHandler(forName: "videoCylinderIQ")
         view.configuration.userContentController.removeScriptMessageHandler(forName: "writerCylinderIQ")
+        view.configuration.userContentController.removeScriptMessageHandler(forName: "backupCylinderIQ")
         view.configuration.userContentController.removeScriptMessageHandler(forName: "openShopReport")
         view.stopLoading()
         view.uiDelegate = nil
@@ -703,6 +705,11 @@ private struct CylinderWorkbench: UIViewRepresentable {
 
         private func isReservedTestJob(_ job: String) -> Bool {
             job.range(of: #"^91[0-9]{3}-[0-9]{2}$"#, options: .regularExpression) != nil
+        }
+
+        /// The queue holds practice jobs (91xxx) and real shop jobs. The number alone decides which one a report is.
+        private func isQueueJob(_ job: String) -> Bool {
+            job.range(of: #"^[0-9]{5}-[0-9]{2}$"#, options: .regularExpression) != nil && !job.hasPrefix("00000")
         }
 
         private let onExport: (Data, ArchivedReport, Bool) -> Void
@@ -746,7 +753,7 @@ private struct CylinderWorkbench: UIViewRepresentable {
                   key == source + ":" + kindName + ":" + String(revision),
                   job.range(of: #"^[0-9]{5}(-[0-9]{2})?$"#, options: .regularExpression) != nil else { finish(false); return }
             let sample = job == "00000" || job.hasPrefix("00000-")
-            guard localShop ? isReservedTestJob(job) : (!sampleOnly || sample) else { finish(false); return }
+            guard localShop ? isQueueJob(job) : (!sampleOnly || sample) else { finish(false); return }
             let export = payload["exportToFiles"] as? Bool == true
             let submitted = payload["emailOnSubmit"] as? Bool == true
             // Match legacy exports by their original normalized record markup, not the new design.
@@ -756,7 +763,7 @@ private struct CylinderWorkbench: UIViewRepresentable {
             let meta = ArchivedReport.Metadata(job:job,kind:kind,revision:revision,
                 arrival:payload["arrival"] as? String,cylinderType:payload["cylinderType"] as? String,
                 unit:payload["unit"] as? String,customer:payload["customer"] as? String,serial:payload["serial"] as? String,
-                sourceID:source,snapshotDigest:hash,isSample:localShop || (payload["isSample"] as? Bool ?? false))
+                sourceID:source,snapshotDigest:hash,isSample:localShop ? isReservedTestJob(job) : (payload["isSample"] as? Bool ?? false))
             do {
                 if let existing = try archiveStore.existingReport(matching: meta) {
                     finish(true)
@@ -787,7 +794,7 @@ private struct CylinderWorkbench: UIViewRepresentable {
                let revision = payload["revision"] as? Int, let sample = payload["isSample"] as? Bool,
                let action = payload["action"] as? String, key == source + ":" + String(revision),
                job.range(of: #"^[0-9]{5}(-[0-9]{2})?$"#, options: .regularExpression) != nil,
-               (localShop ? (sample && isReservedTestJob(job)) : (!sampleOnly || (sample && (job == "00000" || job.hasPrefix("00000-"))))) {
+               (localShop ? (isQueueJob(job) && sample == isReservedTestJob(job)) : (!sampleOnly || (sample && (job == "00000" || job.hasPrefix("00000-"))))) {
                 do {
                     if action == "save", let draft = payload["snapshot"] as? String {
                         try archiveStore.writeAssemblyDraft(draft, job: job, sourceID: source,
@@ -816,6 +823,26 @@ private struct CylinderWorkbench: UIViewRepresentable {
             Task {
                 let draft = await NoteWriter.write(text, summary: summary, avoid: avoid) ?? ""
                 view.callAsyncJavaScript("window.cylinderWriterResult(id, text)", arguments: ["id": id, "text": draft],
+                                         in: nil, in: .page, completionHandler: nil)
+            }
+        }
+
+        /// The page decides what to back up. The device token stays here and is never given to the page.
+        private func handleBackup(_ payload: [String: Any], view: WKWebView) {
+            guard localShop, let id = payload["id"] as? Int, let call = payload["call"] as? String,
+                  let body = payload["body"] as? String, body.utf8.count <= 1_400_000 else { return }
+            struct Clip: Decodable { let id: String; let hashes: [String]? }
+            let clip = call.hasPrefix("video") ? try? JSONDecoder().decode(Clip.self, from: Data(body.utf8)) : nil
+            Task {
+                let text: String
+                if let clip, call == "video" {
+                    text = await ShopAccess.shared.sendVideo(archiveStore.videoURL(clip.id))
+                } else if let clip, call == "videoget", let file = try? archiveStore.newVideoURL(clip.id) {
+                    text = await ShopAccess.shared.bringVideo(clip.hashes ?? [], to: file)
+                } else {
+                    text = await ShopAccess.shared.backup(call, Data(body.utf8))
+                }
+                view.callAsyncJavaScript("window.backupReply(id, text)", arguments: ["id": id, "text": text],
                                          in: nil, in: .page, completionHandler: nil)
             }
         }
@@ -865,14 +892,18 @@ private struct CylinderWorkbench: UIViewRepresentable {
                 handleWriter(payload, view: view)
                 return
             }
+            if message.name == "backupCylinderIQ", let payload = message.body as? [String: Any], let view = reportWebView {
+                handleBackup(payload, view: view)
+                return
+            }
             if message.name == "videoCylinderIQ", let payload = message.body as? [String: Any], let view = reportWebView {
                 handleVideo(payload, view: view)
                 return
             }
             if localShop, message.name == "openShopReport", let p = message.body as? [String: Any],
-               let job = p["job"] as? String, isReservedTestJob(job), let source = p["sourceID"] as? String,
+               let job = p["job"] as? String, isQueueJob(job), let source = p["sourceID"] as? String,
                let view = reportWebView {
-                let report = archiveStore.reports.first { $0.metadata.job == job && $0.metadata.sourceID == source && $0.metadata.isSample }
+                let report = archiveStore.reports.first { $0.metadata.job == job && $0.metadata.sourceID == source && $0.metadata.isSample == isReservedTestJob(job) }
                 if let report, let snapshot = archiveStore.latestEditableInspection(for: report) {
                     view.callAsyncJavaScript("window.reopenCylinderInspection(snapshot, assembly)",
                                              arguments: ["snapshot": snapshot, "assembly": p["assembly"] as? Bool == true],
@@ -889,7 +920,7 @@ private struct CylinderWorkbench: UIViewRepresentable {
                   job.range(of: #"^[0-9]{5}(-[0-9]{2})?$"#, options: .regularExpression) != nil,
                   let kind = request["kind"] as? String, let revision = request["revision"] as? Int,
                   (1...1_000_000).contains(revision) else { return }
-            let sample = localShop || request["sample"] as? Bool == true
+            let sample = localShop ? isReservedTestJob(job) : request["sample"] as? Bool == true
             Task {
                 guard let pdf = await ReportPDF.render(html, job: job, kind: kind, revision: revision, sample: sample) else { return }
                 let printer = UIPrintInteractionController.shared

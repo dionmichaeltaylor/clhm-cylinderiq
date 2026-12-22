@@ -1,6 +1,6 @@
 # Carol Lake Inspects admin site
 
-A private site for deciding who can use the app. It holds names, roles, connected iPads, the email sender, report emails, shop limits and watch-for notes. It holds **no jobs, photos or reports**.
+A private site for deciding who can use the app. It holds names, roles, connected iPads, the email sender, report emails, shop limits and watch-for notes. It also holds the machine list and backup copies of shop jobs with their photos and videos, which only connected iPads and signed-in admins can reach. Practice jobs and finished PDFs are not kept here.
 
 ## Put it online (about 15 minutes, no commands)
 
@@ -35,7 +35,7 @@ Changing the site's address later means every person sets up their sign-in again
 ## How it behaves
 
 - An iPad code works once, for 15 minutes. An admin sign-in link works once, for 24 hours.
-- Turning someone off locks their iPad at its next check: on opening the app, on returning to it, or within about 15 minutes. Offline, it locks after the number of days set on the site (7 to start). Jobs saved on it are kept.
+- Turning someone off locks their iPad at its next check: on opening the app, on returning to it, or within about 5 minutes. Offline, it locks after the number of days set on the site (7 to start). Jobs saved on it are kept.
 - Five wrong codes in a row pause that sign-in for 15 minutes.
 - The app's rules stop ordinary misuse. They are not protection against someone who takes an iPad apart.
 
