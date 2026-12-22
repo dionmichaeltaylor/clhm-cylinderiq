@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {createHash,randomBytes} from 'node:crypto';
 import {createShop} from './shop.mjs';
-import {fits,readName} from './monday.mjs';
+import {fits,hasUnit,readName} from './monday.mjs';
 import {pretendMonday,shopBoards} from './pretend-monday.mjs';
 for(const [text,job,want] of [['58123','58123-01',1],['58123-01','58123-01',2],['58123-1','58123-01',2],['58123-02','58123-01',0],['158123','58123-01',0],['581231','58123-01',0],['E2 58123, 58124','58124-01',1],['58123-02','58123',1],['',  '58123',0]])assert.equal(fits(text,job),want,text+' '+job);
+for(const [name,unit,want] of [['NPC - 3m9917 395 bucket','3M9917',true],['NPC - 3M-9917 bucket','3m9917',true],['EX 07 stick','EX-07',true],['EX-071 stick','EX-07',false],['13M9917 lift','3M9917',false],['x','',false]])assert.equal(hasUnit(name,unit),want,name);
 const unit=(c,w)=>w==='EX-07';
 assert.deepEqual(readName('NPC - 3m9917 395 bucket cylinder (copy)','NPC'),{customer:'NPC',unit:'3M9917',model:'395',cyl:'Bucket'});
 assert.deepEqual(readName('NPC - 7M9912 16M steering Cylinder (copy)','NPC'),{customer:'NPC',unit:'7M9912',model:'16M',cyl:'Steering'});
@@ -58,6 +59,14 @@ assert(one.calls.every(q=>!q.startsWith('mutation')||q.includes('add_file_to_col
 
 /* Old reports. */
 const old=(await pad('sam','monday/files',{job:'58123'})).items;assert.equal(old[0].files[0].name,'Old GoCanvas report.pdf');assert.equal((await pad('sam','monday/open',{job:'58123',file:'501'})).url,'https://files.example.test/501.pdf');assert.equal((await pad('sam','monday/open',{job:'58123',file:'77'},false)).status,404);
+
+/* Every job for one unit, however it was typed, newest first. */
+one.boards[0].items.push({id:'30',name:'North Pit - 3M-9917 395 boom cylinder',e2:'41000',received:'2024-02-03',files:[{asset_id:'530',name:'Boom 2024.pdf',created_at:'2024-02-20T00:00:00Z'}]},{id:'31',name:'North Pit - 3M99170 lift',e2:'41001',files:[]});
+for(const u of ['3M9917','3m-9917'])assert.deepEqual((await pad('sam','monday/unit',{unit:u})).items.map(x=>x.id),['1','30'],u);assert.deepEqual((await pad('sam','monday/unit',{unit:'ex07'})).items.map(x=>x.cyl),['Stick','Boom']);
+assert.deepEqual((await pad('sam','monday/unit',{unit:'41000'})).items.map(x=>x.id),['30'],'a job number works too');assert.equal((await pad('sam','monday/unit',{unit:'ZZ-999'})).items.length,0);
+await call('dion','machines/save',{customer:'North Pit',unit:'SH-4',alt:'3M9917'});assert.deepEqual((await pad('sam','monday/unit',{unit:'sh4'})).items.map(x=>x.id),['1','30'],'found by its other number');
+assert.equal((await pad('sam','monday/files',{item:'30'})).items[0].files[0].name,'Boom 2024.pdf');assert.equal((await pad('sam','monday/open',{item:'30',file:'530'})).url,'https://files.example.test/530.pdf');
+assert.equal((await pad('sam','monday/open',{item:'30',file:'501'},false)).status,404);assert.equal((await pad('sam','monday/files',{item:'7'},false)).status,404,'not from a board that is left out');for(const x of ['','1]','a'])assert.equal((await pad('sam','monday/files',{item:x},false)).status,400);for(const u of ['','abc','7'])assert.equal((await pad('sam','monday/unit',{unit:u},false)).status,400);
 
 /* Boards change. */
 m=(await call('dion','all')).monday[0];await call('dion','monday/boards',{on:['101'],off:['102','103'],version:m.version});assert.equal((await call('dion','monday/boards',{on:[],off:[],version:m.version},false)).status,409);assert.equal((await pad('sam','monday/find',{job:'60001'})).items.length,0);

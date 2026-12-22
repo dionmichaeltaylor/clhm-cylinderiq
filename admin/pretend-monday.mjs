@@ -18,7 +18,12 @@ export function pretendMonday({token='pretend-monday-token-0001',boards=[],name=
   if(q.startsWith('query{me{'))return json({data:{me:{name,account:{name:account}}}});
   const page=/boards\(limit:100,page:(\d+)/.exec(q);if(page)return json({data:{boards:m.boards.slice((page[1]-1)*100,page[1]*100).map(({id,name,type='board',columns})=>({id,name,type,workspace:{name:'Main'},columns}))}});
   if(q.startsWith('query{b0:')){
-   const data={};
+   const data={},names=/query_params:\{rules:\[((?:\{column_id:"name",compare_value:\["[^"]+"\],operator:contains_text\},?)+)\],operator:or\}/.exec(q);
+   if(names){
+    const texts=[...names[1].matchAll(/compare_value:\["([^"]+)"\]/g)].map(x=>x[1].toLowerCase());
+    for(const [,key,id] of q.matchAll(/(b\d+):boards\(ids:\[(\d+)\]\)/g)){const b=m.boards.find(b=>b.id===id),e=b?.columns.find(c=>/^E2 Order/.test(c.title)),got=b?.columns.find(c=>c.type==='date');data[key]=b?[{items_page:{items:b.items.filter(x=>texts.some(t=>x.name.toLowerCase().includes(t))).map(x=>({id:x.id,name:x.name,column_values:[{id:e.id,text:x.e2},{id:got.id,text:x.received??''}]}))}}]:[]}
+    return json({data});
+   }
    for(const [,key,id,column,value,operator] of q.matchAll(/(b\d+):boards\(ids:\[(\d+)\]\)\{items_page\(limit:50,query_params:\{rules:\[\{column_id:"([^"]+)",compare_value:(\[\d+\]|"\d+"),operator:(\w+)\}\]\}\)/g)){
     const b=m.boards.find(b=>b.id===id);if(!b){data[key]=[];continue}
     const c=b.columns.find(c=>c.id===column);if(!c)return json({data:{},errors:[{message:'Column not found',extensions:{code:'InvalidColumnIdException'}}]});
@@ -28,6 +33,7 @@ export function pretendMonday({token='pretend-monday-token-0001',boards=[],name=
    }
    return json({data});
   }
+  const single=/^query\{items\(ids:\[(\d+)\]\)\{id name board\{id\}\}\}$/.exec(q);if(single)return json({data:{items:itemsOf().filter(x=>x.id===single[1]).map(x=>({id:x.id,name:x.name,board:{id:x.board.id}}))}});
   const ids=/^query\{items\(ids:\[([\d,]+)\],limit:100\)/.exec(q);if(ids)return json({data:{items:itemsOf().filter(x=>ids[1].split(',').includes(x.id)).map(x=>({id:x.id,column_values:[{id:x.board.columns.find(c=>c.type==='file').id,files:[...x.files.map(({bytes,...f})=>f),{}]}]}))}});
   const asset=/^query\{assets\(ids:\[(\d+)\]\)/.exec(q);if(asset)return json({data:{assets:[{public_url:'https://files.example.test/'+asset[1]+'.pdf'}]}});
   return error('InvalidArgumentException');

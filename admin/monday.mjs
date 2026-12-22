@@ -60,6 +60,26 @@ export async function findItems(web,token,boards,job){
  }
  const best=Math.max(0,...hits.map(h=>h.fit));return hits.filter(h=>h.fit===best);
 }
+/* A unit number is somewhere in the item's name, typed any way: EX-07, ex07 or EX 07. Monday narrows it down and the exact match is made here. */
+export function hasUnit(name,unit){
+ const want=plain(unit),words=String(name??'').split(/[^\p{L}\p{N}]+/u).map(plain).filter(Boolean);
+ return !!want&&words.some((_,i)=>[1,2,3].some(n=>words.slice(i,i+n).join('')===want));
+}
+export async function findUnit(web,token,boards,units){
+ const texts=new Set();
+ for(const u of units){const digits=(plain(u).match(/\d{3,}/g)??[]).sort((a,b)=>b.length-a.length)[0];if(digits){texts.add(digits);continue}const parts=plain(u).match(/\d+|\D+/g)??[];for(const join of ['','-',' '])texts.add(parts.join(join).toUpperCase())}
+ const rules='rules:['+[...texts].slice(0,12).map(t=>'{column_id:"name",compare_value:['+q(t)+'],operator:contains_text}').join(',')+'],operator:or',hits=[];
+ for(let at=0;at<boards.length;at+=20){
+  const group=boards.slice(at,at+20);
+  const data=await ask(web,token,'query{'+group.map((b,i)=>'b'+i+':boards(ids:['+b.id+']){items_page(limit:200,query_params:{'+rules+'}){items{id name column_values(ids:['+[b.job,b.received].filter(Boolean).map(x=>q(x)).join(',')+']){id text}}}}').join(' ')+'}');
+  group.forEach((b,i)=>{
+   const board=data['b'+i]?.[0];if(!board)throw problem('changed');
+   for(const x of board.items_page?.items??[])if(units.some(u=>hasUnit(x.name,u))){const text=k=>String(x.column_values?.find(c=>c.id===k)?.text??'');hits.push({id:String(x.id),name:String(x.name??'').slice(0,200),board:b.id,e2:text(b.job).slice(0,40),received:b.received?text(b.received).slice(0,10):''})}
+  });
+ }
+ return hits;
+}
+export async function readItem(web,token,id){const {items}=await ask(web,token,'query{items(ids:['+id+']){id name board{id}}}'),x=items?.[0];return x&&{id:String(x.id),name:String(x.name??'').slice(0,200),board:String(x.board?.id??'')}}
 export async function readFiles(web,token,items){
  if(!items.length)return [];
  const columns=[...new Set(items.map(x=>x.files))];

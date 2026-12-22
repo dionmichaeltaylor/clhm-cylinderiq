@@ -201,7 +201,7 @@ final class ShopAccess: ObservableObject {
             let data = try? JSONEncoder().encode(["error": text, "code": code])
             return data.map { String(decoding: $0, as: UTF8.self) } ?? "{}"
         }
-        let monday = ["monday/find", "monday/files"].contains(call)
+        let monday = ["monday/find", "monday/files", "monday/unit"].contains(call)
         guard monday || ["put", "save", "list", "open", "get"].contains(call), let pass, !pass.off else {
             return problem("Connect this device to the shop first.", "off")
         }

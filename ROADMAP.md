@@ -24,7 +24,7 @@ The order below is a proposal. No dates are set.
 2. **Import old GoCanvas reports.** Bring past jobs in from a GoCanvas CSV export, so "Watch for" starts with real history. Needs one sample export to match the columns.
 3. **Share history between iPads.** History, shop notes and limits are saved on each device today.
 4. **Photo learning.** See below.
-5. **Monday.com.** Built. Try it on one real board (see below).
+5. **Monday.com.** Built and filing on the real board (see below).
 6. **Metal Works.** Its own side of the app, with its own colours and forms.
 
 ## Shop assistant
@@ -81,4 +81,4 @@ Every submitted shop job adds a short row to a shared history on the admin site:
 
 Each admin connects their own Monday on the admin site with an API token; an owner can also do it for another admin. Everyone else is set to one admin and files through that connection, so Metal Works can have its own later. A submitted report goes in the Documents column of the item whose E2 Order# matches, as well as by email. Waiting reports are tried again by themselves. One match files on its own, more than one asks which, none waits. Files are only added: nothing on a board is changed or removed. A practice job (91xxx) is filed only if someone made an item with its number. The 00000 demo never is.
 
-A new job fills its blanks from the Monday item, and a past job in Cylinder history can open the files on its item, which is where the old GoCanvas reports are. Archived items are not found. Not yet tried against the real boards.
+A new job fills its blanks from the Monday item, and a past job in Cylinder history can open the files on its item, which is where the old GoCanvas reports are. Cylinder history can also search item names for a unit number, which finds jobs that were never in the GoCanvas files. Archived items are not found. Filing a report has worked on the real board.

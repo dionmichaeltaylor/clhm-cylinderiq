@@ -3,7 +3,7 @@
 // and a short history of every past job.
 // An admin's own Monday connection finds the shop's jobs there and adds reports to them.
 // `db` is synchronous SQL: all(query, ...values) and tx(fn).
-import {addFile,fileLink,findItems,jobParts,readAccount,readBoards,readFiles,readName} from './monday.mjs';
+import {addFile,fileLink,findItems,findUnit,jobParts,readAccount,readBoards,readFiles,readItem,readName} from './monday.mjs';
 const enc=new TextEncoder(),dec=new TextDecoder();
 const MIN=60_000,HOUR=60*MIN,DAY=24*HOUR;
 export const ROLES={technician:'Technician',admin:'Admin',owner:'Owner'};
@@ -219,8 +219,17 @@ export function createShop({db,setupCode='',now=Date.now,mail=null,web=null,room
   const {boards}=await readBoards(web,m.token),saved=one('SELECT boards FROM monday WHERE person=?',m.person),next=mergeBoards(boards,saved?JSON.parse(saved.boards):m.boards);
   db.all('UPDATE monday SET boards=?,checked=? WHERE person=? AND version=?',JSON.stringify(next),now(),m.person,m.version);m.boards=next;m.checked=now();
  }
- async function lookUp(m,job){
-  const look=async()=>{const on=m.boards.filter(b=>b.on);return (await findItems(web,m.token,on,job)).map(x=>({...x,files:on.find(b=>b.id===x.board).files,place:on.find(b=>b.id===x.board).name}))};
+ const lookUp=(m,job)=>search(m,on=>findItems(web,m.token,on,job));
+ // A machine can be on the list under a second number, and any past job that used either one counts.
+ function lookUpUnit(m,unit){
+  const key=plainKey(unit),units=new Set([unit]);for(const r of machines()){const x=JSON.parse(r.data);if([x.unit,x.alt].some(u=>u&&plainKey(u)===key))for(const u of [x.unit,x.alt])if(u&&/\d/.test(u)&&plainKey(u).length>1)units.add(u)}
+  return search(m,async on=>{
+   const all=new Map((await findUnit(web,m.token,on,[...units].slice(0,4))).map(x=>[x.id,x]));if(/^\d{4,6}$/.test(unit))for(const x of await findItems(web,m.token,on,unit))all.set(x.id,x);
+   return [...all.values()].sort((a,b)=>b.received.localeCompare(a.received)||b.e2.localeCompare(a.e2));
+  });
+ }
+ async function search(m,find){
+  const look=async()=>{const on=m.boards.filter(b=>b.on);return (await find(on)).map(x=>({...x,files:on.find(b=>b.id===x.board).files,place:on.find(b=>b.id===x.board).name}))};
   let found;try{found=await look()}catch(e){if(e?.code!=='changed')throw e;await refreshBoards(m);return look()}
   if(!found.length&&now()-m.checked>10*MIN){const had=JSON.stringify(m.boards.filter(b=>b.on));await refreshBoards(m);if(JSON.stringify(m.boards.filter(b=>b.on))!==had)found=await look()}
   return found;
@@ -228,6 +237,9 @@ export function createShop({db,setupCode='',now=Date.now,mail=null,web=null,room
  const unitOf=(customer,word)=>!!one('SELECT id FROM machines WHERE key=?',plainKey(customer)+'|'+plainKey(word));
  const itemView=x=>({id:x.id,name:x.name,place:x.place,e2:x.e2,received:x.received,...readName(x.name,x.place,unitOf)});
  const ONMONDAY=/^\d{4,6}(-\d{1,2})?$/,mondayJob=v=>{const job=String(v??'').trim();need(ONMONDAY.test(job)&&jobParts(job),400,'Check the job number.');return job};
+ // One item, picked from a search. It has to be on a board that is in use.
+ async function pickedItem(m,id){need(/^\d{1,24}$/.test(id),400,'Choose a job.');const x=await readItem(web,m.token,id),b=x&&m.boards.find(b=>b.on&&b.id===x.board);need(b,404,'That job is no longer on Monday.');return [{...x,files:b.files}]}
+ const reportItems=async(m,b)=>b.item===undefined?(await lookUp(m,mondayJob(b.job))).slice(0,20):pickedItem(m,String(b.item));
  const connected=p=>{const m=mondayFor(p);need(usable(m),409,'Monday is not connected for you yet. Ask your admin.');return m};
  const filing=new Map();
  /* Adds one finished report to the job's item. Asking twice for the same report adds it once. */
@@ -366,15 +378,19 @@ export function createShop({db,setupCode='',now=Date.now,mail=null,web=null,room
   async 'app/monday/find'(b,{bearer}){
    const {p}=await onShift(bearer),job=mondayJob(b.job),m=connected(p);return monday(m,async()=>({items:(await lookUp(m,job)).slice(0,20).map(itemView)}));
   },
+  async 'app/monday/unit'(b,{bearer}){
+   const {p}=await onShift(bearer),unit=short(b.unit,40),m=connected(p);need(/\d/.test(unit)&&plainKey(unit).length>1,400,'Type a unit number.');
+   return monday(m,async()=>{const found=await lookUpUnit(m,unit);return {items:found.slice(0,60).map(itemView),more:Math.max(0,found.length-60)}});
+  },
   // The old reports are in the same files column.
   async 'app/monday/files'(b,{bearer}){
-   const {p}=await onShift(bearer),job=mondayJob(b.job),m=connected(p);
-   return monday(m,async()=>{const found=(await lookUp(m,job)).slice(0,20),files=await readFiles(web,m.token,found);return {items:found.map((x,i)=>({name:x.name,files:files[i].files.slice(0,60)}))}});
+   const {p}=await onShift(bearer),m=connected(p);
+   return monday(m,async()=>{const found=await reportItems(m,b),files=await readFiles(web,m.token,found);return {items:found.map((x,i)=>({name:x.name,files:files[i].files.slice(0,60)}))}});
   },
   // The link opens without a Monday sign-in, so it is given only for a file that really is on that job.
   async 'app/monday/open'(b,{bearer}){
-   const {p}=await onShift(bearer),job=mondayJob(b.job),id=String(b.file??''),m=connected(p);
-   return monday(m,async()=>{const files=(await readFiles(web,m.token,(await lookUp(m,job)).slice(0,20))).flatMap(x=>x.files);need(files.some(f=>f.id===id),404,'That file is no longer on Monday.');return {url:await fileLink(web,m.token,id)}});
+   const {p}=await onShift(bearer),id=String(b.file??''),m=connected(p);
+   return monday(m,async()=>{const files=(await readFiles(web,m.token,await reportItems(m,b))).flatMap(x=>x.files);need(files.some(f=>f.id===id),404,'That file is no longer on Monday.');return {url:await fileLink(web,m.token,id)}});
   }
  };
  const REPORT='app/monday/file',REPORT_ROOM=60_000_000;

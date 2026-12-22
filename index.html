@@ -12,7 +12,7 @@ header{max-width:1420px;margin:auto;color:white;padding:22px 28px;display:flex;j
 .choice{display:flex;flex-wrap:wrap;gap:8px;outline-offset:4px}.choice button{flex:1;min-height:46px;border:1px solid #a4bcc0;background:#f7fbfb}.choice button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}.choice button:disabled{opacity:1}.choice button:disabled[aria-pressed=false]{display:none}
 .choice.skipped button[aria-pressed=true]{background:#e6ebec;border-color:#a4bcc0;color:#33484e}
 .past h2,.past h3{margin-bottom:2px}.past ul{margin:.3rem 0 .8rem}.past .count{font-weight:500;color:#4a6269}.visit,.others{border-top:1px solid var(--line)}.visit summary,.others>summary{padding:12px 2px;min-height:44px;cursor:pointer;overflow-wrap:anywhere}.visit p{margin:0 0 10px 18px;overflow-wrap:anywhere}.visit small,.machinePast p>small{display:block;color:#4a6269}.others .visit{margin-left:14px}.machinePast{padding:14px 0;border-top:1px solid var(--line)}.machinePast .visit:last-child{padding-bottom:0}
-.onMonday{margin-left:18px}.onMonday p{margin-left:0}.onMonday p:empty,#shop-monday:empty{display:none}#shop-monday{border:0;margin:0;padding:0}.mondayFile{display:block;width:100%;text-align:left;margin:0 0 8px;min-height:44px;overflow-wrap:anywhere}.mondayFile small{display:block}.machines,.machineIs{display:grid;gap:6px;margin-top:8px}.pair.level,.pair.level .field{align-items:start;align-content:start}input[type=date]{-webkit-appearance:none;appearance:none;display:block;width:100%;min-width:0;max-width:100%;min-height:44px}input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0}#machine{border:0;margin:0;padding:0}#machine:empty{display:none}.machines{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}#history:empty{display:none}.machines>small{grid-column:1/-1}.machines button{display:block;width:100%;min-height:48px;text-align:left;padding:.55rem .8rem;background:#e1ebeb}.machines button span{display:block;font-weight:400;font-size:.88rem;overflow-wrap:anywhere}.machineIs{display:flex;flex-wrap:wrap;gap:4px 18px;background:#e6f4ef;border-radius:10px;padding:.65rem .8rem;font-size:.9rem;overflow-wrap:anywhere}
+.onMonday{margin-left:18px}.onMonday p{margin-left:0}.unitSearch{padding-top:10px}.unitSearch h3{margin:8px 0}.onMonday p:empty,#past-monday:empty,#shop-monday:empty{display:none}#shop-monday{border:0;margin:0;padding:0}.mondayFile{display:block;width:100%;text-align:left;margin:0 0 8px;min-height:44px;overflow-wrap:anywhere}.mondayFile small{display:block}.machines,.machineIs{display:grid;gap:6px;margin-top:8px}.pair.level,.pair.level .field{align-items:start;align-content:start}input[type=date]{-webkit-appearance:none;appearance:none;display:block;width:100%;min-width:0;max-width:100%;min-height:44px}input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0}#machine{border:0;margin:0;padding:0}#machine:empty{display:none}.machines{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}#history:empty{display:none}.machines>small{grid-column:1/-1}.machines button{display:block;width:100%;min-height:48px;text-align:left;padding:.55rem .8rem;background:#e1ebeb}.machines button span{display:block;font-weight:400;font-size:.88rem;overflow-wrap:anywhere}.machineIs{display:flex;flex-wrap:wrap;gap:4px 18px;background:#e6f4ef;border-radius:10px;padding:.65rem .8rem;font-size:.9rem;overflow-wrap:anywhere}
 .quick{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}.quick button{min-height:44px;padding:.4rem .75rem;font-size:.84rem;background:#e1ebeb}.quick button[aria-pressed=true]{background:var(--accent);color:#fff}
 .gap input,.gap textarea,.gap .choice button{border-color:#d08a3c;background:#fff6ea}.gap label:after{content:' · needed';color:#8a471c;font-weight:650}.left{margin:14px 0 0;text-align:right;color:#4a6269}
 .issues .group{display:grid;gap:2px}.issues .group span{font-weight:500;font-size:.84rem}
@@ -457,18 +457,30 @@ const pastVisit=(h,name)=>'<details class="visit"><summary><b>'+esc(dayOf(h.date
  (onMonday()&&!h.sample&&/^\d{4,6}(-\d{1,2})?$/.test(h.job)?'<div class="onMonday" data-monday-job="'+esc(h.job)+'">'+btn('Find the full report on Monday','mondayFiles:'+h.job,'link')+'</div>':'')+'</details>';
 /* Monday, through the admin site. The site looks the job up; no Monday sign-in is kept on this device. */
 const onMonday=()=>!!shopAccess?.monday&&canBackup();
-const mondayBox=(job,html)=>{for(const box of document.querySelectorAll('[data-monday-job="'+job+'"]'))box.innerHTML=html};
-async function mondayFiles(job){
- const again=btn('Try again','mondayFiles:'+job,'link');mondayBox(job,'<p role="status">Looking on Monday…</p>');
+const mondayBox=(at,html)=>{for(const box of document.querySelectorAll('[data-monday-job="'+at+'"]'))box.innerHTML=html};
+// `at` is a job number, or i and an item's own number when it came from a search.
+const mondayAsk=at=>at[0]==='i'?{item:at.slice(1)}:{job:at};
+async function mondayFiles(at){
+ const again=btn('Try again','mondayFiles:'+at,'link');mondayBox(at,'<p role="status">Looking on Monday…</p>');
  try{
-  const {items}=await askBackup('monday/files',{job}),files=items.flatMap(x=>x.files.map(f=>({...f,item:x.name})));
-  mondayBox(job,files.length?files.map(f=>'<button type="button" class="mondayFile" data-act="mondayOpen:'+esc(job)+'~'+esc(f.id)+'"><b>'+esc(f.name)+'</b><small>'+esc([items.length>1?f.item:'',f.at?dayOf(f.at):''].filter(Boolean).join(' · '))+'</small></button>').join('')+'<p role="alert"></p>':
-   '<p>'+(items.length?'This job is on Monday, but it has no files.':'No job '+esc(job)+' on the Monday boards. It may have been archived there.')+'</p>');
- }catch(e){mondayBox(job,'<p>'+esc(e.message)+'</p>'+again)}
+  const {items}=await askBackup('monday/files',mondayAsk(at)),files=items.flatMap(x=>x.files.map(f=>({...f,item:x.name})));
+  mondayBox(at,files.length?files.map(f=>'<button type="button" class="mondayFile" data-act="mondayOpen:'+esc(at)+'~'+esc(f.id)+'"><b>'+esc(f.name)+'</b><small>'+esc([items.length>1?f.item:'',f.at?dayOf(f.at):''].filter(Boolean).join(' · '))+'</small></button>').join('')+'<p role="alert"></p>':
+   '<p>'+(items.length?'This job is on Monday, but it has no files.':'No job '+esc(at)+' on the Monday boards. It may have been archived there.')+'</p>');
+ }catch(e){mondayBox(at,'<p>'+esc(e.message)+'</p>'+again)}
 }
-async function mondayOpen(job,file){
- const say=t=>{for(const p of document.querySelectorAll('[data-monday-job="'+job+'"] [role=alert]'))p.textContent=t};say('Opening…');
- try{await askBackup('mondayopen',{job,file});say('')}catch(e){say(e.message)}
+async function mondayOpen(at,file){
+ const say=t=>{for(const p of document.querySelectorAll('[data-monday-job="'+at+'"] [role=alert]'))p.textContent=t};say('Opening…');
+ try{await askBackup('mondayopen',{...mondayAsk(at),file});say('')}catch(e){say(e.message)}
+}
+/* Every job on Monday with this unit number in its name, including ones that were never in the GoCanvas files. */
+const unitSearch=unit=>{const key=plainText(unit);return onMonday()&&/\d/.test(key)&&key.length>1&&key.length<=20&&known(unit)?'<div class="unitSearch" data-monday-unit="'+key+'">'+btn('Search Monday for '+esc(String(unit).trim()),'mondayUnit:'+key,'link')+'</div>':''};
+async function mondayUnit(key){
+ const show=html=>{for(const box of document.querySelectorAll('[data-monday-unit="'+key+'"]'))box.innerHTML=html};show('<p role="status">Searching Monday…</p>');
+ try{
+  const {items,more}=await askBackup('monday/unit',{unit:key}),mine=view==='form'?String(data.values.job??'').slice(0,5):'';
+  show(items.length?'<h3>On Monday</h3>'+items.map(x=>'<details class="visit"><summary><b>'+esc(x.received?dayOf(x.received):'No date')+'</b> · '+(x.e2?'E2 '+esc(x.e2):'No E2 number')+' · '+esc(x.name)+(mine&&x.e2.startsWith(mine)?' <b>(this job)</b>':'')+'</summary><div class="onMonday" data-monday-job="i'+esc(x.id)+'">'+btn('Show its reports','mondayFiles:i'+x.id,'link')+'</div></details>').join('')+(more?'<p>'+more+' older ones are not shown.</p>':''):
+   '<p>No jobs on Monday have this unit number in their name. Archived ones can’t be searched.</p>');
+ }catch(e){show('<p>'+esc(e.message)+'</p>'+btn('Try again','mondayUnit:'+key,'link'))}
 }
 /* What keeps coming back. A seal kit goes in on every repair, so it never counts. */
 function repeats(jobs){
@@ -478,14 +490,14 @@ function repeats(jobs){
 function historyUI(){
  const v=data.values;if(!known(v.unit)&&!known(v.serial))return '';
  const here=allPast(sampleRecord(data)).filter(h=>h.key!==data.localID&&h.job!==v.job&&sameMachine(v,h)).sort(newestFirst),type=plainText(cylType(v.cyl));
- if(!here.length)return '<section class="card past"><h2>Cylinder history</h2><p class="muted">'+(pastJobs.length?'No past jobs found for this machine.':'No past jobs on this device yet.')+'</p></section>';
+ if(!here.length)return '<section class="card past"><h2>Cylinder history</h2><p class="muted">'+(pastJobs.length?'No past jobs found for this machine.':'No past jobs on this device yet.')+'</p>'+unitSearch(v.unit)+'</section>';
  const same=type?here.filter(h=>plainText(cylType(h.cyl))===type):[],other=here.filter(h=>!same.includes(h)),again=repeats(same),gap=same[0]?.date&&v.received?spanText(same[0].date,v.received):'';
  return '<section class="card past"><h2>Cylinder history</h2>'+
   (same.length?'<p><b>'+(same.length===1?'One past job':same.length+' past jobs')+' for '+esc(cylType(v.cyl).toLowerCase())+' cylinders on this machine.</b>'+(gap?' The last one came in '+gap+' before this one.':'')+'</p>'+
    (again.length?'<p>Keeps coming back:</p><ul>'+again.map(([t,n])=>'<li><b>'+esc(t)+'</b> <span class="count">'+n+' of '+same.length+' jobs</span></li>').join('')+'</ul>':'')+same.slice(0,12).map(h=>pastVisit(h)).join(''):
    '<p class="muted">'+(type?'No past jobs for this type of cylinder on this machine.':'Enter the cylinder type to see its past jobs.')+'</p>')+
   (other.length?'<details class="others"><summary>'+other.length+' other past '+(other.length===1?'job':'jobs')+' on this machine</summary>'+other.slice(0,30).map(h=>pastVisit(h,cylType(h.cyl)||'Cylinder type not recorded')).join('')+'</details>':'')+
-  (same.length?'<p class="muted">A machine can have more than one of the same cylinder, so check it’s the same one.</p>':'')+'</section>';
+  (same.length?'<p class="muted">A machine can have more than one of the same cylinder, so check it’s the same one.</p>':'')+unitSearch(v.unit)+'</section>';
 }
 /* Looking up any machine, without opening a job. */
 let pastQuery='',pastShown=30;
@@ -504,8 +516,10 @@ function pastRows(){
    (again.length?'<p><small>Seen more than once</small> '+esc(again.map(([t,n])=>t+' ('+n+' of '+g.length+')').join(' · '))+'</p>':'')+g.slice(0,30).map(x=>pastVisit(x,cylType(x.cyl)||'Cylinder type not recorded')).join('')+'</div>'}).join('')+
   (groups.length>pastShown?btn('Show more','pastMore','link'):'');
 }
-const findPast=()=>{const box=$('past-rows');if(box)box.innerHTML=pastRows()};
-const pastPage=()=>'<h1>Cylinder history</h1><p>See what was found the last time a machine was in.</p><section class="card past"><div class="field"><label for="past-query">Find a machine or job</label><input id="past-query" type="search" maxlength="80" autocomplete="off" placeholder="Unit, job, serial, model or customer" value="'+esc(pastQuery)+'"></div><div id="past-rows">'+pastRows()+'</div><div class="actions">'+btn('Back','home','link')+'</div></section>';
+// A job number typed with its -01 is looked up by the first five digits.
+const pastSearch=()=>{const t=pastQuery.trim();return unitSearch(/^\d{5}-\d{1,2}$/.test(t)?t.slice(0,5):t.split(/\s+/).length>2?'':t)};
+const findPast=()=>{const box=$('past-rows'),more=$('past-monday'),next=pastSearch();if(box)box.innerHTML=pastRows();if(more&&more.dataset.at!==next){more.dataset.at=next;more.innerHTML=next}};
+const pastPage=()=>'<h1>Cylinder history</h1><p>See what was found the last time a machine was in.</p><section class="card past"><div class="field"><label for="past-query">Find a machine or job</label><input id="past-query" type="search" maxlength="80" autocomplete="off" placeholder="Unit, job, serial, model or customer" value="'+esc(pastQuery)+'"></div><div id="past-rows">'+pastRows()+'</div><div id="past-monday">'+pastSearch()+'</div><div class="actions">'+btn('Back','home','link')+'</div></section>';
 function rememberJob(x){
  const row=historyRow(x,data.localID??x.record.values.job);
  jobHistory=jobHistory.filter(h=>h.key!==row.key).concat(row).slice(-3000);keepList(HISTORY_STORE,jobHistory);
@@ -2105,6 +2119,7 @@ function act(a){
  else if(cmd==='shopRemove'&&shopTest()){removeJob()}
  else if(cmd==='shopBackup'&&shopTest()){view='shopBackup';scrollTop();void listBackups()}
  else if(cmd==='mondayFiles'){void mondayFiles(arg);return}
+ else if(cmd==='mondayUnit'){void mondayUnit(arg);return}
  else if(cmd==='mondayOpen'){const [job,file]=arg.split('~');void mondayOpen(job,file);return}
  else if(cmd==='mondayPick'){useMonday(Number(arg));return}
  else if(cmd==='shopHistory'&&shopTest()){pastQuery='';pastShown=30;view='shopHistory';scrollTop()}
