@@ -31,7 +31,7 @@ if [[ -n "${CYLINDERIQ_PILOT_CONFIG:-}" ]]; then
   ' "$CYLINDERIQ_PILOT_CONFIG" > "$app/DeliveryPilot.json"
   /usr/libexec/PlistBuddy -c 'Add :CFBundleURLTypes array'     -c 'Add :CFBundleURLTypes:0 dict' -c 'Add :CFBundleURLTypes:0:CFBundleURLSchemes array'     -c 'Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string cylinderiq-clhm-auth' "$app/Info.plist"
 fi
-# A shop build names its admin site. It then opens only after the person scans their code from that site.
+# A shop build names its admin site. It then opens only for people who sign in with an email and password from that site.
 if [[ -n "${CLHM_ADMIN_SITE:-}" ]]; then
   node -e 'const u=new URL(process.argv[1]);if(u.protocol!=="https:"||u.pathname!=="/"||u.username||u.password||u.search||u.hash)process.exit(1);process.stdout.write(JSON.stringify({site:u.origin}))' "$CLHM_ADMIN_SITE" > "$app/AdminSite.json"
 fi

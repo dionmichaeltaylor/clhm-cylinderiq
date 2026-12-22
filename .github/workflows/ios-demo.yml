@@ -73,7 +73,8 @@ jobs:
           echo "DEVELOPER_DIR=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)/Contents/Developer" >> "$GITHUB_ENV"
       - name: Build unsigned universal device app
         env:
-          CLHM_ADMIN_SITE: ${{ vars.CLHM_ADMIN_SITE }}
+          # The shop's own admin site, so the app opens only for people who sign in. The variable is only needed if the site moves.
+          CLHM_ADMIN_SITE: ${{ vars.CLHM_ADMIN_SITE || format('https://carol-lake-admin.{0}.workers.dev', github.repository_owner) }}
         run: bash ios/scripts/build-demo.sh
       - name: Verify branded universal package
         run: |

@@ -58,13 +58,33 @@ for(const [name,body] of [['people/add',{name:'Q',role:'admin'}],['people/update
 await rayC('people/update',{id:sam,name:'Sam S'});
 
 /* iPads: scan once, check in, lock, unlock, release. */
-const none=client(),app=(name,body,bearer,ok=true)=>none(name,body,{bearer,from:null,ok}),join=async(id,ok=true)=>app('app/join',{code:(await dion('people/invite',{id,kind:'device'})).code,device:'Shop iPad',build:'60'},undefined,ok);
-const late=await dion('people/invite',{id:sam,kind:'device'});clock+=16*60000;assert.equal((await app('app/join',{code:late.code},undefined,false)).status,403);
-const replaced=await dion('people/invite',{id:sam,kind:'device'}),pad=await join(sam);assert.equal((await app('app/join',{code:replaced.code},undefined,false)).status,403);
-assert.deepEqual([pad.state,pad.person.name,pad.settings.recipients],['on','Sam S',null]);
-assert.equal((await app('app/join',{code:link.code},undefined,false)).status,403);assert.equal((await none('all',{},{bearer:pad.token,ok:false})).status,401,'an iPad key cannot open the admin site');
+const none=client(),app=(name,body,bearer,ok=true)=>none(name,body,{bearer,from:null,ok}),pads={device:'Shop iPad',build:'60'},own='three short words';
+const starter=id=>dion('people/password',{id}),login=(email,password,ok=true,more={},bearer)=>app('app/login',{email,password,...pads,...more},bearer,ok);
+// No email, no password. Nobody else can use the same one.
+assert.equal((await dion('people/password',{id:sam},{ok:false})).status,409);await dion('people/update',{id:sam,email:'Sam@example.test'});assert.equal((await dion('people/update',{id:ray,email:'sam@EXAMPLE.test'},{ok:false})).status,409);
+assert.equal((await dion('people/add',{name:'Copy',role:'technician',email:'sam@example.test'},{ok:false})).status,409);assert.equal((await rayC('people/password',{id:me},{ok:false})).status,403,'an admin cannot reset an owner');
+assert.equal((await login('sam@example.test','x',false)).status,403);
+const replaced=await starter(sam),given=await starter(sam);assert.equal(given.email,'Sam@example.test');assert.equal((await dion('all')).people.find(p=>p.id===sam).login,'starter');
+const wrong=await login('sam@example.test',replaced.password,false),unknown=await login('nobody@example.test',given.password,false);assert.equal(wrong.status,403);assert.deepEqual(wrong,unknown,'a wrong password and an unknown email read the same');
+let step=await login(' SAM@example.test ',given.password.toLowerCase().replace(/-/g,' '));assert.equal(step.state,'choose');assert.equal(step.token,undefined,'a starter password alone opens nothing');
+for(const p of ['short','1234567890','Password123','aaaaaaaaaaaa',given.password])assert.equal((await app('app/password',{ticket:step.ticket,password:p,...pads},undefined,false)).status,400,p);
+step=await login('sam@example.test',given.password);const pad=await app('app/password',{ticket:step.ticket,password:own,...pads});assert.deepEqual([pad.state,pad.person.name,pad.person.companies],['on','Sam S',['clhm']]);
+assert.equal((await app('app/password',{ticket:step.ticket,password:'another good one',...pads},undefined,false)).status,400,'a ticket works once');assert.equal((await login('sam@example.test',given.password,false)).status,403);
+assert(!JSON.stringify(sqlite.prepare('SELECT * FROM logins').all()).includes(own)&&!JSON.stringify(await dion('all')).includes(own));
+// Five wrong tries pause that email, even all at once, and nobody else's.
+await login('sam@example.test',own);assert.equal((await Promise.all(Array.from({length:12},()=>login('sam@example.test','wrong wrong wrong',false)))).filter(r=>r.status===403).length,5);
+assert.equal((await login('sam@example.test',own,false)).status,429);const samBack=await starter(sam);assert.equal((await login('sam@example.test',samBack.password)).state,'choose','a manager can let them back in');
+{const to=sqlite.prepare('SELECT starter FROM logins WHERE person=?').get(sam).starter;assert.equal(to-clock,7*24*60*60000);sqlite.prepare('UPDATE logins SET starter=? WHERE person=?').run(clock-1,sam);assert.match((await login('sam@example.test',samBack.password,false)).error,/run out/);sqlite.prepare('UPDATE logins SET starter=? WHERE person=?').run(to,sam)}
+step=await login('sam@example.test',samBack.password);const spare=await app('app/password',{ticket:step.ticket,password:own,...pads,device:'Spare'});
+// The same person on the same device keeps its place. Someone else takes the device over. A locked one stays locked.
+const live=()=>sqlite.prepare("SELECT COUNT(*) AS n FROM devices WHERE state='on'").get().n,had=live(),same=await login('sam@example.test',own,true,{device:'Spare'},spare.token);assert.equal(live(),had);assert.equal((await app('app/check',{},spare.token)).state,'off');
+const spareId=(await dion('all')).people.find(p=>p.id===sam).devices.find(d=>d.name==='Spare').id;await dion('devices/set',{id:spareId,state:'off'});assert.equal((await login('sam@example.test',own,false,{},same.token)).status,403);await dion('devices/set',{id:spareId,state:'released'});
+// Company comes from the site. The metal works side has nothing to open yet.
+assert.equal((await dion('people/update',{id:sam,companies:[]},{ok:false})).status,400);await dion('people/update',{id:sam,companies:['clmw']});assert.equal((await app('app/check',{},pad.token)).state,'off');assert.match((await login('sam@example.test',own,false)).error,/isn’t ready yet/);
+await dion('people/update',{id:sam,companies:['clmw','clhm']});assert.deepEqual((await app('app/check',{},pad.token)).person.companies,['clhm','clmw']);await dion('people/update',{id:sam,companies:['clhm']});
+assert.equal((await none('all',{},{bearer:pad.token,ok:false})).status,401,'an iPad key cannot open the admin site');
 const check=()=>app('app/check',{build:'61'},pad.token).then(r=>r.state);assert.equal(await check(),'on');assert.equal((await app('app/check',{},'x'.repeat(43))).state,'off');assert.equal((await app('app/check',{})).state,'off');
-await dion('people/update',{id:sam,active:false});assert.equal(await check(),'off');assert.equal((await dion('people/invite',{id:sam,kind:'device'},{ok:false})).status,409);await dion('people/update',{id:sam,active:true});assert.equal(await check(),'on');
+await dion('people/update',{id:sam,active:false});assert.equal(await check(),'off');assert.equal((await dion('people/password',{id:sam},{ok:false})).status,409);assert.equal((await login('sam@example.test',own,false)).status,403);await dion('people/update',{id:sam,active:true});assert.equal((await login('sam@example.test',own,false)).status,403,'turning someone back on does not bring the old password back');assert.equal(await check(),'on');
 all=await dion('all');const d=all.people.find(p=>p.id===sam).devices[0];assert.equal(d.build,'61');await dion('devices/set',{id:d.id,state:'off'});assert.equal(await check(),'off');await dion('devices/set',{id:d.id,state:'on'});assert.equal(await check(),'on');
 
 /* Settings reach the iPads, and two people cannot overwrite each other. */
@@ -123,7 +143,7 @@ mailProblem='unreachable';await dion('sender/save',{...box,untested:true});asser
  const b=(await dion('backups/list')).backups.find(b=>b.id==='history-job');await dion('backups/remove',{id:b.id,device:b.device});assert.equal((await dion('history/list')).history.length,2,'history outlives the backup');
  for(const h of list)await dion('history/remove',{id:h.id});assert.equal((await dion('history/remove',{id:'gc-RESPONSE-1'},{ok:false})).status,404);assert.deepEqual((await check('')).history.list,[]);}
 /* Job backups: every iPad keeps its own copy, shared photos are stored once, and removing one never harms another. */
-{const code=(await dion('people/invite',{id:sam,kind:'device'})).code,other=await app('app/join',{code,device:'Second iPad',build:'70'}),count=()=>sqlite.prepare('SELECT COUNT(*) AS n,COALESCE(SUM(size),0) AS b FROM pieces').get();
+{const next=await login('sam@example.test',(await starter(sam)).password),other=await app('app/password',{ticket:next.ticket,password:own,device:'Second iPad',build:'70'}),count=()=>sqlite.prepare('SELECT COUNT(*) AS n,COALESCE(SUM(size),0) AS b FROM pieces').get();
  const put=async(text,t=pad.token)=>(await app('app/backup/put',{data:Buffer.from(text).toString('base64')},t)).hash,save=(o,t=pad.token,ok=true)=>app('app/backup/save',{id:'job-id-one',job:'58001-01',about:{customer:'North Pit',unit:'EX-07',stage:'disassembly'},state:[],files:[],...o},t,ok);
  assert.equal((await app('app/backup/put',{data:'QQ=='},undefined,false)).status,401);assert.equal((await dion('app/backup/list',{},{ok:false})).status,401,'a site sign-in is not an iPad');
  const photo=await put('photo'),s1=await put('first');assert.equal(photo,sha('photo').toString('base64url'));assert.equal(await put('photo'),photo);assert.equal(count().n,2,'the same photo is stored once');

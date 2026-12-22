@@ -27,6 +27,17 @@ const LETTERS='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const wordy=n=>{let s='';while(s.length<n)for(const x of crypto.getRandomValues(new Uint8Array(n*2)))if(x<LETTERS.length*8&&s.length<n)s+=LETTERS[x%LETTERS.length];return s};
 const groups=s=>s.match(/.{1,5}/g).join('-');
 const plainCode=s=>typeof s==='string'?s.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,60):'';
+/* Passwords are stored only as a slow, salted scramble. The host allows 100,000 rounds at a time, so it runs six times over. */
+async function scramble(text,salt){
+ let bytes=enc.encode(text.normalize('NFKC'));
+ for(let i=0;i<6;i++)bytes=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:enc.encode(salt+':'+i),iterations:100_000},await crypto.subtle.importKey('raw',bytes,'PBKDF2',false,['deriveBits']),256));
+ return b64(bytes);
+}
+const goodPassword=(v,email)=>{
+ const s=typeof v==='string'?v:'';need(s.length>=10,400,'Use at least 10 characters. A few words in a row works well.');need(s.length<=200,400,'That password is too long.');
+ const plain=s.toLowerCase();need(plain!==email&&!/^(.)\1+$/.test(s)&&!/^(password|qwerty|carol ?lake|letmein|welcome|clhm|clmw)?[\d\W_]*$/.test(plain),400,'That one is too easy to guess. Try a few words in a row.');return s;
+};
+export const COMPANIES={clhm:'Carol Lake Hydraulics & Machining',clmw:'Carol Lake Metal Works'};
 const cleanName=v=>{const s=typeof v==='string'?v.normalize('NFC').replace(/[\p{C}]/gu,'').replace(/\s+/g,' ').trim():'';need(s&&s.length<=60,400,'Enter a name of up to 60 letters.');return s};
 const short=(v,n=60)=>typeof v==='string'?v.replace(/[\p{C}]/gu,'').trim().slice(0,n):'';
 
@@ -55,6 +66,8 @@ const SCHEMA=[
  `CREATE TABLE IF NOT EXISTS invites(hash TEXT PRIMARY KEY,person TEXT NOT NULL,kind TEXT NOT NULL,by TEXT NOT NULL,expires INTEGER NOT NULL)`,
  `CREATE TABLE IF NOT EXISTS recovery(hash TEXT PRIMARY KEY,person TEXT NOT NULL)`,
  `CREATE TABLE IF NOT EXISTS devices(id TEXT PRIMARY KEY,person TEXT NOT NULL,hash TEXT NOT NULL UNIQUE,name TEXT NOT NULL,build TEXT NOT NULL,state TEXT NOT NULL,created INTEGER NOT NULL,seen INTEGER NOT NULL)`,
+ `CREATE TABLE IF NOT EXISTS logins(person TEXT PRIMARY KEY,salt TEXT NOT NULL,hash TEXT NOT NULL,starter INTEGER)`,
+ `CREATE TABLE IF NOT EXISTS companies(person TEXT PRIMARY KEY,list TEXT NOT NULL)`,
  `CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL,version INTEGER NOT NULL)`,
  `CREATE TABLE IF NOT EXISTS tries(key TEXT PRIMARY KEY,count INTEGER NOT NULL,until INTEGER NOT NULL)`,
  `CREATE TABLE IF NOT EXISTS machines(id TEXT PRIMARY KEY,key TEXT NOT NULL UNIQUE,customer TEXT NOT NULL,unit TEXT NOT NULL,data TEXT NOT NULL,version INTEGER NOT NULL)`,
@@ -156,7 +169,10 @@ export function createShop({db,setupCode='',now=Date.now,mail=null,web=null,room
  const person=id=>one('SELECT * FROM people WHERE id=?',String(id??''));
  const owners=()=>db.all("SELECT * FROM people WHERE role='owner' AND active=1 AND id IN (SELECT person FROM passkeys)");
  const hasOwner=()=>!!one("SELECT id FROM people WHERE role='owner'");
- const sweep=()=>{for(const t of ['sessions','challenges','invites'])db.all(`DELETE FROM ${t} WHERE expires<=?`,now())};
+ const sweep=()=>{for(const t of ['sessions','challenges','invites'])db.all(`DELETE FROM ${t} WHERE expires<=?`,now());db.all('DELETE FROM tries WHERE until<=?',now())};
+ const companiesOf=id=>{const row=one('SELECT list FROM companies WHERE person=?',id);return row?JSON.parse(row.list):['clhm']};
+ // Only the hydraulics side has anything to open so far.
+ const mayWork=p=>!!p?.active&&companiesOf(p.id).includes('clhm');
  // A wrong guess counts. Five in a row pauses that one thing for 15 minutes.
  function guard(key){const t=one('SELECT * FROM tries WHERE key=?',key);if(t&&t.until<=now()){db.all('DELETE FROM tries WHERE key=?',key);return}need(!t||t.count<5,429,'Too many wrong tries. Wait 15 minutes and try again.')}
  const missed=key=>db.all('INSERT INTO tries(key,count,until) VALUES(?,1,?) ON CONFLICT(key) DO UPDATE SET count=count+1,until=excluded.until',key,now()+15*MIN);
@@ -200,10 +216,28 @@ export function createShop({db,setupCode='',now=Date.now,mail=null,web=null,room
  const sweepPieces=()=>dropPieces(db.all('SELECT hash FROM loose WHERE created<? LIMIT 500',now()-2*DAY).map(r=>r.hash));
  const backupKey=(id,device)=>id+'/'+device;
  const backupRows=()=>db.all('SELECT b.id,b.device,b.job,b.about,b.at,p.name AS person,d.name AS pad FROM backups b LEFT JOIN people p ON p.id=b.person LEFT JOIN devices d ON d.id=b.device ORDER BY b.at DESC LIMIT 2000').map(({about,...r})=>({...JSON.parse(about),...r}));
- const onShift=async bearer=>{const d=await device(bearer),p=d&&person(d.person);need(d?.state==='on'&&p?.active,401,'This device is not connected to the shop.');return {d,p}};
+ const onShift=async bearer=>{const d=await device(bearer),p=d&&person(d.person);need(d?.state==='on'&&mayWork(p),401,'This device is not connected to the shop.');return {d,p}};
  const hashList=(v,max)=>{need(Array.isArray(v)&&v.length<=max&&v.every(h=>typeof h==='string'&&HASH.test(h)),400,'That backup could not be read.');return [...new Set(v)]};
 
- const work=createWork({db,now,need,fail,short,person,onShift,hashList,dropPieces,testing:()=>settings().values.testing===true,write:async message=>{const s=sender();if(s)await mail(s,message)}});
+ const work=createWork({here:id=>companiesOf(id).includes('clhm'),db,now,need,fail,short,person,onShift,hashList,dropPieces,testing:()=>settings().values.testing===true,write:async message=>{const s=sender();if(s)await mail(s,message)}});
+ const readCompanies=v=>{need(Array.isArray(v)&&v.length&&v.every(x=>Object.hasOwn(COMPANIES,x)),400,'Choose at least one company.');return Object.keys(COMPANIES).filter(k=>v.includes(k))};
+ const setCompanies=(id,list)=>db.all('INSERT INTO companies VALUES(?,?) ON CONFLICT(person) DO UPDATE SET list=excluded.list',id,JSON.stringify(list));
+ const loginOf=id=>{const row=one('SELECT starter FROM logins WHERE person=?',id);return !row?'none':row.starter===null?'set':row.starter>now()?'starter':'late'};
+ const freeEmail=(email,id)=>need(!email||!db.all('SELECT a.person FROM alerts a JOIN people p ON p.id=a.person WHERE p.active=1 AND lower(a.email)=? AND a.person<>?',email.toLowerCase(),id).length,409,'Someone else already uses that email.');
+ async function setPassword(id,text,starter=null){const salt=secret(16),h=await scramble(text,salt);db.all('INSERT INTO logins VALUES(?,?,?,?) ON CONFLICT(person) DO UPDATE SET salt=excluded.salt,hash=excluded.hash,starter=excluded.starter',id,salt,h,starter)}
+ /* Puts this device in the person's name. The same person signing in again keeps what they had picked up on it. */
+ async function connect(p,b,bearer){
+  const token=secret(),h=await hash(token),old=await device(bearer),name=short(b.device)||'iPad',build=short(b.build,20);
+  return db.tx(()=>{
+   need(mayWork(person(p.id)),403,'Your access is turned off. Ask a manager.');need(old?.state!=='off'||!mayWork(person(old.person)),403,'This device is locked. A manager can turn it back on.');
+   if(old&&old.person===p.id&&old.state==='on')db.all('UPDATE devices SET hash=?,name=?,build=?,seen=? WHERE id=?',h,name,build,now(),old.id);
+   else{
+    if(old&&old.state!=='released'){db.all("UPDATE devices SET state='released' WHERE id=?",old.id);work.releaseDevice(old.id)}
+    db.all("INSERT INTO devices VALUES(?,?,?,?,?,'on',?,?)",secret(12),p.id,h,name,build,now(),now());
+   }
+   note(p.name,'signed in on '+name);return {token,...appView(p),...machineView(b.machines),...pastView(b.history)};
+  });
+ }
  const alertEmail=v=>{const e=short(v,254);need(!e||/^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/.test(e),400,'Check that email address.');return e};
 
  /* Monday. A token is typed on the admin site and used only here. It never goes to an iPad or back to a page. */
@@ -343,19 +377,30 @@ export function createShop({db,setupCode='',now=Date.now,mail=null,web=null,room
   },
 
   /* The iPad app. A device token does nothing except the calls that start with app/. */
-  async 'app/join'(b){
-   const h=await hash(plainCode(b.code)),token=secret(),th=await hash(token),id=secret(12);
-   return db.tx(()=>{
-    const row=db.all("DELETE FROM invites WHERE hash=? AND kind='device' AND expires>? RETURNING *",h,now())[0],p=row&&person(row.person);
-    need(p?.active,403,'That code has been used or has expired. Ask for a new one.');
-    db.all("INSERT INTO devices VALUES(?,?,?,?,?,'on',?,?)",id,p.id,th,short(b.device)||'iPad',short(b.build,20),now(),now());
-    note(p.name,'connected '+(short(b.device)||'iPad'));return {token,...appView(p),...machineView(b.machines),...pastView(b.history)};
-   });
+  async 'app/login'(b,{bearer}){
+   const email=short(b.email,254).toLowerCase(),text=typeof b.password==='string'?b.password.slice(0,200):'';need(email&&text,400,'Enter your work email and password.');
+   // Each try is counted before it is looked at, so a burst of guesses gets no further than five.
+   const key='login:'+await hash(email);guard(key);missed(key);sweep();
+   const found=db.all('SELECT l.*,p.active FROM alerts a JOIN logins l ON l.person=a.person JOIN people p ON p.id=a.person WHERE lower(a.email)=? AND p.active=1',email),row=found.length===1?found[0]:null;
+   // The same work is done for an email that is not on the list, so the wait gives nothing away.
+   const h=await scramble(row&&row.starter!==null?plainCode(text):text,row?.salt??'nobody');
+   need(row&&same(h,row.hash),403,'That email or password is not right. Forgot it? A manager can give you a new one.');
+   need(row.starter===null||row.starter>now(),403,'That starter password has run out. Ask a manager for a new one.');
+   const p=person(row.person);cleared(key);need(p?.active,403,'Your access is turned off. Ask a manager.');need(mayWork(p),403,'Your company’s side of the app isn’t ready yet. This sign-in will work once it is.');
+   return row.starter===null?connect(p,b,bearer):{state:'choose',ticket:challenge('password',{person:p.id,salt:row.salt}).id};
+  },
+  /* The first sign-in ends with the person's own password, which nobody else has seen. */
+  async 'app/password'(b,{bearer}){
+   const open=one("SELECT data FROM challenges WHERE id=? AND kind='password' AND expires>?",String(b.ticket??''),now());need(open,400,'That took too long. Sign in again.');
+   const {person:id}=JSON.parse(open.data),email=work.emailOf(id).toLowerCase(),text=goodPassword(b.password,email),c=takeChallenge(b.ticket,'password'),row=one('SELECT * FROM logins WHERE person=?',id),p=person(id);
+   need(row&&row.starter!==null&&row.salt===c.data.salt&&mayWork(p),403,'That starter password was replaced. Sign in again.');
+   need(!same(await scramble(plainCode(text),row.salt),row.hash),400,'Choose a password of your own, not the starter one.');
+   await setPassword(id,text);return connect(p,b,bearer);
   },
   async 'app/check'(b,{bearer}){
    const d=await device(bearer),p=d&&person(d.person);
    if(d?.state==='released')return {state:'released'};
-   if(!d||d.state!=='on'||!p?.active)return {state:'off'};
+   if(!d||d.state!=='on'||!mayWork(p))return {state:'off'};
    db.all('UPDATE devices SET seen=?,build=? WHERE id=?',now(),short(b.build,20),d.id);return {...appView(p),...machineView(b.machines),...pastView(b.history)};
   },
   async 'app/backup/put'(b,{bearer}){
@@ -426,7 +471,7 @@ export function createShop({db,setupCode='',now=Date.now,mail=null,web=null,room
  function appView(p){
   const {values}=settings();
   const s=sender();
-  return {state:'on',monday:usable(mondayFor(p)),qc:work.needsQC(p),sender:s&&{address:s.address,name:s.name,password:s.password,host:s.host},person:{id:p.id,name:p.name,role:p.role,roleName:ROLES[p.role],duties:work.dutiesOf(p)},
+  return {state:'on',monday:usable(mondayFor(p)),qc:work.needsQC(p),sender:s&&{address:s.address,name:s.name,password:s.password,host:s.host},person:{id:p.id,name:p.name,role:p.role,roleName:ROLES[p.role],duties:work.dutiesOf(p),companies:companiesOf(p.id)},
    settings:{recipients:values.recipients?.length?values.recipients:null,limits:values.limits&&Object.keys(values.limits).length?values.limits:null,watch:values.watch??[],paint:values.paint,offlineDays:values.offlineDays}};
  }
 
@@ -436,7 +481,7 @@ export function createShop({db,setupCode='',now=Date.now,mail=null,web=null,room
    const {values,versions}=settings(),keys=db.all('SELECT person,COUNT(*) AS n FROM passkeys GROUP BY person');
    const s=sender();
    return {me:{id:me.id,name:me.name,role:me.role},settings:values,versions,sender:s&&{address:s.address,name:s.name,host:s.host,version:s.version,tested:s.tested},
-    people:db.all('SELECT * FROM people ORDER BY active DESC,name COLLATE NOCASE').map(p=>({id:p.id,name:p.name,role:p.role,active:!!p.active,duties:work.dutiesOf(p),email:work.emailOf(p.id),canSignIn:keys.some(k=>k.person===p.id),through:one('SELECT admin FROM files_through WHERE person=?',p.id)?.admin??null,files:mondayFor(p)?.person??null,editable:mayManage(me,p.role),devices:db.all("SELECT id,name,build,state,created,seen FROM devices WHERE person=? AND state<>'released' ORDER BY seen DESC",p.id)})),
+    people:db.all('SELECT * FROM people ORDER BY active DESC,name COLLATE NOCASE').map(p=>({id:p.id,name:p.name,role:p.role,active:!!p.active,duties:work.dutiesOf(p),companies:companiesOf(p.id),email:work.emailOf(p.id),login:loginOf(p.id),canSignIn:keys.some(k=>k.person===p.id),through:one('SELECT admin FROM files_through WHERE person=?',p.id)?.admin??null,files:mondayFor(p)?.person??null,editable:mayManage(me,p.role),devices:db.all("SELECT id,name,build,state,created,seen FROM devices WHERE person=? AND state<>'released' ORDER BY seen DESC",p.id)})),
     passkeys:db.all('SELECT id,label,created,used FROM passkeys WHERE person=? ORDER BY created',me.id),recoveryLeft:one('SELECT COUNT(*) AS n FROM recovery WHERE person=?',me.id).n,owners:owners().length,
     // Everyone here can see who is connected. Only that admin or an owner sees or changes the boards.
     monday:connections().map(m=>({person:m.person,name:m.owner,account:m.account,problem:m.problem,checked:m.checked,version:m.version,editable:m.person===me.id||me.role==='owner',on:m.boards.filter(b=>b.on).length,...((m.person===me.id||me.role==='owner')&&{boards:m.boards.map(b=>({id:b.id,name:b.name,space:b.space,on:b.on}))})})),
@@ -446,7 +491,7 @@ export function createShop({db,setupCode='',now=Date.now,mail=null,web=null,room
   async 'people/add'(me,b){
    const name=cleanName(b.name),role=String(b.role);need(Object.hasOwn(ROLES,role),400,'Choose a role.');need(mayManage(me,role),403,'Only an owner can add an admin or owner.');
    need(!db.all('SELECT name FROM people WHERE active=1').some(p=>p.name.toLowerCase()===name.toLowerCase()),409,'Someone with that name is already on the list. Add a last name or initial.');
-   const duties=b.duties===undefined?null:work.readDuties(b.duties),email=alertEmail(b.email),id=secret(12);if(duties)work.setDuties(id,duties);work.setEmail(id,email);db.all('INSERT INTO people(id,name,role,active,created) VALUES(?,?,?,1,?)',id,name,role,now());if(one('SELECT person FROM monday WHERE person=?',me.id))db.all('INSERT INTO files_through VALUES(?,?)',id,me.id);note(me.name,'added '+name+' as '+ROLES[role]);return {id};
+   const duties=b.duties===undefined?null:work.readDuties(b.duties),email=alertEmail(b.email),companies=b.companies===undefined?null:readCompanies(b.companies),id=secret(12);freeEmail(email,id);if(companies)setCompanies(id,companies);if(duties)work.setDuties(id,duties);work.setEmail(id,email);db.all('INSERT INTO people(id,name,role,active,created) VALUES(?,?,?,1,?)',id,name,role,now());if(one('SELECT person FROM monday WHERE person=?',me.id))db.all('INSERT INTO files_through VALUES(?,?)',id,me.id);note(me.name,'added '+name+' as '+ROLES[role]);return {id};
   },
   async 'people/update'(me,b){
    return db.tx(()=>{
@@ -458,8 +503,9 @@ export function createShop({db,setupCode='',now=Date.now,mail=null,web=null,room
     }
     need(name===p.name||!db.all('SELECT id,name FROM people WHERE active=1').some(x=>x.id!==p.id&&x.name.toLowerCase()===name.toLowerCase()),409,'Someone with that name is already on the list.');
     if(b.duties!==undefined){const list=work.readDuties(b.duties),was=work.dutiesOf(p);if(list.join()!==was.join()){work.setDuties(p.id,list);note(me.name,'changed what '+name+' does')}}
-    if(b.email!==undefined)work.setEmail(p.id,alertEmail(b.email));
-    if(!active&&p.active)work.release(p.id);
+    if(b.email!==undefined){const email=alertEmail(b.email);if(email.toLowerCase()!==work.emailOf(p.id).toLowerCase())freeEmail(email,p.id);work.setEmail(p.id,email);if(!email)db.all('DELETE FROM logins WHERE person=?',p.id)}
+    if(b.companies!==undefined){const list=readCompanies(b.companies);if(list.join()!==companiesOf(p.id).join()){setCompanies(p.id,list);note(me.name,'set '+name+' to '+list.map(k=>COMPANIES[k]).join(' and '))}}
+    if(!active||!companiesOf(p.id).includes('clhm'))work.release(p.id);if(!active)db.all('DELETE FROM logins WHERE person=?',p.id);
     db.all('UPDATE people SET name=?,role=?,active=? WHERE id=?',name,role,active?1:0,p.id);
     if(!active||!SITE.includes(role)){for(const t of ['sessions','passkeys','recovery','monday'])db.all(`DELETE FROM ${t} WHERE person=?`,p.id)}
     if(!active||role!==p.role)db.all('DELETE FROM invites WHERE person=?',p.id);
@@ -467,16 +513,21 @@ export function createShop({db,setupCode='',now=Date.now,mail=null,web=null,room
     return {saved:true};
    });
   },
+  /* A starter password, shown once to the manager who asked. The person has to replace it the first time they sign in. */
+  async 'people/password'(me,b){
+   const p=b.id===me.id?person(me.id):target(me,b.id),email=work.emailOf(p.id),code=wordy(15),starter=now()+7*DAY;need(p.active,409,'Turn this person on first.');need(email,409,'Add their work email first.');freeEmail(email,p.id);
+   await setPassword(p.id,code,starter);cleared('login:'+await hash(email.toLowerCase()));note(me.name,'made a starter password for '+p.name);return {email,password:groups(code),expires:starter};
+  },
+  /* A link that sets up a passkey for this website. */
   async 'people/invite'(me,b){
-   const kind=b.kind==='site'?'site':'device',code=wordy(20),h=await hash(code),expires=now()+(kind==='site'?DAY:15*MIN);
-   const p=b.id===me.id?person(me.id):target(me,b.id);need(p.active,409,'Turn this person on first.');need(kind==='device'||SITE.includes(p.role),409,'Only admins and owners can sign in here.');
-   db.tx(()=>{db.all('DELETE FROM invites WHERE person=? AND kind=?',p.id,kind);db.all('INSERT INTO invites VALUES(?,?,?,?,?)',h,p.id,kind,me.id,expires);note(me.name,kind==='site'?'made an admin site link for '+p.name:'made an iPad code for '+p.name)});
+   const code=wordy(20),h=await hash(code),expires=now()+DAY,p=b.id===me.id?person(me.id):target(me,b.id);need(p.active,409,'Turn this person on first.');need(SITE.includes(p.role),409,'Only admins and owners can sign in here.');
+   db.tx(()=>{db.all('DELETE FROM invites WHERE person=?',p.id);db.all("INSERT INTO invites VALUES(?,?,'site',?,?)",h,p.id,me.id,expires);note(me.name,'made an admin site link for '+p.name)});
    return {code:groups(code),expires};
   },
   async 'devices/set'(me,b){
    const d=one('SELECT * FROM devices WHERE id=?',String(b.id??''));need(d,404,'That iPad is no longer on the list.');const p=d.person===me.id?person(me.id):target(me,d.person);
    const words={on:'turned on ',off:'turned off ',released:'removed '};need(Object.hasOwn(words,b.state)&&d.state!=='released',400,'Choose what to do with that iPad.');
-   db.all('UPDATE devices SET state=? WHERE id=?',b.state,d.id);note(me.name,words[b.state]+p.name+'’s '+d.name);return {saved:true};
+   db.all('UPDATE devices SET state=? WHERE id=?',b.state,d.id);if(b.state==='released')work.releaseDevice(d.id);note(me.name,words[b.state]+p.name+'’s '+d.name);return {saved:true};
   },
   async settings(me,b){
    const key=String(b.key);need(Object.hasOwn(SETTINGS,key),400,'That setting does not exist.');const value=SETTINGS[key](b.value);

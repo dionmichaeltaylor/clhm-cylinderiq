@@ -257,7 +257,7 @@ function findMachines(text){
 const machineHere=()=>{const v=data.values;return machines.find(m=>sameText(m.unit,v.unit)&&sameText(m.customer,v.customer))};
 function machineUI(){
  if(locked())return '';
- if(!machines.length)return shopTest()&&insideApp()?'<small class="hint">'+(shopAccess?'The machine list is empty. An admin adds machines on the admin website.':'Connect this device to fill in the rest from the unit number. Go back one screen and tap Connect.')+'</small>':'';
+ if(!machines.length)return shopTest()&&insideApp()?'<small class="hint">'+(shopAccess?'The machine list is empty. An admin adds machines on the admin website.':'Sign in to fill in the rest from the unit number. Go back one screen and tap Sign in.')+'</small>':'';
  const v=data.values,here=machineHere();
  if(here&&(!here.serial||sameText(here.serial,v.serial))&&(!machineName(here)||sameText(machineName(here),v.brand))){
   const facts=[['Type',here.type],['Year',here.year],['Location',here.place],...(here.extra??[]).map(x=>[x.name,x.text]),['Notes',here.notes]].filter(x=>x[1]);
@@ -542,7 +542,7 @@ function pastGroups(){
 }
 function pastRows(){
  const groups=pastGroups();
- if(!groups)return '<p class="muted">'+(allPast(false).length?allPast(false).length.toLocaleString()+' past jobs to search.':shopAccess?'No past jobs yet. An admin can import the old reports on the admin website.':'Connect this device to the shop to see past jobs.')+'</p>';
+ if(!groups)return '<p class="muted">'+(allPast(false).length?allPast(false).length.toLocaleString()+' past jobs to search.':shopAccess?'No past jobs yet. An admin can import the old reports on the admin website.':'Sign in to see past jobs.')+'</p>';
  if(!groups.length)return '<p class="muted">Nothing matches. Try just the unit number or the job number.</p>';
  return groups.slice(0,pastShown).map(g=>{const h=g[0],again=g.length>1?repeats(g).slice(0,3):[];return '<div class="machinePast"><h3>'+esc(known(h.unit)?'Unit '+h.unit:h.brand||'Unit not recorded')+'</h3><p class="muted">'+esc([h.customer,known(h.unit)?h.brand:'',known(h.serial)?'Serial '+h.serial:''].filter(Boolean).join(' · '))+'</p>'+
    (again.length?'<p><small>Seen more than once</small> '+esc(again.map(([t,n])=>t+' ('+n+' of '+g.length+')').join(' · '))+'</p>':'')+g.slice(0,30).map(x=>pastVisit(x,cylType(x.cyl)||'Cylinder type not recorded')).join('')+'</div>'}).join('')+
@@ -2483,7 +2483,7 @@ function parkShopInspection(){
 const doorstep=['customer','unit','cyl','received'];
 function newRealJob(){
  const get=k=>String($('shop-'+k)?.value??'').trim().slice(0,140),typed=get('job').replace(/\s/g,''),job=canonJob(typed);
- if(insideApp()&&!shopAccess){banner='Connect this device to the shop first, so the job is backed up.';return}
+ if(insideApp()&&!shopAccess){banner='Sign in first, so the job is backed up.';return}
  if(!/^[0-9]{5}(-[0-9]{2})?$/.test(typed)){banner='Enter the 5-digit E2 job number, such as 58123. For a second cylinder on the same job, use 58123-02.';return}
  if(!realJob(job)){banner='Numbers starting with 91 are kept for practice jobs. Check the job number.';return}
  const rows=readShop();
@@ -2701,7 +2701,7 @@ function renderShop(){
   '<p>One job record from intake to signed-off assembly and report export.</p>'+(workOn()&&myRoles().length?'<p class="myRoles">Your roles: <b>'+esc(myRoles().join(', '))+'</b></p>':'')+'</div>'+
   '<div class="shopHeroActions">'+(!opens()&&!does('disassembly')?'':practice?'<span class="shopOffline">PRACTICE</span>':'<span class="shopOffline" id="kept-all">'+esc(keptAll())+'</span>')+(opens()?btn(practice?'New practice job':'New job','shopIntake','primary',away):'')+'</div></header><div id="work">'+workBox()+'</div>'+(opens()||does('disassembly')?'':'</div>')+
   (!opens()&&!does('disassembly')?'':'<div class="shopModes" role="group" aria-label="Which jobs to show">'+[['shop','Shop jobs'],['practice','Practice']].map(([k,t])=>'<button type="button" data-act="shopMode:'+k+'" aria-pressed="'+((k==='practice')===practice)+'">'+t+'</button>').join('')+'</div>'+
-  (away?'<div class="notice"><b>Connect this device to see shop jobs.</b> Go back one screen and tap Connect. Jobs already saved here are kept.</div></div>':
+  (away?'<div class="notice"><b>Sign in to see shop jobs.</b> Go back one screen and tap Sign in. Jobs already saved here are kept.</div></div>':
   '<p class="shopBoundary">'+(practice?'Made-up jobs for trying things out. Submitted reports are still emailed, marked as a test.'+(onMonday()?' They go on Monday only if there is a job with that number.':''):'Each submitted stage is emailed'+(onMonday()?', added to its job on Monday':'')+' and saved on this device. Jobs are backed up while you’re online. '+(canBackup()?btn('Get a job from backup','shopBackup','link'):''))+' '+btn('Cylinder history','shopHistory','link')+'</p><p class="keptProblem" id="kept-problem">'+esc(practice?'':backupProblem)+'</p>'+next+
   '<section aria-label="Job counts" class="shopMetrics">'+metric('all','Total jobs','This iPhone or iPad')+
    metric('inspect','Intake & inspection','Received or in disassembly')+metric('handoff','Parts & assembly','Inspection to assembly')+

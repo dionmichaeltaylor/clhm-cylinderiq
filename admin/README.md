@@ -18,11 +18,15 @@ A private site for deciding who can use the app. It holds names, roles, connecte
 
 Do not use anyone else's login, and never put the setup code in the repository or a chat.
 
-## Make the shop version of the app
+## Who can open the app
 
-In GitHub, open **Settings**, **Secrets and variables**, **Actions**, **Variables**. Add `CLHM_ADMIN_SITE` with the site's address, such as `https://carol-lake-admin.example.workers.dev`. Every build after that opens only for people who scan a code from that site. Without it, builds stay open for practice.
+Every build opens only for people who sign in. The app takes the site's address from the name of the GitHub account. If the site ever moves, open **Settings**, **Secrets and variables**, **Actions**, **Variables** in GitHub and add `CLHM_ADMIN_SITE` with the new address, such as `https://carol-lake-admin.example.workers.dev`. After a move, managers set up their sign-in again with a recovery code and everyone signs in to the app again.
 
-Changing the site's address later means every person sets up their sign-in again with a recovery code, and every iPad scans a new code.
+1. On **People**, add the person with their work email, company, role and job.
+2. The site shows a starter password once. Give it to them.
+3. In the app they sign in with both, then choose their own password.
+
+Someone who forgets their password gets a new starter password the same way. Only people a manager has added can sign in.
 
 ## Roles
 
@@ -34,9 +38,12 @@ Changing the site's address later means every person sets up their sign-in again
 
 ## How it behaves
 
-- An iPad code works once, for 15 minutes. An admin sign-in link works once, for 24 hours.
+- A starter password works for 7 days and has to be replaced at the first sign-in. An admin sign-in link works once, for 24 hours.
+- Passwords are kept only as a slow, salted scramble (`scramble` in `shop.mjs`). Nobody can read one, and this site never opens with one: managers use a passkey.
+- Company decides which side of the app a person gets. Only CLHM has anything to open so far, so someone set to CLMW alone can't sign in yet.
+- Resetting a password leaves signed-in devices alone. Lock a lost device, or turn the person off.
 - Turning someone off locks their iPad at its next check: on opening the app, on returning to it, or within about 5 minutes. Offline, it locks after the number of days set on the site (7 to start). Jobs saved on it are kept.
-- Five wrong codes in a row pause that sign-in for 15 minutes.
+- Five wrong codes or passwords in a row pause that sign-in for 15 minutes.
 - The app's rules stop ordinary misuse. They are not protection against someone who takes an iPad apart.
 
 ## Email sender

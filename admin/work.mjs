@@ -11,13 +11,13 @@ export const WORK_SCHEMA=[
  `CREATE INDEX IF NOT EXISTS work_state ON work(state)`
 ];
 
-export function createWork({db,now,need,fail,short,person,onShift,hashList,dropPieces,testing=()=>false,write=async()=>{}}){
+export function createWork({here=()=>true,db,now,need,fail,short,person,onShift,hashList,dropPieces,testing=()=>false,write=async()=>{}}){
  for(const q of WORK_SCHEMA)db.all(q);
  const one=(q,...v)=>db.all(q,...v)[0]??null;
  const dutiesOf=p=>{const row=one('SELECT list FROM duties WHERE person=?',p.id);return row?JSON.parse(row.list):USUAL};
  const readDuties=v=>{need(Array.isArray(v)&&v.every(x=>Object.hasOwn(DUTIES,x)),400,'Choose what this person does.');return Object.keys(DUTIES).filter(k=>v.includes(k))};
  const setDuties=(id,list)=>db.all('INSERT INTO duties VALUES(?,?) ON CONFLICT(person) DO UPDATE SET list=excluded.list',id,JSON.stringify(list));
- const team=()=>db.all('SELECT id,name FROM people WHERE active=1 ORDER BY name COLLATE NOCASE').map(p=>({id:p.id,name:p.name,duties:dutiesOf(p),connected:!!one("SELECT id FROM devices WHERE person=? AND state='on' LIMIT 1",p.id)}));
+ const team=()=>db.all('SELECT id,name FROM people WHERE active=1 ORDER BY name COLLATE NOCASE').filter(p=>here(p.id)).map(p=>({id:p.id,name:p.name,duties:dutiesOf(p),connected:!!one("SELECT id FROM devices WHERE person=? AND state='on' LIMIT 1",p.id)}));
  // An inspection needs a QC check once somebody other than the technician is set up to do them.
  const needsQC=p=>team().some(x=>x.id!==p.id&&x.duties.includes('qc'));
 
@@ -117,5 +117,7 @@ export function createWork({db,now,need,fail,short,person,onShift,hashList,dropP
  };
  // Work held by someone who was turned off goes back to where anyone can pick it up.
  const release=id=>{for(const r of db.all("SELECT * FROM work WHERE state IN ('open','taken') AND (taker=? OR receiver=?)",id,id))move(r.id,'open',{taker:null,takerDevice:null,receiver:null})};
- return {api,dutiesOf,readDuties,setDuties,emailOf,setEmail,needsQC,release};
+ // The same when a device changes hands or is taken off the list.
+ const releaseDevice=id=>{for(const r of db.all("SELECT * FROM work WHERE state='taken' AND takerDevice=?",id))move(r.id,'open',{taker:null,takerDevice:null})};
+ return {releaseDevice,api,dutiesOf,readDuties,setDuties,emailOf,setEmail,needsQC,release};
 }

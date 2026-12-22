@@ -78,7 +78,7 @@ Rules it must follow:
 
 ## Admin site and staff access
 
-Online: `admin/` is a private site for people, roles, iPads and shop settings, with its own sign-in. The app connects by QR code. See `admin/README.md`. It replaces the unused Microsoft sign-in plan in `backend/staff-access.mjs` unless the company asks for that later.
+Online: `admin/` is a private site for people, roles, iPads and shop settings, with its own sign-in. People sign in to the app with their work email and a password, and managers set each person's company, role and job there. See `admin/README.md`. It replaces the unused Microsoft sign-in plan in `backend/staff-access.mjs` unless the company asks for that later.
 
 ## Machine list and autofill by unit number
 

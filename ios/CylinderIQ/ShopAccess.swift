@@ -1,6 +1,5 @@
 import Foundation
 #if !SHOP_ACCESS_TESTS
-import AVFoundation
 import Security
 import SwiftUI
 import UIKit
@@ -8,7 +7,7 @@ import UIKit
 
 /// What the admin site says about the person using this device.
 struct ShopPass: Codable, Equatable {
-    struct Person: Codable, Equatable { let id: String, name: String, role: String, roleName: String; var duties: [String]? }
+    struct Person: Codable, Equatable { let id: String, name: String, role: String, roleName: String; var duties: [String]?; var companies: [String]? }
     struct Note: Codable, Equatable { let id: String, cyl: String, brand: String, i: Int, text: String }
     struct Settings: Codable, Equatable {
         let recipients: [String]?
@@ -70,23 +69,6 @@ struct ShopNews: Decodable {
     var waiting: Int { todo.filter { $0.state == "open" }.count }
 }
 
-/// The link inside the admin site's QR code: https://site/join#CODE
-struct ShopInvite: Equatable {
-    let site: URL
-    let code: String
-
-    init?(_ text: String, only: URL? = nil) {
-        guard text.utf8.count <= 300, let parts = URLComponents(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
-              parts.scheme?.lowercased() == "https", let host = parts.host?.lowercased(), !host.isEmpty,
-              parts.user == nil, parts.password == nil, parts.query == nil, parts.path == "/join",
-              let code = parts.fragment, code.range(of: "^[A-Za-z0-9-]{20,40}$", options: .regularExpression) != nil,
-              let site = URL(string: "https://" + host + (parts.port.map { ":\($0)" } ?? "")),
-              only == nil || only?.host?.lowercased() == host && only?.port == parts.port else { return nil }
-        self.site = site
-        self.code = code
-    }
-}
-
 /// The shop's machine list and its history of past jobs, each kept as the admin site sent it.
 /// The site sends one again only after a change.
 enum ShopList: String {
@@ -115,7 +97,7 @@ final class ShopAccess: ObservableObject {
 
     static let shared = ShopAccess()
     nonisolated static let recipientsKey = "shop-managed-recipients"
-    /// A shop build names its admin site, so it opens only after joining there. Other builds stay open for practice.
+    /// A shop build names its admin site, so it opens only for people who sign in with an email and password from there. Other builds stay open for practice.
     static let onlySite: URL? = {
         guard let file = Bundle.main.url(forResource: "AdminSite", withExtension: "json"),
               let data = try? Data(contentsOf: file),
@@ -204,15 +186,29 @@ final class ShopAccess: ObservableObject {
         }
     }
 
-    func join(_ invite: ShopInvite) async throws {
-        struct Token: Decodable { let token: String }
-        let data = try await post("app/join", ["code": invite.code, "device": UIDevice.current.name, "build": Self.build, "machines": "", "history": ""], site: invite.site)
-        guard let token = try? JSONDecoder().decode(Token.self, from: data).token,
-              let view = try? JSONDecoder().decode(ShopPass.View.self, from: data) else {
-            throw Problem(text: "The admin site’s answer could not be read. Update the app and ask for a new code.")
+    /// Signs in with the work email and password. A starter password gives back a ticket, which the person's own new password then completes.
+    func signIn(email: String, password: String) async throws -> String? {
+        try await enter("app/login", ["email": email.trimmingCharacters(in: .whitespacesAndNewlines), "password": password])
+    }
+
+    func choosePassword(_ password: String, ticket: String) async throws {
+        _ = try await enter("app/password", ["ticket": ticket, "password": password])
+    }
+
+    private func enter(_ call: String, _ fields: [String: String]) async throws -> String? {
+        struct Reply: Decodable { let ticket: String?, token: String? }
+        guard let site = Self.onlySite ?? pass?.site else { throw Problem(text: "This build is for practice only. Ask for the shop build.") }
+        // This device's own token lets the same person carry on with work they had already picked up here.
+        let about = ["device": UIDevice.current.name, "build": Self.build, "machines": "", "history": ""]
+        let data = try await post(call, fields.merging(about) { $1 }, site: site, token: pass?.site == site ? pass?.token : nil)
+        let reply = try? JSONDecoder().decode(Reply.self, from: data)
+        if let ticket = reply?.ticket { return ticket }
+        guard let token = reply?.token, let view = try? JSONDecoder().decode(ShopPass.View.self, from: data) else {
+            throw Problem(text: "The admin site’s answer could not be read. Update the app and try again.")
         }
-        try keep(ShopPass(site: invite.site, token: token, view: view, checked: Date()))
+        try keep(ShopPass(site: site, token: token, view: view, checked: Date()))
         for kind in [ShopList.machines, .history] { keepList(kind, kind.inReply(data)) }
+        return nil
     }
 
     /// What the inspection page needs, without the device token.
@@ -234,7 +230,7 @@ final class ShopAccess: ObservableObject {
         }
         let direct = ["monday/find", "monday/files", "monday/unit"].contains(call) || Self.workCalls.contains(call)
         guard direct || ["put", "save", "list", "open", "get"].contains(call), let pass, !pass.off else {
-            return problem("Connect this device to the shop first.", "off")
+            return problem("Sign in first.", "off")
         }
         guard let answer = try? await send((direct ? "app/" : "app/backup/") + call, body, site: pass.site, token: pass.token, wait: 60) else {
             return problem("No connection to the admin site.", "offline")
@@ -362,7 +358,7 @@ final class ShopAccess: ObservableObject {
 /// Full-screen message shown in place of the app when it may not open.
 struct ShopGateView: View {
     @ObservedObject var shop: ShopAccess
-    let onConnect: () -> Void
+    let onSignIn: () -> Void
 
     var body: some View {
         VStack(spacing: 18) {
@@ -376,12 +372,10 @@ struct ShopGateView: View {
                 .buttonStyle(.borderedProminent).tint(accent).foregroundStyle(.black).disabled(shop.checking)
             }
             if shop.gate == .connect {
-                Button(action: onConnect) {
-                    Label("Connect this \(UIDevice.current.model)", systemImage: "qrcode.viewfinder").frame(maxWidth: 300, minHeight: 41)
-                }
+                Button(action: onSignIn) { Text("Sign in").frame(maxWidth: 300, minHeight: 41) }
                 .buttonStyle(.borderedProminent).tint(accent).foregroundStyle(.black)
             } else {
-                Button("Scan a new code", action: onConnect).buttonStyle(.bordered).tint(accent)
+                Button("Sign in again", action: onSignIn).buttonStyle(.bordered).tint(accent)
             }
         }
         .frame(maxWidth: 460).padding(28)
@@ -390,10 +384,10 @@ struct ShopGateView: View {
     }
 
     private var accent: Color { Color(red: 0.48, green: 0.89, blue: 0.77) }
-    private var symbol: String { shop.gate == .connect ? "qrcode.viewfinder" : shop.gate == .stale ? "wifi.exclamationmark" : "lock" }
+    private var symbol: String { shop.gate == .connect ? "person.crop.circle" : shop.gate == .stale ? "wifi.exclamationmark" : "lock" }
     private var title: String {
         switch shop.gate {
-        case .connect: return "Connect to the shop"
+        case .connect: return "Carol Lake Inspects"
         case .stale: return "Connect to the internet"
         case .unreadable: return "Couldn’t check your sign-in"
         default: return "Access is turned off"
@@ -401,139 +395,83 @@ struct ShopGateView: View {
     }
     private var detail: String {
         switch shop.gate {
-        case .connect: return "Ask your admin for your QR code, then scan it here. You only do this once."
+        case .connect: return "Sign in with your work email. You only do this once on each device."
         case .stale: return "It’s been a while since this device was online. Connect once and carry on. Your saved jobs are still here."
         case .unreadable: return "Unlock the device and try again. Your saved jobs are still here."
-        default: return "Ask your admin to turn it back on. Your saved jobs are still on this device."
+        default: return "Ask a manager to turn it back on. Your saved jobs are still on this device."
         }
     }
 }
 
-struct ShopConnectView: View {
+struct ShopSignInView: View {
     @ObservedObject var shop: ShopAccess
     @Environment(\.dismiss) private var dismiss
-    @State private var invite: ShopInvite?
-    @State private var link = ""
+    @State private var email = ""
+    @State private var password = ""
+    @State private var ticket: String?
+    @State private var chosen = ""
+    @State private var again = ""
     @State private var problem = ""
     @State private var busy = false
-    @State private var welcome: String?
-    @State private var camera = AVCaptureDevice.authorizationStatus(for: .video)
 
     var body: some View {
         NavigationStack {
             Form {
-                if let welcome {
-                    Section { Label(welcome, systemImage: "checkmark.circle.fill").font(.headline) }
-                    Section { Button("Done") { dismiss() }.frame(maxWidth: .infinity) }
-                } else if let invite {
+                if ticket == nil {
                     Section {
-                        LabeledContent("Admin site", value: invite.site.host ?? "")
-                        Button(busy ? "Connecting…" : "Connect") { connect(invite) }.disabled(busy)
-                        Button("Scan again", role: .cancel) { self.invite = nil; problem = "" }.disabled(busy)
-                    } footer: { Text("Only connect to your own shop’s site.") }
+                        TextField("Work email", text: $email)
+                            .textContentType(.username).keyboardType(.emailAddress)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        SecureField("Password", text: $password).textContentType(.password).onSubmit(signIn)
+                    } footer: { Text("Forgot it? A manager can give you a new one.") }
+                    Section {
+                        Button(busy ? "Signing in…" : "Sign in", action: signIn)
+                            .frame(maxWidth: .infinity).disabled(busy || email.isEmpty || password.isEmpty)
+                    }
                 } else {
                     Section {
-                        if camera == .authorized {
-                            CodeScanner { found($0) }.frame(height: 330).listRowInsets(EdgeInsets())
-                                .accessibilityLabel("Camera. Point it at the QR code.")
-                        } else {
-                            Text("Allow the camera in Settings, or paste the link below.")
-                        }
-                    } footer: { Text("Point the camera at the QR code on the admin’s screen.") }
-                    Section("No camera?") {
-                        TextField("Paste the link", text: $link).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
-                        Button("Use link") { found(link) }.disabled(link.isEmpty)
+                        SecureField("New password", text: $chosen).textContentType(.newPassword)
+                        SecureField("Type it again", text: $again).textContentType(.newPassword).onSubmit(choose)
+                    } header: { Text("Choose your own password") } footer: {
+                        Text("At least 10 characters. A few words in a row works well. Don’t use your email’s password.")
+                    }
+                    Section {
+                        Button(busy ? "Saving…" : "Save and sign in", action: choose)
+                            .frame(maxWidth: .infinity).disabled(busy || chosen.isEmpty || again.isEmpty)
                     }
                 }
                 if !problem.isEmpty { Section { Text(problem).foregroundStyle(.red) } }
             }
-            .navigationTitle("Connect to the shop").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { if welcome == nil { Button("Cancel") { dismiss() }.disabled(busy) } } }
+            .navigationTitle("Sign in").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(busy) } }
             .interactiveDismissDisabled(busy)
-            .task {
-                if camera == .notDetermined { camera = await AVCaptureDevice.requestAccess(for: .video) ? .authorized : .denied }
-            }
         }
     }
 
-    private func found(_ text: String) {
-        guard invite == nil, welcome == nil else { return }
-        if let read = ShopInvite(text, only: ShopAccess.onlySite) { invite = read; problem = ""; connectIfKnown(read) }
-        else { problem = "That isn’t a code from your admin site." }
+    private func signIn() {
+        run {
+            ticket = try await shop.signIn(email: email, password: password)
+            password = ""
+            if ticket == nil { dismiss() }
+        }
     }
 
-    /// A shop build already knows its own site, so there is nothing to confirm.
-    private func connectIfKnown(_ invite: ShopInvite) { if ShopAccess.onlySite != nil { connect(invite) } }
+    private func choose() {
+        guard let ticket else { return }
+        guard chosen == again else { problem = "Those two don’t match. Type them again."; return }
+        run {
+            try await shop.choosePassword(chosen, ticket: ticket)
+            dismiss()
+        }
+    }
 
-    private func connect(_ invite: ShopInvite) {
+    private func run(_ work: @escaping @MainActor () async throws -> Void) {
         guard !busy else { return }
         busy = true
         problem = ""
-        Task {
-            do {
-                try await shop.join(invite)
-                let person = shop.pass?.view.person
-                welcome = "You’re in, \(person?.name ?? "") (\(person?.roleName ?? ""))."
-            } catch {
-                problem = error.localizedDescription
-                self.invite = nil
-            }
+        Task { @MainActor in
+            do { try await work() } catch { problem = error.localizedDescription }
             busy = false
-        }
-    }
-}
-
-private struct CodeScanner: UIViewRepresentable {
-    let onCode: (String) -> Void
-
-    func makeCoordinator() -> Coordinator { Coordinator(onCode) }
-    func makeUIView(context: Context) -> Preview { let view = Preview(); context.coordinator.start(view); return view }
-    func updateUIView(_ view: Preview, context: Context) { context.coordinator.onCode = onCode }
-    static func dismantleUIView(_ view: Preview, coordinator: Coordinator) { coordinator.stop() }
-
-    final class Preview: UIView {
-        override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
-        var video: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
-        var turn: AVCaptureDevice.RotationCoordinator?
-        override func layoutSubviews() {
-            super.layoutSubviews()
-            if let angle = turn?.videoRotationAngleForHorizonLevelPreview, let link = video.connection,
-               link.isVideoRotationAngleSupported(angle) { link.videoRotationAngle = angle }
-        }
-    }
-
-    @MainActor
-    final class Coordinator: NSObject, AVCaptureMetadataOutputObjectsDelegate {
-        var onCode: (String) -> Void
-        private let session = AVCaptureSession()
-        private let queue = DispatchQueue(label: "shop-code-scanner")
-        private var last = ""
-        init(_ onCode: @escaping (String) -> Void) { self.onCode = onCode }
-
-        func start(_ view: Preview) {
-            guard let device = AVCaptureDevice.default(for: .video), let input = try? AVCaptureDeviceInput(device: device),
-                  session.canAddInput(input) else { return }
-            session.addInput(input)
-            let output = AVCaptureMetadataOutput()
-            guard session.canAddOutput(output) else { return }
-            session.addOutput(output)
-            output.setMetadataObjectsDelegate(self, queue: .main)
-            if output.availableMetadataObjectTypes.contains(.qr) { output.metadataObjectTypes = [.qr] }
-            view.video.session = session
-            view.video.videoGravity = .resizeAspectFill
-            view.turn = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: view.video)
-            queue.async { [session] in session.startRunning() }
-        }
-        func stop() { queue.async { [session] in session.stopRunning() } }
-
-        nonisolated func metadataOutput(_ output: AVCaptureMetadataOutput, didOutput objects: [AVMetadataObject], from connection: AVCaptureConnection) {
-            guard let text = (objects.first as? AVMetadataMachineReadableCodeObject)?.stringValue else { return }
-            // Delivered on the main queue, as set above.
-            MainActor.assumeIsolated {
-                guard text != last else { return }
-                last = text
-                onCode(text)
-            }
         }
     }
 }

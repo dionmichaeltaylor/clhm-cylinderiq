@@ -62,7 +62,7 @@ private struct InspectionLaunch: View {
     @StateObject private var pilot = DeliveryPilot()
     @ObservedObject private var shop = ShopAccess.shared
     @ObservedObject private var alerts = ShopAlerts.shared
-    @State private var connecting = false
+    @State private var signingIn = false
     @State private var booting = true
     @State private var preview = false
     @State private var shopTest = false
@@ -77,7 +77,7 @@ private struct InspectionLaunch: View {
                 InspectionBootScreen()
                     .transition(reduceMotion ? .identity : .opacity)
             } else if shop.gate != .open && shop.gate != .ready {
-                ShopGateView(shop: shop) { connecting = true }
+                ShopGateView(shop: shop) { signingIn = true }
             } else if scenePhase != .active || (sceneNeedsRecheck && pilot.selectedDivision != nil) {
                 Color.clear.accessibilityHidden(true)
             } else if let division = pilot.selectedDivision, let account = pilot.accessIdentity {
@@ -104,8 +104,8 @@ private struct InspectionLaunch: View {
             guard !Task.isCancelled else { return }
             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) { booting = false }
         }
-        // Attached here, not to a screen below, so the camera question cannot close it.
-        .sheet(isPresented: $connecting) { ShopConnectView(shop: shop) }
+        // Attached here, not to a screen below, so the app opening behind it cannot close it early.
+        .sheet(isPresented: $signingIn) { ShopSignInView(shop: shop) }
         .task {
             while !Task.isCancelled {
                 await shop.check()
@@ -199,7 +199,7 @@ private struct InspectionLaunch: View {
                 } else {
                     VStack(alignment: .leading, spacing: 12) {
                         if shop.pass == nil {
-                            Label("This device isn’t connected to the shop yet.", systemImage: "lock")
+                            Label("Nobody is signed in on this device yet.", systemImage: "lock")
                                 .foregroundStyle(.white.opacity(0.75))
                         }
                         Button {
@@ -215,7 +215,7 @@ private struct InspectionLaunch: View {
                             .font(.footnote).foregroundStyle(.white.opacity(0.78))
                         HStack {
                             Button("Explore sample inspection") { preview = true }
-                            Button(shop.pass == nil ? "Connect this \(UIDevice.current.model)" : "Change person") { connecting = true }
+                            Button(shop.pass == nil ? "Sign in" : "Change person") { signingIn = true }
                         }
                         .buttonStyle(.bordered)
                         .tint(InspectionDivision.clhm.accent)
