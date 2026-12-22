@@ -365,8 +365,61 @@ const partCalls=[
  [5,/\b(wear rings?|guide bands?)\b/i,'Wear rings'],[14,/\bspherical bearings?\b/i,'Spherical bearing'],[15,/\bgrease fittings?\b/i,'Grease fitting'],
  [17,/\b(lock ?nut|piston nut)\b/i,'Piston locknut'],[20,/\bport plugs?\b/i,'Port plugs']
 ];
-function shopChecks(){
- const v=data.values,out=[],say=(i,text)=>out.push({i,text,to:'go:'+i});
+/* What a note says about one part. Mixed or unclear wording counts as neither good nor bad. */
+const BAD=/\b(damag|worn|wear|scor|scratch|crack|pit(s|t|\b)|bent|broke|chip|peel|flak|corro|rust|gall|goug|strip|repair|replac|rechrom|bad|fail|poor|needs?\s)\w*/i;
+const GOOD=/\b(good|great|ok|okay|fine|excellent|clean|intact|undamaged|pass(ed)?|reuse)\b/i;
+const clauses=text=>String(text??'').split(/[.,;!?\n]+(?:\s|$)|\s[-–]\s|\s+but\s+/i).map(x=>x.trim()).filter(Boolean);
+function verdict(clause){
+ const x=clause.replace(/\b(not|isn't|aren't)\s+(in\s+)?(very\s+|so\s+)?(good|great|ok|okay|fine|clean|intact)\b/gi,'bad').replace(/\b(no|not|none|without|isn't|aren't|free of)\s+(\w+\s+){0,3}?(damag|worn|wear|scor|scratch|crack|pit|bent|broke|chip|peel|flak|corro|rust|gall|goug|strip|repair|replac|rechrom|bad|fail)\w*/gi,'good');
+ return BAD.test(x)===GOOD.test(x)?'':BAD.test(x)?'bad':'good';
+}
+function said(text,part){
+ const found=clauses(text).filter(x=>part.test(x)).map(x=>[verdict(x),x]),of=k=>found.find(x=>x[0]===k)?.[1];
+ return of('good')&&of('bad')?{}:{good:of('good'),bad:of('bad')};
+}
+const listed=list=>list.length>1?list.slice(0,-1).join(', ')+' and '+list.at(-1):list[0]??'';
+/* Damage marked on photos, as [section, photo key, marks]. Works for the open job and for a submitted one. */
+const damageMarks=d=>Object.entries(d.photoDamage??Object.fromEntries(Object.entries(d.photoMarks??{}).map(([k,m])=>[k,damageIn(m)]))).filter(([,m])=>m.length).map(([k,m])=>[photoSection(k),k,m]);
+const photoSection=k=>{const i=parseInt(k,10);return i===8&&/^8-[0-7]$/.test(k)?(NDT[4].photos.includes(Number(k.slice(2)))?4:5):i};
+/* Places where the readings, notes, photos and parts of one job do not agree with each other. */
+function contradictions(d,say){
+ const v=d.values,marks=damageMarks(d),notes=Object.entries(d.photoNotes??{}).filter(([,t])=>t?.trim()).map(([k,t])=>[photoSection(k),t]);
+ const q=x=>'“'+x+'”',types=list=>[...new Set(list.map(m=>m.type.toLowerCase()))];
+ for(let i=4;i<9;i++){
+  const zero=steps[i][2].filter(f=>f.type==='number'&&f.id!=='runout'&&num(v[f.id])&&Number(v[f.id])===0).map(f=>f.label.replace(/ \(.+\)$/,''));
+  if(zero.length)say(i,listed(zero)+(zero.length>1?' are':' is')+' recorded as 0.');
+ }
+ const chrome=said(v.rodNote,/\bchrom/i).good;
+ let chromeSaid=false;
+ if(chrome){
+  const seen=types(marks.filter(x=>x[0]===4).flatMap(x=>x[2]).filter(m=>['Scoring','Pitting','Chrome damage'].includes(m.type))),why=[];
+  if(seen.length)why.push(listed(seen)+(seen.length>1?' are':' is')+' marked on a photo');
+  const photo=notes.filter(x=>x[0]===4).flatMap(x=>clauses(x[1])).find(x=>/chrom/i.test(x)&&verdict(x)==='bad');if(photo)why.push('a photo note says '+q(photo));
+  if(Object.hasOwn(d.parts??{},6))why.push('Rod rechrome is selected');
+  if(why.length){chromeSaid=true;say(4,'The rod note says '+q(chrome)+', but '+listed(why)+'.')}
+ }
+ const thread=said(v.rodNote,/\bthread/i),ndt=String(v.ndtThread??'').trim(),ndtSays=/\b(crack|indication|reject)/i.test(ndt)?(/\b(no|none|not|without)\b/i.test(ndt)?'good':'bad'):verdict(ndt);
+ if((thread.bad&&ndtSays==='good')||(thread.good&&ndtSays==='bad'))say(4,'The rod note says '+q(thread.bad??thread.good)+', but the NDT result for the rod thread end is '+q(ndt)+'.');
+ for(const [i,id,name] of [[4,'rodNote','rod'],[5,'tubeNote','tube'],[6,'headNote','gland'],[7,'pistonNote','piston']]){
+  const text=String(v[id]??'').trim();if(!text)continue;
+  const words=notes.filter(x=>x[0]===i).map(x=>x[1]),marked=marks.filter(x=>x[0]===i).flatMap(x=>x[2]);
+  for(const [part,label] of [[/\bthread/i,'threads'],[/\bgroove/i,'grooves'],[/\bbush/i,'bushing'],[/\bbearing/i,'bearing']]){
+   const here=said(text,part),photo=said(words.concat(marked.map(m=>m.note)).join('. '),part);
+   if((photo.bad&&here.good)||(photo.good&&here.bad))say(i,'The '+name+' note says '+q(here.good??here.bad)+', but a photo note says '+q(photo.bad??photo.good)+'.');
+   else if(said(words.join('. '),part).bad&&!part.test(text)&&/thread|groove/.test(label))say(i,'A photo note says '+q(said(words.join('. '),part).bad)+', but the '+name+' note does not mention the '+label+'.');
+  }
+  const clear=clauses(text).find(x=>/\b(no\s+(\w+\s+)?(damage|wear)|(great|good|excellent|ok|okay|fine) (shape|condition))\b/i.test(x)),seen=types(marked.filter(m=>m.type!=='Other'));
+  if(clear&&seen.length&&!(i===4&&chromeSaid)&&!clauses(text).some(x=>verdict(x)==='bad'))say(i,'The '+name+' note says '+q(clear)+', but '+listed(seen)+(seen.length>1?' are':' is')+' marked on a photo.');
+ }
+ [['ndtThread','rod thread end'],['ndtRod','rod-eye weld'],['ndtHead','head-flange weld'],['ndtEye','eye-flange weld']].forEach(([id,name],n)=>{
+  const result=String(v[id]??'').trim(),clear=/\bno\b/i.test(result)||verdict(result)==='good';
+  if(clear&&marks.some(([,k,m])=>(k==='8-'+n*2||k==='8-'+(n*2+1))&&m.some(x=>x.type==='Crack')))say(n<2?4:5,'The NDT result for the '+name+' is '+q(result)+', but a crack is marked on its photo.');
+ });
+}
+/* `hint` is a prompt for the technician only. Everything said with `say` also shows in the report. */
+const forReport=(list,names)=>list.filter(c=>c.report).sort((a,b)=>a.i-b.i).map(c=>[names[c.i],c.text.replace(/ Check (both readings|for a typing mistake|the entry and the procedure)\./,'').replace('Your limit','The shop limit')]);
+function shopChecks(d=data){
+ const v=d.values,out=[],say=(i,text)=>out.push({i,text,to:'go:'+i,report:true}),hint=(i,text)=>out.push({i,text,to:'go:'+i});
  const mm=(id,unit)=>num(v[id])&&Number(v[id])>0&&v[unit]?Number(v[id])*(v[unit]==='in'?25.4:1):null;
  const pair=(i,name,x,y,unit,limit)=>{
   const a=mm(x,unit),b=mm(y,unit);if(a===null||b===null)return;
@@ -398,23 +451,24 @@ function shopChecks(){
   if(open<=closed)say(8,'Extended length is not longer than retracted length. Check both readings.');
   else if(stroke!==null&&Math.abs(open-closed-stroke)>Math.max(1,stroke*.01))say(8,'Extended minus retracted is '+size(open-closed,v.critUnit)+', but the stroke is '+size(stroke,v.critUnit)+'.');
  }
+ contradictions(d,say);
  // Notes against the parts list, one sentence at a time.
  const notes=['tearNote','rodNote','tubeNote','headNote','pistonNote','findings'].map(id=>v[id]).filter(Boolean),all=notes.join('. ');
  const calls=all.split(/[.;!?\n]+(?:\s|$)/).filter(x=>/\b(replac|new|quote|recommend|install|requir|need)/i.test(x)&&!/\b(no|not|retain|reuse|intact)\b/i.test(x));
- if(/\brechrome\b/i.test(all)&&!Object.hasOwn(data.parts,6))say(9,'Rod rechrome is in the notes but not selected in Parts & Repairs.');
- for(const [k,word,name] of partCalls)if(calls.some(x=>word.test(x))&&!Object.hasOwn(data.parts,k))say(9,name+' is in the notes but not selected in Parts & Repairs.');
- const marked=Object.values(data.photoMarks??{}).flatMap(damageIn);
- if(data.none&&marked.length)say(9,'Damage is marked on a photo, but No parts required is selected. Check that no repair is needed.');
+ if(/\brechrome\b/i.test(all)&&!Object.hasOwn(d.parts??{},6))say(9,'Rod rechrome is in the notes but not selected in Parts & Repairs.');
+ for(const [k,word,name] of partCalls)if(calls.some(x=>word.test(x))&&!Object.hasOwn(d.parts??{},k))say(9,name+' is in the notes but not selected in Parts & Repairs.');
+ const marked=damageMarks(d).flatMap(x=>x[2]);
+ if(d.none&&marked.length)say(9,'Damage is marked on a photo, but No parts required is selected. Check that no repair is needed.');
  if(marked.some(m=>m.type==='Crack')&&!/\bcrack/i.test(all))say(10,'A crack is marked on a photo but is not in the findings.');
  for(const [id,label] of [['ndtThread','Rod thread end'],['ndtRod','Rod-eye weld'],['ndtHead','Head-flange weld'],['ndtEye','Eye-flange weld']]){
   const t=String(v[id]??'');if(/\b(crack|indication|reject|fail)/i.test(t)&&!/\b(no|none|not|without)\b/i.test(t)&&!/\b(crack|indication|weld|ndt|reject)/i.test(v.findings??''))say(10,label+' has an NDT result to report, but the findings do not mention it.');
  }
  // One kind of damage often causes another. Each reminder clears once its part is mentioned in that section's note.
  const found=(id,test)=>String(v[id]??'').split(/[.;!?\n]+(?:\s|$)/).some(x=>!/\b(no|not|none|without)\b/i.test(x)&&test(x));
- const markedOn=(section,types)=>Object.entries(data.photoMarks??{}).some(([k,m])=>parseInt(k,10)===section&&damageIn(m).some(x=>types.includes(x.type)));
+ const markedOn=(section,types)=>damageMarks(d).some(([i,,m])=>i===section&&m.some(x=>types.includes(x.type)));
  const scored=/\b(scor|scratch|gall|goug)/i,surface=/\b(scor|pit(s|t|\b)|chip|peel|gall|scratch|corro|rust|flak|rechrom|(worn|damaged|bad|cracked) chrome|chrome (is |was )?(worn|damaged|bad|cracked|wear|damage))/i;
  const follow=(when,from,to,seen,text)=>{if(when&&!seen)out.push({i:to,from,text,to:'go:'+to})};
- const bushingSeen=/\bbush/i.test(v.headNote??'')||Object.hasOwn(data.parts,1);
+ const bushingSeen=/\bbush/i.test(v.headNote??'')||Object.hasOwn(d.parts??{},1);
  follow(found('rodNote',x=>surface.test(x)&&(/\bchrom|\brechrom/i.test(x)||!/\b(thread|bearing|bush)/i.test(x)))||markedOn(4,['Scoring','Pitting','Chrome damage']),4,6,bushingSeen,
   'Chrome damage is recorded on the rod. Inspect the gland bushing for scoring and note its condition.');
  const bent=found('rodNote',x=>/\b(bent|bend|bow(ed)?)\b/i.test(x))||markedOn(4,['Dent or bend'])||bentByRunout;
@@ -428,12 +482,12 @@ function shopChecks(){
   'Piston scoring is recorded. Inspect the tube bore for scoring and note its condition.');
  follow(found('tearNote',x=>/\bmetal|\bshaving|\bcontamina|\bdebris/i.test(x)),3,5,/\bbore\b/i.test(v.tubeNote??''),
   'Contamination was found during teardown. Inspect the tube bore for scoring and note its condition.');
- if(v.symptom&&/\bleak/i.test(v.symptom)&&!v.headNote?.trim())say(6,'Reported leakage has no head/gland observation yet.');
- if(priorMatches(v))say(0,'Review the documented prior watch points. The historical result is not a current finding.');
+ if(v.symptom&&/\bleak/i.test(v.symptom)&&!v.headNote?.trim())hint(6,'Reported leakage has no head/gland observation yet.');
+ if(priorMatches(v))hint(0,'Review the documented prior watch points. The historical result is not a current finding.');
  return out;
 }
-function assemblyChecks(){
- const v=data.assembly?.values??{},out=[],say=(i,text)=>out.push({i,text,to:'asstep:'+i});
+function assemblyChecks(v=data.assembly?.values??{},received=currentInspection()?.record.values.received){
+ const out=[],say=(i,text)=>out.push({i,text,to:'asstep:'+i,report:true});
  const n=id=>num(v[id])&&Number(v[id])>0?Number(v[id]):null;
  for(const [name,a,b,unit] of [['Gland torque','glandSpec','glandActual','glandUnit'],['Piston torque','pistonSpec','pistonActual','pistonUnit']]){
   const want=n(a),got=n(b);if(want===null||got===null)continue;
@@ -447,7 +501,6 @@ function assemblyChecks(){
  const same=x=>String(x??'').trim().toLowerCase();
  if(same(v.tech)&&same(v.tech)===same(v.qcBy))say(4,'The same person is entered as technician and QC reviewer.');
  if(v.assemblyDate&&v.date&&v.date<v.assemblyDate)say(4,'QC sign-off is dated before the assembly.');
- const received=currentInspection()?.record.values.received;
  if(v.assemblyDate&&received&&v.assemblyDate<received)say(4,'Assembly is dated before the cylinder was received.');
  return out;
 }
@@ -455,7 +508,7 @@ function assemblyChecks(){
 const checkNotes=list=>list.length?'<div class="checks" role="status"><b>Worth a second look</b><ul>'+list.map(c=>'<li>'+esc(c.text)+'</li>').join('')+'</ul></div>':'';
 function assistantCard(list){
  const unset=!LIMITS.some(([id])=>limitFor(id)!==null);
- return '<div class="assistant"><h2>Shop assistant</h2>'+(list.length?'<p>'+list.length+(list.length===1?' thing is':' things are')+' worth a second look. You can still submit.</p><div class="issues">'+list.map(c=>btn(esc(c.text)+' →',c.to)).join('')+'</div>':'<p>Nothing stands out in what has been entered so far. This is not a QC check.</p>')+
+ return '<div class="assistant"><h2>Shop assistant</h2>'+(list.length?'<p>'+list.length+(list.length===1?' thing is':' things are')+' worth a second look. You can still submit.'+(list.some(c=>c.report)?' Readings and notes that do not agree also show in the report, under Items to look at.':'')+'</p><div class="issues">'+list.map(c=>btn(esc(c.text)+' →',c.to)).join('')+'</div>':'<p>Nothing stands out in what has been entered so far. This is not a QC check.</p>')+
   (unset?'<p class="muted">No shop limits are set, so wear is not being checked against a limit.</p>':'')+
   ({ready:'',off:'<p class="muted">Turn on Apple Intelligence in Settings to get help with wording.</p>',loading:'<p class="muted">Writing help is still downloading to this device.</p>'}[writer]??'')+btn(unset?'Set shop limits':'Shop limits','limits','link')+'</div>';
 }
@@ -925,7 +978,7 @@ function damageCard(found){
   '<tr><td><em>'+m.n+'</em>'+esc(m.ref)+'</td><td><b>'+esc(m.type)+'</b><br>'+esc(m.note||m.label)+'</td><td>'+esc(DAMAGE[m.type]||'See the photo and note.')+'</td></tr>').join('')+'</tbody></table>'):'';
 }
 function attentionCard(items){
- return items.length?reportCard('Items to look at','<table class="rTable"><tbody>'+items.map(([where,label,value])=>'<tr><td>'+esc(where)+'</td><td>'+esc(label)+'</td><td><b class="rFlag">'+esc(value)+'</b></td></tr>').join('')+'</tbody></table>','',true):'';
+ return items.length?reportCard('Items to look at','<table class="rTable"><tbody>'+items.map(([where,label,value])=>'<tr><td>'+esc(where)+'</td>'+(value===undefined?'<td colspan="2">'+esc(label)+'</td></tr>':'<td>'+esc(label)+'</td><td><b class="rFlag">'+esc(value)+'</b></td></tr>')).join('')+'</tbody></table>','',true):'';
 }
 function styledDisassembly(x,record=true){
  const d=x.record,v=d.values,seq={prefix:'D',n:0,v:0,damage:[]},findings=String(v.findings??'').trim();
@@ -939,7 +992,7 @@ function styledDisassembly(x,record=true){
  });
  const partsBody=partRows.length?reportTable(['Selected part or service','Quantity'],partRows):
   '<p class="rNote">'+(d.none?'No replacement parts were selected; technician confirmed.':'No valid parts entries were recorded.')+'</p>';
- const flagged=steps.flatMap((s,i)=>s[2].filter(f=>FLAGGED.has(v[f.id])).map(f=>[s[0],f.label,v[f.id]]));
+ const flagged=steps.flatMap((s,i)=>s[2].filter(f=>FLAGGED.has(v[f.id])).map(f=>[s[0],f.label,v[f.id]])).concat(forReport(shopChecks(d),steps.map(s=>s[0])));
  const heroHTML=hero?reportCard('As received',reportEvidence([hero],seq,true),'',true):'';
  const signoff=sectionFacts(10,v).filter(r=>r.label!=='Findings and recommendation').concat([{label:'Revision note',value:reportValue(x.reason)}],d.template?.fieldLabel?[{label:d.template.fieldLabel,value:reportValue(v.extra)}]:[]);
  // Drawn in the order of the sections, so photo and video numbers match the files. Parts are then shown first.
@@ -956,7 +1009,7 @@ function styledAssembly(r,record=true){
  const status=r.outcome==='Hold for correction'?'<p class="rNotice">HOLD FOR CORRECTION · NOT RELEASED</p>':
   '<div class="rFinding"><b>Recorded QC disposition</b><p>'+esc(reportValue(r.outcome))+'</p></div>';
  const photos=i=>[...asmFields[i].filter(([id])=>asmPhotos[id]).map(([id,label])=>[id,label.replace(/ photos \(count\)$/,'')]),['extra-'+i,'Extra photo']].flatMap(([id,label])=>(e.photoImages?.[id]??[]).map((p,n)=>({label:label+' '+(n+1),note:p.note,url:p.url,damage:damageIn(p.mark)})));
- const flagged=r.parts.filter(l=>FLAGGED.has(e.parts[l.k])).map(l=>['Parts verification',l.name,e.parts[l.k]]).concat(asmFields.flatMap((f,i)=>f.filter(([id])=>FLAGGED.has(v[id])).map(([id,label])=>[asmStages[i],label,v[id]])));
+ const flagged=r.parts.filter(l=>FLAGGED.has(e.parts[l.k])).map(l=>['Parts verification',l.name,e.parts[l.k]]).concat(asmFields.flatMap((f,i)=>f.filter(([id])=>FLAGGED.has(v[id])).map(([id,label])=>[asmStages[i],label,v[id]])),forReport(assemblyChecks(v,j.received),asmStages));
  const stagesHTML=asmStages.map((title,i)=>reportCard(title,reportFacts(stageFacts(i,v))+reportEvidence(photos(i),seq)+reportVideos(e.videos?.['asm-'+i],seq,title)+(i===asmStages.length-1?'<p class="rNote">Torque, pressure and QC entries are technician-recorded. This report does not independently authorize release.</p>':''),reportNumber(i+2))).join('');
  return reportLead('Hydraulic Cylinder Assembly Report','ASSEMBLY / JOB RECORD',j,r.sourceRev,r.sampleData||isDemo(j),'Linked assembly report')+status+damageCard(seq.damage)+attentionCard(flagged)+
   reportCard('Parts verification',partsRows.length?reportTable(['Selected part','Qty','Verification','Exception'],partsRows):
