@@ -50,13 +50,15 @@ const field=(id,label,type='text',choices=[])=>({id,label,type,choices});
 const yn=(id,label)=>field(id,label,'select',['Yes','No']);
 const measure=(id,label)=>field(id,label,'number');
 const note=(id,label)=>field(id,label,'textarea');
+// A plugged passage often only needs cleaning, so it is not marked as damage. Older jobs may still say No.
+const GREASE=['Yes','Needs cleaning','Needs repair'];
 const sections=[
  ['Job & equipment','Confirm the customer, unit and E2 job before starting.',[field('job','E2 work order'),field('customer','Customer'),field('unit','Unit number'),field('serial','Equipment serial'),field('brand','Brand / model'),field('cyl','Cylinder type'),field('received','Received date','date'),field('carrier','Delivered by')],0],
  ['Receiving','Record the as-received condition before washing.',[yn('plugs','Ports plugged as received?'),yn('marked','Unit marking verified?'),yn('ports','Ports protected before wash?'),note('receiveNote','Receiving observations')],2],
  ['Wash & prep','Verify the job tag and capture the cleaned cylinder.',[yn('tagged','E2 work order tag applied?'),yn('washed','Post-wash condition documented?')],2],
  ['Disassembly','Record the teardown checks and label the evidence.',[yn('relief','Pressure relief documented?'),yn('bench','Bench securement documented?'),yn('glandOut','Head bolts / threaded gland removed?'),yn('rodOut','Rod assembly removed?'),yn('pistonOut','Piston nut, gland and piston removed?'),note('tearNote','Teardown notes')],2],
- ['Rod inspection','Record measurements, condition and proposed disposition.',[field('rodUnit','Dimensional unit','select',['mm','in']),measure('rodOD','Rod outside diameter'),measure('rodOAL','Overall length'),measure('chromeL','Chrome length'),measure('runout','Runout'),field('chromeType','Chrome type'),measure('rodRa','Surface roughness Ra (µm)'),measure('rodX','Rod-eye bore X'),measure('rodY','Rod-eye bore Y'),measure('rodBX','Bearing ID X'),measure('rodBY','Bearing ID Y'),yn('rodGrease','Grease passage clear?'),note('rodNote','Chrome, threads and bearing condition / recommendation')],1],
- ['Tube inspection','Use the same units for X and Y bore readings.',[field('tubeUnit','Dimensional unit','select',['mm','in']),measure('tubeL','Effective tube length'),measure('tubeOD','Outside diameter'),measure('tubeX','Tube bore X'),measure('tubeY','Tube bore Y'),measure('tubeRa1','Surface roughness 1 (µm)'),measure('tubeRa2','Surface roughness 2 (µm)'),measure('tubeEyeX','Eye bore X'),measure('tubeEyeY','Eye bore Y'),measure('tubeBX','Bearing ID X'),measure('tubeBY','Bearing ID Y'),yn('tubeGrease','Grease passage clear?'),note('tubeNote','Tube, threads and bearing condition / recommendation')],1],
+ ['Rod inspection','Record measurements, condition and proposed disposition.',[field('rodUnit','Dimensional unit','select',['mm','in']),measure('rodOD','Rod outside diameter'),measure('rodOAL','Overall length'),measure('chromeL','Chrome length'),measure('runout','Runout'),field('chromeType','Chrome type'),measure('rodRa','Surface roughness Ra (µm)'),measure('rodX','Rod-eye bore X'),measure('rodY','Rod-eye bore Y'),measure('rodBX','Bearing ID X'),measure('rodBY','Bearing ID Y'),field('rodGrease','Grease passage clear?','select',GREASE),note('rodNote','Chrome, threads and bearing condition / recommendation')],1],
+ ['Tube inspection','Use the same units for X and Y bore readings.',[field('tubeUnit','Dimensional unit','select',['mm','in']),measure('tubeL','Effective tube length'),measure('tubeOD','Outside diameter'),measure('tubeX','Tube bore X'),measure('tubeY','Tube bore Y'),measure('tubeRa1','Surface roughness 1 (µm)'),measure('tubeRa2','Surface roughness 2 (µm)'),measure('tubeEyeX','Eye bore X'),measure('tubeEyeY','Eye bore Y'),measure('tubeBX','Bearing ID X'),measure('tubeBY','Bearing ID Y'),field('tubeGrease','Grease passage clear?','select',GREASE),note('tubeNote','Tube, threads and bearing condition / recommendation')],1],
  ['Head / gland','Record the rod bore, threads, and seal grooves.',[field('headUnit','Dimensional unit','select',['mm','in']),measure('headX','Rod bore X'),measure('headY','Rod bore Y'),note('headNote','Inside / outside, threads and groove condition')],1],
  ['Piston inspection','Record the piston readings and groove condition.',[field('pistonUnit','Dimensional unit','select',['mm','in']),measure('pistonX','Piston OD X'),measure('pistonY','Piston OD Y'),note('pistonNote','Inside / outside, grooves and technician notes')],1],
  ['NDT & dimensions','Record where each result applies. No inferred passes.',[field('ndtThread','Rod thread-end result'),field('ndtRod','Rod-eye weld result'),field('ndtHead','Head-flange weld result'),field('ndtEye','Eye-flange weld result'),field('critUnit','Dimensional unit','select',['mm','in']),measure('stroke','Stroke'),measure('retracted','Retracted pin centres'),measure('extended','Extended pin centres')],8],
@@ -196,7 +198,8 @@ const NDT_ANSWERS=['No indications found','Indication found','Not tested'],NO_DA
 const QUICK={cyl:['Bucket','Boom','Stick','Lift','Tilt','Steering'],chromeType:['Hard chrome','Not sure'],ndtThread:NDT_ANSWERS,ndtRod:NDT_ANSWERS,ndtHead:NDT_ANSWERS,ndtEye:NDT_ANSWERS,
  receiveNote:NO_DAMAGE,tearNote:['Nothing unusual.'],rodNote:NO_DAMAGE,tubeNote:NO_DAMAGE,headNote:NO_DAMAGE,pistonNote:NO_DAMAGE};
 const quickFor=id=>id==='tech'?(shopAccess?[shopAccess.person.name]:[]):QUICK[id]??[];
-const HINTS={runout:'In inches on every job, even metric: 15 thou is 0.015. Highest dial reading minus the lowest.',chromeL:'Only the chrome part.',
+const HINTS={rodGrease:'Plugged with old grease? Pick Needs cleaning. Pick Needs repair if it is broken or will not clear.',tubeGrease:'Plugged with old grease? Pick Needs cleaning. Pick Needs repair if it is broken or will not clear.',
+ runout:'In inches on every job, even metric: 15 thou is 0.015. Highest dial reading minus the lowest.',chromeL:'Only the chrome part.',
  rodRa:'From the finish gauge, set to µm.',tubeRa1:'From the finish gauge, set to µm.',tubeRa2:'A second spot in the bore.',
  stroke:'Extended minus retracted.',retracted:'Pin centre to pin centre, all the way in.',extended:'Pin centre to pin centre, all the way out.',
  receiveNote:'What did it look like when it came in?',tearNote:'Anything odd when it came apart? Dirty oil, metal, stuck parts.',
@@ -214,7 +217,7 @@ function input(f){
  const id='f-'+f.id,raw=data.values[f.id],v=esc(raw),off=locked()||(insideApp()&&f.id==='job'&&(shopTest()||data.revisions.length)),disabled=off?' disabled':'',attrs=' id="'+id+'" data-val="'+f.id+'"'+disabled;
  const hint=off?'':hintFor(f),number=f.type==='number',skipped=number&&raw===NOT_MEASURED;
  let ctl,tools='';
- if(f.type==='select')ctl='<div class="choice" id="'+id+'" tabindex="-1" role="group" aria-label="'+esc(askFor(f))+'">'+f.choices.map((k,n)=>'<button type="button" data-act="pick:'+f.id+'~'+n+'" aria-pressed="'+(k===raw)+'"'+disabled+'>'+esc(k)+'</button>').join('')+'</div>';
+ if(f.type==='select')ctl='<div class="choice" id="'+id+'" tabindex="-1" role="group" aria-label="'+esc(askFor(f))+'">'+f.choices.concat(f.choices===GREASE&&raw==='No'?['No']:[]).map((k,n)=>'<button type="button" data-act="pick:'+f.id+'~'+n+'" aria-pressed="'+(k===raw)+'"'+disabled+'>'+esc(k)+'</button>').join('')+'</div>';
  else if(skipped)ctl='<div class="choice skipped" id="'+id+'" tabindex="-1"><button type="button" data-act="measure:'+f.id+'" aria-pressed="true"'+disabled+'>'+NOT_MEASURED+(off?'':' · tap to enter one')+'</button></div>';
  else ctl=f.type==='textarea'?'<textarea'+attrs+'>'+v+'</textarea>':'<input'+attrs+' type="'+f.type+'" '+(number?'min="0" step="any" inputmode="decimal"':'')+' value="'+v+'">';
  if(!off&&number&&!skipped)tools='<button type="button" class="cant" data-act="measure:'+f.id+'" aria-label="Can’t measure '+esc(f.label)+'">Can’t measure</button>';
@@ -1141,8 +1144,6 @@ const reportStyles=(c=REPORT_BRANDS.clhm)=>`<style>
 .clhmReport .rTop{display:flex;gap:15pt}.clhmReport .rTop figure{flex:none;width:55%}.clhmReport .rTop figure img{height:200pt}
 .clhmReport .rTop>div{flex:1;padding-top:2pt}.clhmReport .rTop b{display:block;font-size:9.5pt;color:${c.accent};margin-bottom:3pt}
 .clhmReport .rTop p{font-size:11pt;line-height:1.4;margin-bottom:12pt}.clhmReport .rTop p:first-of-type{font-size:16pt;line-height:1.25;font-weight:700}
-.clhmReport .rTop.rLong p:first-of-type{font-size:11.5pt;line-height:1.4;font-weight:400}
-.clhmReport .rParts td{padding-right:14pt}.clhmReport .rParts b{display:inline-block;min-width:20pt;color:${c.accent}}
 .clhmReport .rLook td:first-child{width:23%;font-weight:700}
 .clhmReport .rNote{color:${c.muted};font-size:8.5pt}
 .clhmReport .rNext{page-break-before:always;break-before:page}
@@ -1173,7 +1174,7 @@ function reportTable(headers,rows){
 const reportValue=x=>String(x??'').trim()||'—';
 const reportNumber=(i)=>String(i).padStart(2,'0');
 const reportCard=(title,body,number='',keep=false)=>body?'<section class="rCard'+(keep?' rKeep':'')+'"><h2>'+(number?'<span>'+number+'</span>':'')+esc(title)+'</h2>'+body+'</section>':'';
-const FLAGGED=new Set(['No','Exception','Issue found','Did not hold','Leakage observed','Hold for correction']);
+const FLAGGED=new Set(['No','Needs repair','Exception','Issue found','Did not hold','Leakage observed','Hold for correction']);
 /* Short answers sit three across. Written remarks get their own full-width block. */
 function reportFacts(rows){
  const remarks=rows.filter(r=>r.remark||String(r.value).length>90),short=rows.filter(r=>!remarks.includes(r));
@@ -1288,26 +1289,22 @@ function styledDisassembly(x,record=true){
   const i=Number(k),name=i===parts.length-1?String(d.other??'').trim():parts[i];
   return name&&Number.isInteger(Number(q))&&Number(q)>0?[[name,String(q)]]:[];
  });
- const partsBody=partRows.length?partRows.length>2&&partRows.every(([name])=>name.length<60)?
-  // Short lists read two across, so they can sit on the first page.
-  '<table class="rTable rParts"><tbody>'+Array.from({length:Math.ceil(partRows.length/2)},(_,n)=>'<tr>'+[partRows[n],partRows[n+Math.ceil(partRows.length/2)]].map(p=>'<td>'+(p?'<b>'+esc(p[1])+'</b>'+esc(p[0]):'')+'</td>').join('')+'</tr>').join('')+'</tbody></table>':
-  reportTable(['Selected part or service','Quantity'],partRows):
+ const partsBody=partRows.length?reportTable(['Selected part or service','Quantity'],partRows):
   '<p class="rNote">'+(d.none?'No replacement parts were selected; technician confirmed.':'No valid parts entries were recorded.')+'</p>';
  const flagged=steps.flatMap((s,i)=>s[2].filter(f=>FLAGGED.has(v[f.id])).map(f=>[s[0],f.label,v[f.id]]));
- // The overall photo opens the report beside the recommendation. A marked one keeps its own full-width card.
- const opening=hero&&!hero.damage?.length&&findings.length<=420,symptom=String(v.symptom??'').trim();
- const openHTML=opening?'<section class="rCard rKeep"><div class="rTop'+(findings.length>70?' rLong':'')+'"><figure><img src="'+esc(hero.url)+'" alt="Overall as received"><figcaption><span>D-'+String(++seq.n).padStart(3,'0')+'</span> '+esc(hero.label)+(hero.note?'<i>'+esc(hero.note)+'</i>':'')+'</figcaption></figure><div>'+(findings?'<b>Findings and recommendation</b><p>'+esc(findings)+'</p>':'')+(symptom&&symptom.length<=200?'<b>Reported problem</b><p>'+esc(symptom)+'</p>':'')+'</div></div></section>':'';
+ // The overall photo opens the report beside the reported problem. A marked one keeps its own full-width card.
+ const symptom=String(v.symptom??'').trim(),opening=hero&&!hero.damage?.length&&symptom&&symptom.length<=200;
+ const openHTML=opening?'<section class="rCard rKeep"><div class="rTop"><figure><img src="'+esc(hero.url)+'" alt="Overall as received"><figcaption><span>D-'+String(++seq.n).padStart(3,'0')+'</span> '+esc(hero.label)+(hero.note?'<i>'+esc(hero.note)+'</i>':'')+'</figcaption></figure><div><b>Reported problem</b><p>'+esc(symptom)+'</p><p class="rNote">The findings and parts list are at the end of this inspection.</p></div></div></section>':'';
  const heroHTML=hero&&!opening?reportCard('As received',reportEvidence([hero],seq,true),'',true):'';
- const signoff=sectionFacts(10,v).filter(r=>r.label!=='Findings and recommendation').concat(d.template?.fieldLabel?[{label:d.template.fieldLabel,value:reportValue(v.extra)}]:[]);
+ const closing=sectionFacts(10,v),symptomFact=closing.filter(r=>r.label==='Reported symptom / failure'),signoff=closing.filter(r=>!['Findings and recommendation','Reported symptom / failure'].includes(r.label)).concat(d.template?.fieldLabel?[{label:d.template.fieldLabel,value:reportValue(v.extra)}]:[]);
  // Drawn in the order of the sections, so photo and video numbers match the files.
  const sectionsHTML=steps.slice(0,9).map((s,i)=>reportCard(s[0],reportFacts(sectionFacts(i,v).filter(f=>!f.ndt).concat(i===3?sealFacts(v):[]))+(NDT[i]?'<h3>NDT results</h3>'+reportFacts(sectionFacts(i,v).filter(f=>f.ndt)):'')+media(i),reportNumber(i+1))).join('');
- // A quick look on page 1, and the full list at the end, just before the sign-off.
- const partsTop=partRows.length?reportCard('Parts needed',partsBody,'',true):'';
- const partsHTML=reportCard(sections[9][0],(partRows.length?reportTable(['Selected part or service','Quantity'],partRows):partsBody)+media(9),reportNumber(10)),signMedia=media(10);
+ // The report ends with what was found, the one parts list, and the sign-off, so nobody has to look back for them.
+ const partsHTML=reportCard(sections[9][0],partsBody+media(9),reportNumber(11));
+ const findingsHTML=reportCard('Findings',reportFacts(symptomFact)+(findings?'<div class="rFinding"><b>Findings and recommendation</b><p>'+esc(findings)+'</p></div>':'')+media(10),reportNumber(10));
  return reportLead(cylType(v.cyl)?cylType(v.cyl)+' cylinder inspection':'Hydraulic cylinder inspection','Disassembly inspection',v,sampleRecord(d),'')+
-  openHTML+(findings&&!opening?'<div class="rFinding"><b>Findings and recommendation</b><p>'+esc(findings)+'</p></div>':'')+
-  damageCard(seq.damage)+partsTop+attentionCard(flagged)+heroHTML+sectionsHTML+partsHTML+
-  reportCard(sections[10][0],reportFacts(signoff)+signMedia+'<p class="rNote">Recorded measurements and findings are not a repair authorization or equipment release.</p>',reportNumber(11))+(record?evidenceRecord(disassemblyRecord(x)):'');
+  openHTML+damageCard(seq.damage)+attentionCard(flagged)+heroHTML+sectionsHTML+(record?evidenceRecord(disassemblyRecord(x)):'')+findingsHTML+partsHTML+
+  reportCard('Technician sign-off',reportFacts(signoff)+'<p class="rNote">Recorded measurements and findings are not a repair authorization or equipment release.</p>',reportNumber(12),true);
 }
 function styledAssembly(r,record=true){
  const v=r.entry.values,j=r.identity,e=r.entry,seq={prefix:'A',n:0,v:0,damage:[]};

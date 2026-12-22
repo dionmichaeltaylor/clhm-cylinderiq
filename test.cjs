@@ -373,7 +373,7 @@ console.log('PASS: standalone offline intake, parked jobs, staged parts hold, ch
 
 const disPrint=tdis.html, asmPrint=tasm.html, bothPrint=tpack.html;
 assert.match(disPrint,/Disassembly inspection/);
-assert.match(disPrint,/<h2><span>10<\/span>Parts &amp; repairs<\/h2><table class="rTable/);
+assert.match(disPrint,/<h2><span>11<\/span>Parts &amp; repairs<\/h2><table class="rTable/);
 assert.match(asmPrint,/rKicker">Assembly</);
 assert.match(asmPrint,/Verified OEM document \/ revision/);
 assert.equal((bothPrint.match(/class="rNext"/g)??[]).length,2);
@@ -666,13 +666,13 @@ const easy=JSON.parse(run(`(()=>{const keep=[data,index,view,review],out={};data
  data.values.tubeUnit='mm';answer('pick','rodUnit~0');out.kept=[data.values.rodUnit,data.values.tubeUnit,data.values.critUnit];answer('pick','rodUnit~1');
  out.unitLeft=start-left();answer('measure','rodX');answer('measure','rodY');answer('measure','rodBX');data.values.rodBY='1.5';answer('measure','runout');out.skipped=start-left();
  out.view=input(steps[4][2].find(f=>f.id==='rodX'));out.yes=input(steps[4][2].find(f=>f.id==='rodGrease'));
- answer('quick','ndtThread~0');answer('quick','rodNote~0');answer('quick','rodNote~9');answer('pick','rodGrease~7');answer('measure','rodNote');answer('pick','runout~0');out.v={...data.values};
+ answer('quick','ndtThread~0');answer('quick','rodNote~0');answer('quick','rodNote~9');answer('pick','rodGrease~7');data.values.rodGrease='No';out.oldNo=input(steps[4][2].find(f=>f.id==='rodGrease'));const look=g=>{const h=styledDisassembly({rev:1,record:{...blank(),values:{rodGrease:g}}});return [/Items to look at/.test(h),h.includes(g)]};out.grease=['Yes','Needs cleaning','Needs repair'].map(look);delete data.values.rodGrease;answer('measure','rodNote');answer('pick','runout~0');out.v={...data.values};
  out.checks=shopChecks().map(c=>c.text).filter(x=>/NaN|recorded as 0|Runout/.test(x));out.report=styledDisassembly({rev:1,reason:'',record:data});
  answer('measure','runout');out.undone='runout' in data.values;data=blank();out.groups=reviewGaps(allIssues());out.total=allIssues().length;
  [data,index,view,review]=keep;return JSON.stringify(out)})()`));
 assert.deepEqual(easy.units,['in','in','in','in','in']);assert.deepEqual(easy.kept,['mm','mm','in']);assert.equal(easy.unitLeft,1);assert.equal(easy.skipped,6);assert.equal(easy.undone,false);
-assert.match(easy.view,/Not measured/);assert.doesNotMatch(easy.view,/<input/);assert.equal(easy.yes.match(/<button/g).length,2);
-assert.equal(easy.v.ndtThread,'No indications found');assert.equal(easy.v.rodNote,'No damage seen.');assert.equal('rodGrease' in easy.v,false);assert.equal(easy.v.runout,'Not measured');
+assert.match(easy.view,/Not measured/);assert.doesNotMatch(easy.view,/<input/);assert.equal(easy.yes.match(/<button/g).length,3);
+assert.equal(easy.v.ndtThread,'No indications found');assert.equal(easy.v.rodNote,'No damage seen.');assert.equal('rodGrease' in easy.v,false);assert.match(easy.oldNo,/aria-pressed="true">No</);assert.deepEqual(easy.grease,[[false,true],[false,true],[true,true]]);assert.equal(easy.v.runout,'Not measured');
 assert.deepEqual(easy.checks,[]);assert.match(easy.report,/Rod-eye bore, X \/ Y<\/small><b>Not measured<\/b>/);assert.match(easy.report,/Bearing ID, X \/ Y<\/small><b>Not measured \/ 1\.5 in/);assert.match(easy.report,/Runout<\/small><b>Not measured<\/b>/);
 assert.ok(easy.total>70&&easy.groups.match(/data-act="gaps:/g).length===11);
 console.log('PASS: units are asked once, a size can be marked not measured, and the review list is grouped by section.');
@@ -717,13 +717,13 @@ const smart=JSON.parse(run(`(()=>{const keep=data,out={};const names=o=>Object.k
  data.values.runout='24';syncParts();out.typed=shopChecks().map(c=>c.text).filter(x=>/^Runout/.test(x));
  data=blank();data.values.findings='Recommend new rod.';syncParts();const says=()=>shopChecks().filter(c=>/added to the parts list/.test(c.text)).map(c=>c.text);out.tell=says();Object.values(data.smart.why).forEach(w=>w.seen=1);out.told=says();
  data=blank();data.none=true;data.values.rodNote='Bearing worn.';syncParts();out.none=Object.keys(data.parts);
- data=blank();data.values={job:'91001-01',cyl:'Bucket',rodNote:'Bearing worn.'};syncParts();out.view=partsView();data.parts[14]='2';const html=styledDisassembly({rev:1,record:{...blank(),values:data.values,parts:data.parts}});out.order=[html.indexOf('Parts needed'),html.indexOf('Critical dimensions'),html.lastIndexOf('Spherical bearing'),html.indexOf('Failure &amp; sign-off')];
+ data=blank();data.values={job:'91001-01',cyl:'Bucket',rodNote:'Bearing worn.'};syncParts();out.view=partsView();data.parts[14]='2';const html=styledDisassembly({rev:1,record:{...blank(),values:{...data.values,findings:'Rod is worn.'},parts:data.parts}});out.order=['Critical dimensions','Photo and video record','<span>10</span>Findings<','<span>11</span>Parts &amp; repairs','Technician sign-off'].map(x=>html.indexOf(x));out.listed=html.split('>Spherical bearing<').length-1;
  data=keep;return JSON.stringify(out)})()`));
 for(const [v,add,wantAdd,maybe,wantMaybe] of smart.cases){assert.equal(add,wantAdd,'adds for '+v);assert.equal(maybe,wantMaybe,'suggests for '+v)}
 assert.deepEqual([smart.kit,smart.mark],[['Seal kit'],['Gland bushing']]);assert.deepEqual([smart.added,smart.one,smart.gone,smart.kept,smart.removed,smart.old,smart.none],[{14:''},'1',false,'2',false,['0'],[]]);
 assert.deepEqual([smart.tell,smart.told],[['New rod was added to the parts list from your notes. Check the list before you submit.'],[]]);
 assert.deepEqual(smart.thou,[['90 mm','0.045 in'],['90 mm','0.045 mm']],'runout is in inches on a metric job, and an older report reads as it did');assert.deepEqual(smart.typed,['Runout is entered as 24 in. If that is 24 thou, enter 0.024.']);
-assert.match(smart.view,/1 part was added from your notes/);assert.match(smart.view,/Rod note: “Bearing worn”/);assert.ok(smart.order[0]>0&&smart.order[0]<smart.order[1]&&smart.order[1]<smart.order[2]&&smart.order[2]<smart.order[3],'parts are on page 1 and again just before the sign-off '+smart.order);
+assert.match(smart.view,/1 part was added from your notes/);assert.match(smart.view,/Rod note: “Bearing worn”/);assert.ok(smart.order.every((x,n,a)=>x>(n?a[n-1]:0)),'the report ends with findings, parts and sign-off '+smart.order);assert.equal(smart.listed,1,'one parts list');
 console.log('PASS: smart parts list adds, suggests and removes parts from the notes, and leaves the technician’s choices alone.');
 /* Connected to the admin site: shop settings win, and the person's own name is one tap. */
 const joined=JSON.parse(run(`(()=>{const keep=[data,index,view,assemblyStep,shopAccess,limits,watchNotes],out={};limits={tubeOval:'9'};watchNotes=[{id:'own',cyl:'',brand:'',i:4,text:'Own note'}];
