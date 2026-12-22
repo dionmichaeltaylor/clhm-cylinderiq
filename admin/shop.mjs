@@ -4,13 +4,14 @@
 // An admin's own Monday connection finds the shop's jobs there and adds reports to them.
 // `db` is synchronous SQL: all(query, ...values) and tx(fn).
 import {addFile,fileLink,findItems,findUnit,jobParts,readAccount,readBoards,readFiles,readItem,readName,tidyName} from './monday.mjs';
+import {createWork} from './work.mjs';
 const enc=new TextEncoder(),dec=new TextDecoder();
 const MIN=60_000,HOUR=60*MIN,DAY=24*HOUR;
 export const ROLES={technician:'Technician',admin:'Admin',owner:'Owner'};
 export const LIMITS=['eyeOval','bearingOval','tubeOval','headOval','pistonOval','rodGap','pistonGap','rodRa','tubeRa','torque'];
 const SECTIONS=11,SITE=['admin','owner'];
 const fail=(status,message,code)=>Object.assign(new Error(message),{status,code});
-const need=(ok,status,message)=>{if(!ok)throw fail(status,message)};
+const need=(ok,status,message,code)=>{if(!ok)throw fail(status,message,code)};
 
 const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const unb64=(text,max=4096)=>{
@@ -195,6 +196,9 @@ export function createShop({db,setupCode='',now=Date.now,mail=null,web=null,room
  const backupRows=()=>db.all('SELECT b.id,b.device,b.job,b.about,b.at,p.name AS person,d.name AS pad FROM backups b LEFT JOIN people p ON p.id=b.person LEFT JOIN devices d ON d.id=b.device ORDER BY b.at DESC LIMIT 2000').map(({about,...r})=>({...JSON.parse(about),...r}));
  const onShift=async bearer=>{const d=await device(bearer),p=d&&person(d.person);need(d?.state==='on'&&p?.active,401,'This device is not connected to the shop.');return {d,p}};
  const hashList=(v,max)=>{need(Array.isArray(v)&&v.length<=max&&v.every(h=>typeof h==='string'&&HASH.test(h)),400,'That backup could not be read.');return [...new Set(v)]};
+
+ const work=createWork({db,now,need,fail,short,person,onShift,hashList,dropPieces,write:async message=>{const s=sender();if(s)await mail(s,message)}});
+ const alertEmail=v=>{const e=short(v,254);need(!e||/^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/.test(e),400,'Check that email address.');return e};
 
  /* Monday. A token is typed on the admin site and used only here. It never goes to an iPad or back to a page. */
  const connections=()=>db.all('SELECT m.*,p.name AS owner FROM monday m JOIN people p ON p.id=m.person WHERE p.active=1 ORDER BY p.name COLLATE NOCASE').map(m=>({...m,account:JSON.parse(m.account),boards:JSON.parse(m.boards)}));
@@ -382,6 +386,7 @@ export function createShop({db,setupCode='',now=Date.now,mail=null,web=null,room
    await onShift(bearer);const row=one('SELECT data FROM pieces WHERE hash=?',String(b.hash??''));need(row,404,'Part of that backup is missing.');
    const bytes=new Uint8Array(row.data);let text='';for(let i=0;i<bytes.length;i+=8192)text+=String.fromCharCode(...bytes.subarray(i,i+8192));return {data:btoa(text)};
   },
+  ...work.api,
   async 'app/monday/find'(b,{bearer}){
    const {p}=await onShift(bearer),job=mondayJob(b.job),m=connected(p);return monday(m,async()=>({items:(await lookUp(m,job)).slice(0,20).map(itemView)}));
   },
@@ -415,7 +420,7 @@ export function createShop({db,setupCode='',now=Date.now,mail=null,web=null,room
  function appView(p){
   const {values}=settings();
   const s=sender();
-  return {state:'on',monday:usable(mondayFor(p)),sender:s&&{address:s.address,name:s.name,password:s.password,host:s.host},person:{id:p.id,name:p.name,role:p.role,roleName:ROLES[p.role]},
+  return {state:'on',monday:usable(mondayFor(p)),qc:work.needsQC(p),sender:s&&{address:s.address,name:s.name,password:s.password,host:s.host},person:{id:p.id,name:p.name,role:p.role,roleName:ROLES[p.role],duties:work.dutiesOf(p)},
    settings:{recipients:values.recipients?.length?values.recipients:null,limits:values.limits&&Object.keys(values.limits).length?values.limits:null,watch:values.watch??[],offlineDays:values.offlineDays}};
  }
 
@@ -425,7 +430,7 @@ export function createShop({db,setupCode='',now=Date.now,mail=null,web=null,room
    const {values,versions}=settings(),keys=db.all('SELECT person,COUNT(*) AS n FROM passkeys GROUP BY person');
    const s=sender();
    return {me:{id:me.id,name:me.name,role:me.role},settings:values,versions,sender:s&&{address:s.address,name:s.name,host:s.host,version:s.version,tested:s.tested},
-    people:db.all('SELECT * FROM people ORDER BY active DESC,name COLLATE NOCASE').map(p=>({id:p.id,name:p.name,role:p.role,active:!!p.active,canSignIn:keys.some(k=>k.person===p.id),through:one('SELECT admin FROM files_through WHERE person=?',p.id)?.admin??null,files:mondayFor(p)?.person??null,editable:mayManage(me,p.role),devices:db.all("SELECT id,name,build,state,created,seen FROM devices WHERE person=? AND state<>'released' ORDER BY seen DESC",p.id)})),
+    people:db.all('SELECT * FROM people ORDER BY active DESC,name COLLATE NOCASE').map(p=>({id:p.id,name:p.name,role:p.role,active:!!p.active,duties:work.dutiesOf(p),email:work.emailOf(p.id),canSignIn:keys.some(k=>k.person===p.id),through:one('SELECT admin FROM files_through WHERE person=?',p.id)?.admin??null,files:mondayFor(p)?.person??null,editable:mayManage(me,p.role),devices:db.all("SELECT id,name,build,state,created,seen FROM devices WHERE person=? AND state<>'released' ORDER BY seen DESC",p.id)})),
     passkeys:db.all('SELECT id,label,created,used FROM passkeys WHERE person=? ORDER BY created',me.id),recoveryLeft:one('SELECT COUNT(*) AS n FROM recovery WHERE person=?',me.id).n,owners:owners().length,
     // Everyone here can see who is connected. Only that admin or an owner sees or changes the boards.
     monday:connections().map(m=>({person:m.person,name:m.owner,account:m.account,problem:m.problem,checked:m.checked,version:m.version,editable:m.person===me.id||me.role==='owner',on:m.boards.filter(b=>b.on).length,...((m.person===me.id||me.role==='owner')&&{boards:m.boards.map(b=>({id:b.id,name:b.name,space:b.space,on:b.on}))})})),
@@ -435,7 +440,7 @@ export function createShop({db,setupCode='',now=Date.now,mail=null,web=null,room
   async 'people/add'(me,b){
    const name=cleanName(b.name),role=String(b.role);need(Object.hasOwn(ROLES,role),400,'Choose a role.');need(mayManage(me,role),403,'Only an owner can add an admin or owner.');
    need(!db.all('SELECT name FROM people WHERE active=1').some(p=>p.name.toLowerCase()===name.toLowerCase()),409,'Someone with that name is already on the list. Add a last name or initial.');
-   const id=secret(12);db.all('INSERT INTO people(id,name,role,active,created) VALUES(?,?,?,1,?)',id,name,role,now());if(one('SELECT person FROM monday WHERE person=?',me.id))db.all('INSERT INTO files_through VALUES(?,?)',id,me.id);note(me.name,'added '+name+' as '+ROLES[role]);return {id};
+   const duties=b.duties===undefined?null:work.readDuties(b.duties),email=alertEmail(b.email),id=secret(12);if(duties)work.setDuties(id,duties);work.setEmail(id,email);db.all('INSERT INTO people(id,name,role,active,created) VALUES(?,?,?,1,?)',id,name,role,now());if(one('SELECT person FROM monday WHERE person=?',me.id))db.all('INSERT INTO files_through VALUES(?,?)',id,me.id);note(me.name,'added '+name+' as '+ROLES[role]);return {id};
   },
   async 'people/update'(me,b){
    return db.tx(()=>{
@@ -446,6 +451,9 @@ export function createShop({db,setupCode='',now=Date.now,mail=null,web=null,room
      if(p.role==='owner'&&owners().every(o=>o.id===p.id))throw fail(409,'Keep at least one owner who can sign in.');
     }
     need(name===p.name||!db.all('SELECT id,name FROM people WHERE active=1').some(x=>x.id!==p.id&&x.name.toLowerCase()===name.toLowerCase()),409,'Someone with that name is already on the list.');
+    if(b.duties!==undefined){const list=work.readDuties(b.duties),was=work.dutiesOf(p);if(list.join()!==was.join()){work.setDuties(p.id,list);note(me.name,'changed what '+name+' does')}}
+    if(b.email!==undefined)work.setEmail(p.id,alertEmail(b.email));
+    if(!active&&p.active)work.release(p.id);
     db.all('UPDATE people SET name=?,role=?,active=? WHERE id=?',name,role,active?1:0,p.id);
     if(!active||!SITE.includes(role)){for(const t of ['sessions','passkeys','recovery','monday'])db.all(`DELETE FROM ${t} WHERE person=?`,p.id)}
     if(!active||role!==p.role)db.all('DELETE FROM invites WHERE person=?',p.id);
@@ -604,7 +612,7 @@ export function createShop({db,setupCode='',now=Date.now,mail=null,web=null,room
    need(request.method==='POST',405,'Not available.');need((name===REPORT?/^application\/pdf\b/:/^application\/json\b/).test(request.headers.get('content-type')??''),415,'Not available.');
    const app=name.startsWith('app/');if(!app)need(request.headers.get('origin')===url.origin,403,'Open the admin site directly and try again.');
    const bearer=/^Bearer ([\w-]{20,80})$/.exec(request.headers.get('authorization')??'')?.[1];if(name===REPORT)return reply(200,await takeReport(request,url,bearer));
-   const text=await request.text();need(text.length<=(['machines/import','history/import'].includes(name)?6_000_000:name==='app/backup/put'?1_400_000:name==='app/backup/save'?400_000:200_000),413,'That is too much to save at once.');
+   const text=await request.text();need(text.length<=(['machines/import','history/import'].includes(name)?6_000_000:name==='app/backup/put'?1_400_000:['app/backup/save','app/work/send'].includes(name)?400_000:200_000),413,'That is too much to save at once.');
    let body;try{body=JSON.parse(text||'{}')}catch{throw fail(400,'That could not be read.')}need(body&&typeof body==='object'&&!Array.isArray(body),400,'That could not be read.');
    const token=new RegExp('(?:^|; )'+COOKIE+'=([\\w-]{20,80})').exec(request.headers.get('cookie')??'')?.[1];
    let result;

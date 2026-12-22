@@ -51,6 +51,14 @@ A board is used when it has an **E2 Order#** column (text or numbers) and a **Do
 
 Technicians do not get quotes, purchase orders or invoices. A file counts as one when its name says so, or carries the number in the item's **E2 Quote#** or **Customer PO#** column.
 
+## Who does what
+
+On the People page, tick what each person does: receiving, disassembly and assembly, bore inspections, QC checks. That decides what reaches them in the app. Once anyone is ticked for QC checks, other people's disassembly reports wait for one. Work held by someone who is turned off goes back for anyone to pick up.
+
+A job that is sent is a frozen copy, picked up by one person. Finished work is cleared after a week (`work.mjs`).
+
+Give a person an email for alerts and they hear the moment work is waiting for them or an answer is back. Alerts go out from the sending email under Shop settings. If one cannot be sent, the work still arrives in the app.
+
 ## Work on it
 
 `npm test` runs the rules. `npm run dev` starts a local copy; put `SETUP_CODE=...` in `.dev.vars`, which is never committed.

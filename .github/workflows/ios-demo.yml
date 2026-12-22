@@ -37,6 +37,7 @@ jobs:
           node --test backend/monday-oauth.test.mjs
           node admin/test.mjs
           node admin/test-monday.mjs
+          node admin/test-work.mjs
   report-pages:
     if: inputs.report_pages
     runs-on: macos-15

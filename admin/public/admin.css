@@ -48,3 +48,5 @@ details summary{cursor:pointer;font-weight:650;color:var(--muted)}
 meter{width:100%;height:14px}
 .pastset{padding:14px 0 6px;border-top:1px solid var(--line)}.pastset h3{margin:0;font-size:1.05rem}.pastset h3 small{color:var(--muted);font-weight:400}.pastset p{margin:2px 0 8px;overflow-wrap:anywhere}.pastjob{border-top:1px solid var(--line)}.pastjob summary{padding:10px 0;color:inherit;font-weight:400;overflow-wrap:anywhere}.pastjob>p{margin-left:16px}.pastjob small{color:var(--muted)}
 .tick{display:flex;align-items:center;gap:10px;min-height:44px}.tick input{width:20px;height:20px;flex:none}.watch select{max-width:100%}
+
+.does{display:block;color:var(--muted)}.duties{border:0;padding:0;margin:0 0 16px}.duties legend{font-weight:650;margin-bottom:6px}.duties label{display:flex;gap:11px;align-items:flex-start;padding:8px 2px;min-height:44px;cursor:pointer}.duties input{width:20px;height:20px;margin:2px 0 0;flex:none}.duties small{display:block;color:var(--muted)}

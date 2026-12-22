@@ -10,7 +10,7 @@
  A00000000000000000000004 = {isa = PBXNativeTarget; buildConfigurationList = A00000000000000000000010; buildPhases = (A00000000000000000000007,A00000000000000000000008,A00000000000000000000009); buildRules = (); dependencies = (); name = CylinderIQ; productName = CylinderIQ; productReference = A00000000000000000000005; productType = "com.apple.product-type.application"; };
  A00000000000000000000005 = {isa = PBXFileReference; explicitFileType = wrapper.application; path = CylinderIQ.app; sourceTree = BUILT_PRODUCTS_DIR; };
  A00000000000000000000006 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CylinderIQ/CylinderIQApp.swift; sourceTree = "<group>"; };
- A00000000000000000000007 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A0000000000000000000000A,A00000000000000000000018,A00000000000000000000019,A0000000000000000000001D,A0000000000000000000001E,A00000000000000000000021,A00000000000000000000022,A00000000000000000000026,A00000000000000000000028,A0000000000000000000002C); runOnlyForDeploymentPostprocessing = 0; };
+ A00000000000000000000007 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A0000000000000000000000A,A00000000000000000000018,A00000000000000000000019,A0000000000000000000001D,A0000000000000000000001E,A00000000000000000000021,A00000000000000000000022,A00000000000000000000026,A00000000000000000000028,A0000000000000000000002C,A0000000000000000000002E); runOnlyForDeploymentPostprocessing = 0; };
  A00000000000000000000008 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
  A00000000000000000000009 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A0000000000000000000000D,A0000000000000000000000E,A0000000000000000000001A,A00000000000000000000024,A0000000000000000000002A); runOnlyForDeploymentPostprocessing = 0; };
  A0000000000000000000000A = {isa = PBXBuildFile; fileRef = A00000000000000000000006; };
@@ -42,6 +42,8 @@
  A00000000000000000000026 = {isa = PBXBuildFile; fileRef = A00000000000000000000025; };
  A00000000000000000000027 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CylinderIQ/ShopAccess.swift; sourceTree = "<group>"; };
  A0000000000000000000002B = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CylinderIQ/MondayFiling.swift; sourceTree = "<group>"; };
+ A0000000000000000000002D = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CylinderIQ/ShopAlerts.swift; sourceTree = "<group>"; };
+ A0000000000000000000002E = {isa = PBXBuildFile; fileRef = A0000000000000000000002D; };
  A0000000000000000000002C = {isa = PBXBuildFile; fileRef = A0000000000000000000002B; };
  A00000000000000000000028 = {isa = PBXBuildFile; fileRef = A00000000000000000000027; };
  A0000000000000000000001F = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CylinderIQ/ReportPDF.swift; sourceTree = "<group>"; };

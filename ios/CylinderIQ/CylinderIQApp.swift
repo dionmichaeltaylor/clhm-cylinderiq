@@ -46,8 +46,14 @@ private let inspectionNavy = Color(red: 0.063, green: 0.106, blue: 0.133)
 @main
 @MainActor
 struct CylinderIQApp: App {
+    init() { ShopAlerts.shared.start() }
+
     var body: some Scene {
         WindowGroup { InspectionLaunch() }
+            .backgroundTask(.appRefresh(ShopAlerts.task)) {
+                ShopAlerts.planCheck()
+                await ShopAlerts.shared.check()
+            }
     }
 }
 
@@ -55,6 +61,7 @@ struct CylinderIQApp: App {
 private struct InspectionLaunch: View {
     @StateObject private var pilot = DeliveryPilot()
     @ObservedObject private var shop = ShopAccess.shared
+    @ObservedObject private var alerts = ShopAlerts.shared
     @State private var connecting = false
     @State private var booting = true
     @State private var preview = false
@@ -105,9 +112,21 @@ private struct InspectionLaunch: View {
                 try? await Task.sleep(for: .seconds(300))
             }
         }
+        .task(id: shop.gate) {
+            guard shop.gate == .ready else { return }
+            await alerts.askPermission()
+            while !Task.isCancelled {
+                if UIApplication.shared.applicationState == .active { await alerts.check() }
+                try? await Task.sleep(for: .seconds(60))
+            }
+        }
+        .onChange(of: alerts.tapped, initial: true) { _, count in
+            if count > 0, shop.gate == .ready, pilot.selectedDivision == nil { preview = false; shopTest = true }
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background && pilot.selectedDivision != nil { sceneNeedsRecheck = true }
-            if phase == .active { Task { await shop.check() } }
+            if phase == .active { Task { await shop.check(); await alerts.check() } }
+            if phase == .background { ShopAlerts.planCheck() }
             if phase == .active && sceneNeedsRecheck {
                 Task {
                     await pilot.recheckWorkspace()

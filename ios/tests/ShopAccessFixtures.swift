@@ -26,6 +26,11 @@ import Foundation
         check(again.view.monday == nil, "no Monday answer from an older site")
         let on = try JSONDecoder().decode(ShopPass.View.self, from: Data(json.replacingOccurrences(of: #""state":"on","#, with: #""state":"on","monday":true,"#).utf8))
         check(on.monday == true, "reads whether Monday is connected")
+        check(on.person.duties == nil && on.qc == nil, "an older site does not say who does what")
+        let duty = try JSONDecoder().decode(ShopPass.View.self, from: Data(json.replacingOccurrences(of: #""roleName":"Technician""#, with: #""roleName":"Technician","duties":["bore"]"#).replacingOccurrences(of: #""state":"on","#, with: #""state":"on","qc":true,"#).utf8))
+        check(duty.person.duties == ["bore"] && duty.qc == true, "reads who does what")
+        let news = try JSONDecoder().decode(ShopNews.self, from: Data(#"{"todo":[{"id":"a","kind":"bore","job":"58123-01","from":"Sam","state":"open"},{"id":"b","kind":"job","job":"58123-01","from":"Coord","state":"taken"}],"watch":[{"id":"c","kind":"qc","job":"58124-01","state":"done","result":{"ok":false,"by":"Lee"}},{"id":"d","state":"gone"}],"people":[]}"#.utf8))
+        check(news.alerts == [.init(id: "a", title: "Bore inspection needed", text: "Job 58123-01, from Sam"), .init(id: "c:back", title: "QC check sent back", text: "Job 58124-01, by Lee")] && news.waiting == 1, "alerts for new work and answers")
         check(again.view.sender?.password == "not-for-the-page", "sender kept")
         check(!String(decoding: try JSONEncoder().encode(again.pageView), as: UTF8.self).contains("not-for-the-page"), "the page never gets the sender")
         for older in [json.replacingOccurrences(of: #""sender":{"address":"a@b.ca","name":"Reports","password":"not-for-the-page","host":"smtp.gmail.com"},"#, with: ""),

@@ -2,6 +2,7 @@
 const $=s=>document.querySelector(s),esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''),unb64=t=>Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
 const ROLES={technician:['Technician','Uses the app: inspections, assembly, QC sign-off and reports.'],admin:['Admin','Everything above, plus this site: adding techs and changing shop settings.'],owner:['Owner','Everything, including adding admins and other owners.']};
+const DUTIES={receiving:['Receiving','Opens jobs, takes the first photos and sends them to a tech'],disassembly:['Disassembly and assembly','The inspection and the rebuild'],bore:['Bore inspection','Gets the bores a tech asks to have measured'],qc:['QC check','Looks over a disassembly before it can be submitted']};
 const SECTIONS=['Job & equipment (start of job)','Receiving','Wash & prep','Disassembly','Rod inspection','Tube inspection','Head / gland','Piston inspection','Critical dimensions','Parts & repairs'];
 const LIMITS=[['eyeOval','Rod-eye and tube-eye bore, X to Y difference','mm'],['bearingOval','Bearing ID, X to Y difference','mm'],['tubeOval','Tube bore, X to Y difference','mm'],['headOval','Gland rod bore, X to Y difference','mm'],['pistonOval','Piston OD, X to Y difference','mm'],['rodGap','Rod to gland clearance','mm'],['pistonGap','Piston to tube clearance','mm'],['rodRa','Rod surface roughness','µm'],['tubeRa','Tube surface roughness','µm'],['torque','Torque difference from specified','%']];
 let all=null,tab='people',busy=false;
@@ -66,11 +67,12 @@ const pages={
  history:()=>historyPage(),
  monday:()=>mondayPage(),
  people(){
-  const row=p=>'<div class="person'+(p.active?'':' off')+'"><div><h3>'+esc(p.name)+(p.id===all.me.id?' <small>(you)</small>':'')+'</h3><span class="role">'+ROLES[p.role][0]+(p.active?'':' · turned off')+'</span>'+'</div><div>'+
+  const row=p=>'<div class="person'+(p.active?'':' off')+'"><div><h3>'+esc(p.name)+(p.id===all.me.id?' <small>(you)</small>':'')+'</h3><span class="role">'+ROLES[p.role][0]+(p.active?'':' · turned off')+'</span>'+(p.active?'<small class="does">'+esc(p.duties.map(k=>DUTIES[k][0]).join(' · ')||'No jobs chosen')+(p.email?'<br>Alerts go to '+esc(p.email):'')+'</small>':'')+'</div><div>'+
    (!p.active?'<small>Every iPad they used is locked. Saved jobs stay on it.</small>':(p.devices.length?p.devices.map(d=>'<div class="pad"><span>'+esc(d.name)+'<small>'+(d.state==='off'?'Turned off':'Last seen '+ago(d.seen)+(d.build?' · build '+esc(d.build):''))+'</small></span>'+(p.editable||p.id===all.me.id?btn('Change','device','link',d.id):'')+'</div>').join(''):'<small>No iPad connected yet.</small>'))+'</div><div class="row">'+
    (p.active&&(p.editable||p.id===all.me.id)?btn('Connect iPad','qr',p.devices.length?'':'primary',p.id):'')+(p.editable?btn('Edit','edit','',p.id):'')+'</div></div>';
   const on=all.people.filter(p=>p.active),off=all.people.filter(p=>!p.active);
-  return '<div class="head"><div><h1>People</h1><p>Who can use the app, and what they can do.</p></div>'+btn('Add person','add','primary')+'</div><section class="card">'+on.map(row).join('')+'</section>'+(off.length?'<details><summary>'+off.length+' turned off</summary><section class="card">'+off.map(row).join('')+'</section></details>':'');
+  const qc=on.filter(p=>p.duties.includes('qc'));
+  return '<div class="head"><div><h1>People</h1><p>Who can use the app, and what they do in it.</p></div>'+btn('Add person','add','primary')+'</div><p class="muted">'+(qc.length?'A disassembly can’t be submitted until '+esc(qc.map(p=>p.name).join(' or '))+' does the QC check. Nobody checks their own.':'No one does QC checks yet, so a disassembly goes straight out when the tech submits it. To turn checks on, edit a person and tick QC check.')+'</p><section class="card">'+on.map(row).join('')+'</section>'+(off.length?'<details><summary>'+off.length+' turned off</summary><section class="card">'+off.map(row).join('')+'</section></details>':'');
  },
  settings(){
   const s=all.settings,l=s.limits??{};
@@ -105,6 +107,9 @@ const saveSender=async untested=>{
 const inches=(v,u)=>u==='mm'&&Number(v)>0?'= '+Number((v/25.4).toFixed(4))+' in':'';
 const personOf=id=>all.people.find(p=>p.id===id);
 const rolePicker=chosen=>'<div class="roles" role="group" aria-label="What they can do">'+Object.entries(ROLES).filter(([k])=>all.me.role==='owner'||!['admin','owner'].includes(k)).map(([k,[n,t]])=>'<button type="button" data-do="role" data-id="'+k+'" aria-pressed="'+(k===chosen)+'"><b>'+n+'</b><small>'+t+'</small></button>').join('')+'</div>';
+const dutyPicker=on=>'<fieldset class="duties"><legend>What they do in the app</legend>'+Object.entries(DUTIES).map(([k,[n,t]])=>'<label><input type="checkbox" data-duty="'+k+'"'+(on.includes(k)?' checked':'')+'><span><b>'+n+'</b><small>'+t+'</small></span></label>').join('')+'</fieldset>';
+const alertBox=(email='')=>'<div class="field"><label for="p-email">Email for alerts <small>(optional)</small></label><input id="p-email" type="email" maxlength="254" value="'+esc(email)+'" autocomplete="off" autocapitalize="none"><small>'+(all.sender?'They get an email the moment work is waiting for them.':'These start once you set the sending email under Shop settings.')+'</small></div>';
+const dutiesChosen=()=>[...box.querySelectorAll('[data-duty]:checked')].map(x=>x.dataset.duty);
 const roleChosen=()=>box.querySelector('[data-do=role][aria-pressed=true]')?.dataset.id;
 const saveSetting=async(key,value)=>{await call('settings',{key,value,version:all.versions[key]});await refresh();toast('Saved')};
 
@@ -121,8 +126,8 @@ const doing={
  copycodes(){navigator.clipboard.writeText(showCodes.text).then(()=>toast('Copied'),()=>toast('Couldn’t copy. Use Download.'))},
  savecodes(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([showCodes.text],{type:'text/plain'}));a.download='carol-lake-recovery-codes.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)},
  role(id,el){for(const b of box.querySelectorAll('[data-do=role]'))b.setAttribute('aria-pressed',b===el)},
- add(role){openBox('<h2>Add person</h2><form data-form="add"><p class="error" role="alert"></p><div class="field"><label for="p-name">Name</label><input id="p-name" required maxlength="60" autocomplete="off"></div>'+rolePicker(role||'technician')+'<div class="row"><button class="primary">Add</button>'+btn('Cancel','closebox','link')+'</div></form>');$('#p-name').focus()},
- edit(id){const p=personOf(id),me=id===all.me.id;openBox('<h2>'+esc(p.name)+'</h2><form data-form="edit" data-id="'+esc(id)+'"><p class="error" role="alert"></p><div class="field"><label for="p-name">Name</label><input id="p-name" required maxlength="60" value="'+esc(p.name)+'" autocomplete="off"></div>'+(p.active&&!me?rolePicker(p.role):'')+'<div class="row"><button class="primary">Save</button>'+btn('Cancel','closebox','link')+'</div></form><p></p><div class="row">'+
+ add(role){openBox('<h2>Add person</h2><form data-form="add"><p class="error" role="alert"></p><div class="field"><label for="p-name">Name</label><input id="p-name" required maxlength="60" autocomplete="off"></div>'+rolePicker(role||'technician')+dutyPicker(['receiving','disassembly'])+alertBox()+'<div class="row"><button class="primary">Add</button>'+btn('Cancel','closebox','link')+'</div></form>');$('#p-name').focus()},
+ edit(id){const p=personOf(id),me=id===all.me.id;openBox('<h2>'+esc(p.name)+'</h2><form data-form="edit" data-id="'+esc(id)+'"><p class="error" role="alert"></p><div class="field"><label for="p-name">Name</label><input id="p-name" required maxlength="60" value="'+esc(p.name)+'" autocomplete="off"></div>'+(p.active&&!me?rolePicker(p.role):'')+(p.active?dutyPicker(p.duties)+alertBox(p.email):'')+'<div class="row"><button class="primary">Save</button>'+btn('Cancel','closebox','link')+'</div></form><p></p><div class="row">'+
   (p.active&&['admin','owner'].includes(p.role)&&!me?btn('Link to this site','sitelink','',id):'')+(me?'':p.active?btn('Turn off access','turnoff','danger',id):btn('Turn access back on','turnon','',id))+'</div>')},
  turnoff(id){const p=personOf(id);openBox('<h2>Turn off '+esc(p.name)+'?</h2><p>Their iPad locks the next time it’s online, or after '+all.settings.offlineDays+' days without internet. Jobs saved on it are kept. You can turn them back on any time.</p><p class="error" role="alert"></p><div class="row"><button class="primary" data-do="turnoffnow" data-id="'+esc(id)+'">Turn off</button>'+btn('Cancel','closebox','link')+'</div>')},
  async turnoffnow(id){await call('people/update',{id,active:false});closeBox();await refresh();toast('Access turned off')},
@@ -155,8 +160,8 @@ const forms={
  async sender(){await saveSender(false)},
  async setup(){const r=await register({via:'setup',code:$('#su-code').value,name:$('#su-name').value});await refresh();if(r.codes)showCodes(r.codes)},
  async recover(){await call('recover',{code:$('#rec').value});tab='mine';await refresh();toast('Signed in. Add this device so you don’t need a code next time.')},
- async add(){const role=roleChosen(),r=await call('people/add',{name:$('#p-name').value,role});closeBox();await refresh();await doing.qr(r.id)},
- async edit(f){const role=roleChosen();await call('people/update',{id:f.dataset.id,name:$('#p-name').value,...(role?{role}:{})});closeBox();await refresh();toast('Saved')},
+ async add(){const role=roleChosen(),r=await call('people/add',{name:$('#p-name').value,role,duties:dutiesChosen(),email:$('#p-email').value});closeBox();await refresh();await doing.qr(r.id)},
+ async edit(f){const role=roleChosen();await call('people/update',{id:f.dataset.id,name:$('#p-name').value,...(role?{role}:{}),...(personOf(f.dataset.id).active&&{duties:dutiesChosen(),email:$('#p-email').value})});closeBox();await refresh();toast('Saved')},
  async recipients(){await saveSetting('recipients',$('#rcp').value.split(/[\s,;]+/).filter(Boolean))},
  async limits(){await saveSetting('limits',Object.fromEntries([...document.querySelectorAll('[data-limit]')].map(e=>[e.dataset.limit,e.value])))},
  async watch(){await saveSetting('watch',[...(all.settings.watch??[]),{cyl:$('#w-cyl').value,brand:$('#w-brand').value,i:Number($('#w-i').value),text:$('#w-text').value}])},

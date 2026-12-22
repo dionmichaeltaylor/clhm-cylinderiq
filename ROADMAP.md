@@ -27,19 +27,24 @@ The order below is a proposal. No dates are set.
 5. **Monday.com.** Built and filing on the real board (see below).
 6. **Metal Works.** Its own side of the app, with its own colours and forms.
 
-## Planned: the whole job, passed from person to person
+## The whole job, passed from person to person
 
-Asked for by the shop on 2026-12-22. Not built yet. Every new step must be short and quick.
+Asked for by the shop on 2026-12-22. Every step must be short and quick. The admin says who does what, on the People page.
 
-1. **Receiving** (coordinator): opens the job, takes photos and notes what they see. Sends it to the technician.
-2. **Disassembly** (technician): as today. A tick box sends a bore inspection to the machinist, and the technician keeps working meanwhile.
-3. **Bore inspection** (machinist, only when ticked): becomes part of the disassembly report.
+Built:
+
+1. **Receiving** (coordinator): opens the job, takes photos and notes what they see, and sends it to the technicians.
+2. **Disassembly** (technician): as before. Ticking a bore sends it to the machinists at once, and the technician finishes everything else meanwhile. The app suggests the tick from the notes, photo marks and readings.
+3. **Bore inspection** (machinist, only when ticked): the readings, notes and photos fill in the disassembly report.
 4. **Disassembly QC check**: the report cannot be submitted until every part is in and this is done.
-5. **Assembly** (technician): as today.
-6. **Paint QC** (labourer): shows the colour to use, from the cylinder's brand or the colour recorded in the report.
-7. **Shipping check**: confirms what is leaving.
+5. **Assembly** (technician): as before.
 
-Needed first: one shared copy of a job. Today every iPad has its own copy and only backs it up. Each step should have one person working on it at a time, so nobody overwrites anyone, and a step must still work without a connection.
+People are alerted when something reaches them: by email from the admin site straight away, and by a notification on the device. While the app is closed, iOS decides when the device may look. An instant push needs an Apple developer account and a certificate that allows it.
+
+Next, both for the labourer:
+
+6. **Paint QC**: shows the colour to use, from the cylinder's brand, or the colour recorded in the report when that is different.
+7. **Shipping check**: confirms what is leaving.
 
 Later: shipping and receiving staff, sandblasting, and Metal Works (large buckets, blades). The list of steps should belong to the type of job, so a bucket can have different steps from a cylinder without a second app. Jobs made before this keep opening, editing and resubmitting as they do now.
 

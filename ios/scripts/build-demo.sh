@@ -13,6 +13,9 @@ test -f "$app/sample-job-tag-qr.svg"
 test -f "$app/CylinderIQ"
 # Keep the app's own design when it is built with the iOS 26 tools.
 /usr/libexec/PlistBuddy -c 'Add :UIDesignRequiresCompatibility bool true' "$app/Info.plist"
+# Lets iOS wake the app now and then to look for new work.
+/usr/libexec/PlistBuddy -c 'Add :UIBackgroundModes array' -c 'Add :UIBackgroundModes:0 string fetch' \
+  -c 'Add :BGTaskSchedulerPermittedIdentifiers array' -c 'Add :BGTaskSchedulerPermittedIdentifiers:0 string ca.clmw.cylinderiq.work' "$app/Info.plist"
 # Give each GitHub build a distinct, valid iOS build number without changing the app bundle ID.
 if [[ "${GITHUB_RUN_NUMBER:-}" =~ ^[1-9][0-9]{0,3}$ ]]; then
   /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${GITHUB_RUN_NUMBER}" "$app/Info.plist"

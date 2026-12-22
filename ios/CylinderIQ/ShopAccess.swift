@@ -8,7 +8,7 @@ import UIKit
 
 /// What the admin site says about the person using this device.
 struct ShopPass: Codable, Equatable {
-    struct Person: Codable, Equatable { let id: String, name: String, role: String, roleName: String }
+    struct Person: Codable, Equatable { let id: String, name: String, role: String, roleName: String; var duties: [String]? }
     struct Note: Codable, Equatable { let id: String, cyl: String, brand: String, i: Int, text: String }
     struct Settings: Codable, Equatable {
         let recipients: [String]?
@@ -23,6 +23,8 @@ struct ShopPass: Codable, Equatable {
         var sender: Sender?
         /// Whether this person's reports can go to Monday.
         var monday: Bool?
+        /// Whether someone else has to check this person's disassembly before it goes out.
+        var qc: Bool?
     }
 
     let site: URL
@@ -39,6 +41,31 @@ struct ShopPass: Codable, Equatable {
         now.timeIntervalSince(checked) > Double(min(max(view.settings.offlineDays, 1), 30)) * 86_400
             || checked.timeIntervalSince(now) > 86_400
     }
+}
+
+/// What the site says is waiting for this person, and which answers have come back.
+struct ShopNews: Decodable {
+    struct Item: Decodable {
+        struct Result: Decodable { let ok: Bool?, by: String? }
+        let id: String, state: String
+        var kind: String?, job: String?, from: String?
+        var result: Result?
+    }
+    struct Alert: Equatable { let id: String, title: String, text: String }
+    let todo: [Item], watch: [Item]
+
+    /// One alert for each new thing to do and each answer.
+    var alerts: [Alert] {
+        todo.filter { $0.state == "open" }.compactMap { item in
+            guard let job = item.job, let title = ["job": "Ready for disassembly", "bore": "Bore inspection needed", "qc": "QC check needed"][item.kind ?? ""] else { return nil }
+            return Alert(id: item.id, title: title, text: "Job \(job)" + (item.from.map { ", from \($0)" } ?? ""))
+        } + watch.filter { $0.state == "done" }.compactMap { item in
+            guard let job = item.job, let kind = item.kind, kind != "job" else { return nil }
+            let title = kind == "bore" ? "Bore inspection done" : item.result?.ok == true ? "QC check approved" : "QC check sent back"
+            return Alert(id: item.id + ":back", title: title, text: "Job \(job)" + (item.result?.by.map { ", by \($0)" } ?? ""))
+        }
+    }
+    var waiting: Int { todo.filter { $0.state == "open" }.count }
 }
 
 /// The link inside the admin site's QR code: https://site/join#CODE
@@ -194,23 +221,26 @@ final class ShopAccess: ObservableObject {
 
     private static var build: String { Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "" }
 
-    /// One request to the site with this device's token. Used for job backups and Monday look-ups, whose text comes from the inspection page.
+    private static let workCalls = Set(["list", "send", "open", "leave", "done", "cancel", "close"].map { "work/" + $0 })
+
+    /// One request to the site with this device's token. Used for job backups, passing work on and Monday look-ups, whose text comes from the inspection page.
     /// The answer is always JSON the page can read, with `error` set when it did not work.
     func backup(_ call: String, _ body: Data) async -> String {
         func problem(_ text: String, _ code: String) -> String {
             let data = try? JSONEncoder().encode(["error": text, "code": code])
             return data.map { String(decoding: $0, as: UTF8.self) } ?? "{}"
         }
-        let monday = ["monday/find", "monday/files", "monday/unit"].contains(call)
-        guard monday || ["put", "save", "list", "open", "get"].contains(call), let pass, !pass.off else {
+        let direct = ["monday/find", "monday/files", "monday/unit"].contains(call) || Self.workCalls.contains(call)
+        guard direct || ["put", "save", "list", "open", "get"].contains(call), let pass, !pass.off else {
             return problem("Connect this device to the shop first.", "off")
         }
-        guard let answer = try? await send((monday ? "app/" : "app/backup/") + call, body, site: pass.site, token: pass.token, wait: 60) else {
+        guard let answer = try? await send((direct ? "app/" : "app/backup/") + call, body, site: pass.site, token: pass.token, wait: 60) else {
             return problem("No connection to the admin site.", "offline")
         }
         guard answer.0.count < 8_000_000, (try? JSONSerialization.jsonObject(with: answer.0)) is [String: Any] else {
             return problem("The admin site is not answering. Try again in a minute.", "offline")
         }
+        if call == "work/list" { ShopAlerts.shared.heard(answer.0, asked: body) }
         return String(decoding: answer.0, as: UTF8.self)
     }
 
