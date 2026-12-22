@@ -44,6 +44,8 @@ People are alerted when something reaches them: by email from the admin site str
 6. **Paint QC** (labourer): starts on its own when the assembly passes QC. Shows the colour to use: Gloss black for a black cylinder, otherwise the colour in the report, otherwise the brand's colour from Shop settings.
 7. **Shipping check**: starts on its own after paint. Blue wrapped (and why not), a sticker with the job #, PO # and customer #, and a last look. The complete package then goes out again with both checks in it.
 
+Practice job 91396-01 runs all of this on one device, already filled in.
+
 Receiving asks only for photos, whether the ports came in plugged, what we plugged them with, the cylinder's colour and any observations. The plugs go on the parts list for the quote.
 
 Next: real push notifications once there is an Apple developer account.

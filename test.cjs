@@ -548,7 +548,7 @@ for(const file of fs.readdirSync('ios/tests').filter(f=>/^saved-jobs-build-\d+\.
   localStorage:{getItem:k=>store[k]??null,setItem:(k,v)=>{store[k]=String(v)},removeItem:k=>delete store[k]},
   window:{localShopTest:true,confirm:()=>true,print(){},webkit:{messageHandlers:{archiveCylinderIQ:{postMessage:p=>out.push(p)},checkpointCylinderIQ:{postMessage:p=>out.push(p)},openShopReport:{postMessage:p=>opened.push(p)}}}}});
  vm.runInContext(html.match(/<script>([\s\S]+)<\/script>/)[1],c);const r=s=>vm.runInContext(s,c);
- assert.deepEqual(JSON.parse(r("JSON.stringify(readShop().map(x=>x.job+' '+x.stage).sort())")),['91001-01 assembly','91002-01 disassembly','91003-01 disassembly','91395-01 intake']);
+ assert.deepEqual(JSON.parse(r("JSON.stringify(readShop().map(x=>x.job+' '+x.stage).sort())")),['91001-01 assembly','91002-01 disassembly','91003-01 disassembly','91395-01 intake','91396-01 intake']);
  // The job that was open is still open, with its photo.
  assert.equal(r('data.values.job'),'91002-01');assert.equal(r('data.values.tearNote'),'Oil was contaminated.');assert.match(r("data.photoImages['3-0']"),/^data:image/);
  // The parked draft.

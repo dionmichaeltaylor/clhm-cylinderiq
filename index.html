@@ -1134,7 +1134,7 @@ function openAssembly(){
  if(!assemblyMatches()){
   if(data.assembly&&!data.assembly.submitted){(data.assemblyDraftHistory??=[]).push(snapshot(data.assembly))}
   data.assembly={sourceRev:currentInspection().rev,parts:{},values:{},notes:{},submitted:false};
-  assemblyStep=0;
+  assemblyStep=0;if(fullSample())withSample(fillFullAssembly);
  }else if(data.assembly.submitted){assemblyStep=4}else{assemblyStep=Math.max(0,Math.min(4,Number(data.assembly.stage)||0))}
  if(shopTest()&&!isAsmSaveLocked())shopStage('assembly');
  view='assembly';scrollTop();
@@ -1232,7 +1232,7 @@ function renderAssembly(){
  if(stage===4){
  const remaining=asmStages.flatMap((n,j)=>asmIssues(j).map(b=>({j,b})));
  const holds=asmHolds();
- reviewCard='<aside class="card"><h2>Before submitting</h2>'+(!isAsmSaveLocked()?(remaining.length?'<p>'+remaining.length+(remaining.length===1?' thing':' things')+' left to fill in.</p><div class="issues">'+(remaining.length<=6?remaining.map(x=>btn(esc(x.b),'asstep:'+x.j)).join(''):asmStages.map((n,j)=>{const c=remaining.filter(x=>x.j===j).length;return c?btn(esc(n)+' →<span>'+c+' left</span>','asstep:'+j,'group'):''}).join(''))+'</div>':'<p>Required records entered. The app does not validate OEM limits or authorize release.</p>'):'<p>Assembly report recorded in the demo. No real upload or release.</p>')+(holds.length?'<div class="notice"><b>Hold</b><ul>'+holds.map(h=>'<li>'+esc(h)+'</li>').join('')+'</ul></div>':'')+(isAsmSaveLocked()?finishUI():assistantCard(assemblyChecks()))+(isAsmSaveLocked()?(shopTest()?shopReportQueue():insideApp()?'<p>Assembly PDF: <b>'+reportStatus('assembly',x.rev)+'</b></p>':'<p>Monday Files: '+esc(latestAssembly()?.monday??'Pending')+' (demo)</p><p>Internal email on submit: <b>Not connected</b></p>')+(insideApp()?btn('Save assembly PDF to Files','exportAsm','primary'):btn('Print assembly report','printAsm','primary'))+(canShare()?btn('Share assembly PDF','shareAsm','link'):'')+' '+(latestAssembly()?.outcome==='Meets recorded QC criteria'?(insideApp()?btn('Save full package to Files',data.finish?'exportFinal':'exportPackage','link'):btn('Print full job package','package','link'))+(canShare()?btn('Share full package PDF','sharePackage','link'):''):'<p>Full package waits for a completed QC disposition.</p>'):'')+'</aside>';
+ reviewCard='<aside class="card"><h2>Before submitting</h2>'+(!isAsmSaveLocked()?(remaining.length?'<p>'+remaining.length+(remaining.length===1?' thing':' things')+' left to fill in.</p><div class="issues">'+(remaining.length<=6?remaining.map(x=>btn(esc(x.b),'asstep:'+x.j)).join(''):asmStages.map((n,j)=>{const c=remaining.filter(x=>x.j===j).length;return c?btn(esc(n)+' →<span>'+c+' left</span>','asstep:'+j,'group'):''}).join(''))+'</div>':'<p>Required records entered. The app does not validate OEM limits or authorize release.</p>'):'<p>Assembly report recorded in the demo. No real upload or release.</p>')+(holds.length?'<div class="notice"><b>Hold</b><ul>'+holds.map(h=>'<li>'+esc(h)+'</li>').join('')+'</ul></div>':'')+(isAsmSaveLocked()?finishUI():assistantCard(assemblyChecks()))+(isAsmSaveLocked()?(shopTest()?shopReportQueue():insideApp()?'<p>Assembly PDF: <b>'+reportStatus('assembly',x.rev)+'</b></p>':'<p>Monday Files: '+esc(latestAssembly()?.monday??'Pending')+' (demo)</p><p>Internal email on submit: <b>Not connected</b></p>')+(insideApp()?btn('Save assembly PDF to Files','exportAsm','primary'):btn('Print assembly report','printAsm','primary'))+(canShare()?btn('Share assembly PDF','shareAsm','link'):'')+' '+(latestAssembly()?.outcome==='Meets recorded QC criteria'?(insideApp()?btn(data.finish?'Save final package to Files':'Save full package to Files',data.finish?'exportFinal':'exportPackage','link'):btn('Print full job package','package','link'))+(canShare()?btn('Share full package PDF','sharePackage','link'):''):'<p>Full package waits for a completed QC disposition.</p>'):'')+'</aside>';
  }
  $('main').innerHTML='<div class="heading"><div><div class="overline">Hydraulic cylinder · Assembly</div><h1>'+asmStages[stage]+'</h1><p>'+esc(x.record.values.customer)+' · '+esc(x.record.values.unit)+' · E2 '+esc(x.record.values.job)+'</p></div><span class="tag">'+(isAsmSaveLocked()?'Assembly recorded':shopTest()?(shopId(x.record.values.job)?'Practice':'In progress'):sampleRecord(x.record)?'Sample data only':'Local assembly draft')+'</span></div><div class="asmTrack" aria-hidden="true">'+asmStages.map((_,j)=>'<i class="'+(j===stage?'here':!asmIssues(j).length?'done':'')+'"></i>').join('')+'</div>'+(banner?'<div class="notice" role="status">'+esc(banner)+'</div>':'')+'<div class="workspace stacked"><section class="card">'+list+'<div class="pair">'+asmFields[stage].filter(([id])=>!asmPhotos[id]).map(asmField).join('')+'</div>'+(isAsmSaveLocked()?'':'<div id="checks">'+checkNotes(checksHere())+'</div>')+'</section>'+asmEvidence(stage)+ (reviewCard||'<aside class="card"><h2>Same job, separate report</h2><p>Disassembly revision '+x.rev+' remains unchanged. No finding, measurement, torque or test result has been copied into assembly.</p><p>Use approved job-specific procedures. This app does not supply torque or pressure settings.</p>'+(isAsmSaveLocked()||(insideApp()&&!sampleRecord(x.record))?'':btn('Load sample assembly entries','sampleAsm','link'))+'</aside>')+'</div><div class="actions">'+btn('Back to disassembly','review','link')+(shopTest()&&isAsmSaveLocked()?btn('Return to queue','shopReturn','link'):'')+(stage<4?btn('Next stage','asstep:'+(stage+1),'primary'):(isAsmSaveLocked()?'':btn(insideApp()?'Submit Assembly & Save PDF':'Submit assembly report','submitAsm','primary')) ) +(!isAsmSaveLocked()&&canPauseAssembly()?btn('Pause & Save Draft','pauseAsm','link',!!pendingAssemblyDraft):'')+(!isAsmSaveLocked()?btn('Discard assembly draft','discardAsm','link',!!pendingAssemblyDraft):'')+'</div>';
 }
@@ -1482,7 +1482,7 @@ function styledDisassembly(x,record=true){
  });
  const partsBody=partRows.length?reportTable(['Selected part or service','Quantity'],partRows):
   '<p class="rNote">'+(d.none?'No replacement parts were selected; technician confirmed.':'No valid parts entries were recorded.')+'</p>';
- const flagged=steps.flatMap((s,i)=>s[2].filter(f=>FLAGGED.has(v[f.id])).map(f=>[s[0],f.label,v[f.id]]));
+ const flagged=steps.flatMap((s,i)=>s[2].filter(f=>FLAGGED.has(v[f.id])&&!(f.id==='plugs'&&plugged(v))).map(f=>[s[0],f.label,v[f.id]]));
  // The overall photo opens the report beside the reported problem. A marked one keeps its own full-width card.
  const symptom=String(v.symptom??'').trim(),opening=hero&&!hero.damage?.length&&symptom&&symptom.length<=200;
  const openHTML=opening?'<section class="rCard rKeep"><div class="rTop"><figure><img src="'+esc(hero.url)+'" alt="Overall as received"><figcaption><span>D-'+String(++seq.n).padStart(3,'0')+'</span> '+esc(hero.label)+(hero.note?'<i>'+esc(hero.note)+'</i>':'')+'</figcaption></figure><div><b>Reported problem</b><p>'+esc(symptom)+'</p><p class="rNote">The findings and parts list are at the end of this inspection.</p></div></div></section>':'';
@@ -1659,18 +1659,45 @@ const defaultCases=Object.freeze([
 ]);
 /* A complete practice inspection with real shop photos. It joins the queue on iPads that already have jobs, and changes none of them. */
 const filledCase=Object.freeze({job:'91395-01',customer:'Sample Mining',unit:'TEST-395',serial:'Not recorded',brand:'Caterpillar 395',cyl:'Bucket',received:'2026-12-11',carrier:'Runner',stage:'intake',scenario:'filled'});
-const withFilled=rows=>rows.filter(v=>shopId(v.job)).length<PRACTICE_JOBS&&!rows.some(v=>v.job===filledCase.job)?[...rows,{...filledCase}]:rows;
+/* The same cylinder taken all the way: every step from receiving to shipping is filled in, and runs on this one device. */
+const fullCase=Object.freeze({...filledCase,job:'91396-01',unit:'FULL-JOB-395',scenario:'full'});
+const withFilled=rows=>[filledCase,fullCase].reduce((list,x)=>list.filter(v=>shopId(v.job)).length<PRACTICE_JOBS&&!list.some(v=>v.job===x.job)?[...list,{...x}]:list,rows);
+const fullSample=()=>shopTest()&&shopRow(data.values.job)?.scenario==='full';
 let filledLoading=null,filledReady=false;
 // Its photos go into photo storage first, so opening it never writes them all into the saved text.
 const loadFilled=()=>filledLoading??=new Promise(done=>{
  const s=document.createElement('script');s.src='sample-395.js';
- s.onload=async()=>{for(const url of Object.values(window.sample395?.photoImages??{}))await keepPhoto(url);done(!!window.sample395)};s.onerror=()=>{filledLoading=null;done(false)};document.head.append(s);
+ s.onload=async()=>{for(const url of [...Object.values(window.sample395?.photoImages??{}),...Object.values(window.sample395?.received??{}),...(window.sample395?.finished??[])])await keepPhoto(url);done(!!window.sample395)};s.onerror=()=>{filledLoading=null;done(false)};document.head.append(s);
 });
 function fillSample(){
  const {values,parts:chosen,photoImages,photoNotes}=snapshot(window.sample395);
  Object.assign(data.values,values);data.parts=chosen;data.photoImages=photoImages;data.photoNotes=photoNotes;
  for(const k of Object.keys(photoImages))data.photos[k]='Photo · '+(photoNotes[k]??slotName(k));
  adoptPhotos();
+}
+/* Who did what in the full sample. The readings and photos are the ones from the filled-in sample. */
+function fillFull(){
+ fillSample();Object.assign(data.photoImages,snapshot(window.sample395.received??{}));syncParts();const at=new Date().toISOString();
+ Object.assign(data.values,{plugs:'No',plugWith:'4-bolt flange caps',plugQty:'2',colour:'Black',receiveNote:'Came in with the ports open, so they were capped. Paint is chipped along the tube.',tech:'Sample technician'});
+ for(const k of ['marked','ports'])delete data.values[k];
+ syncParts();
+ data.work={bore:[{id:newLocalID(),bores:['tube','tubeEye'],back:true,by:'Sample machinist',at,note:'Tube bore is good. Tube eye is ready for a new bushing.'}]};
+ data.work.qc={id:newLocalID(),state:'ok',by:'Sample QC',at,note:'',mark:qcMark(data)};
+}
+// The photos are read again after the app restarts partway through.
+function withSample(run){
+ if(window.sample395){run();return}
+ const d=data;void loadFilled().then(ok=>{if(data!==d)return;if(ok){filledReady=true;run();save()}else banner='The sample photos could not be opened. Try again.';render()});
+}
+function fillFullAssembly(){
+ if(!data.assembly||Object.keys(data.assembly.values).length)return;
+ const a=data.assembly,from=currentInspection().record.photoImages??{},today=new Date().toLocaleDateString('en-CA');
+ sampleAssembly();Object.assign(a.values,{boreNotes:'New bushings fitted in both eyes.',tech:'Sample technician',qcBy:'Sample QC',assemblyDate:today,date:today,qcNotes:'Sample job. The values are made up.'});
+ const use={rodEye:['4-x1','8-2'],tubeEye:['5-x2','8-6'],pistonPhoto:['7-0','7-x1'],glandPhoto:['6-x1','6-x2'],tubePhoto:['5-0']};a.photoImages={};
+ for(const [id,keys] of Object.entries(use))a.photoImages[id]=keys.filter(k=>from[k]).map(k=>({url:from[k]}));
+ a.photoImages.assembledPhoto=(window.sample395?.finished??[from['2-0']]).filter(Boolean).map(url=>({url}));
+ for(const id of Object.keys(asmPhotos))a.values[id]=String(Math.max(asmPhotos[id],a.photoImages[id]?.length??0));
+ banner='The assembly is filled in too. Look through it, then submit.';
 }
 const readShop=()=>{
  try {
@@ -1836,7 +1863,7 @@ async function bringVideos(copy){for(const [id,list] of Object.entries(copy.vide
 /* Where a job from someone else goes. A copy that was passed on, or a sample nobody has opened, gives up its place. A practice
    number already used here for something else gets the next free one. */
 function placeFor({row,data:work}){
- const job=row.job,here=shopRow(job);if(!here||here.away||shopId(job)&&here.stage==='intake'&&!openWork(job)&&['fast','filled'].includes(here.scenario))return job;
+ const job=row.job,here=shopRow(job);if(!here||here.away||shopId(job)&&here.stage==='intake'&&!openWork(job)&&['fast','filled','full'].includes(here.scenario))return job;
  if(!shopId(job)||work?.revisions.length)throw Error('Job '+job+' is already on this device.');
  const taken=new Set(readShop().map(v=>v.job.slice(0,5)));let n=91003;while(taken.has(String(n)))n++;return n+'-01';
 }
@@ -1931,7 +1958,7 @@ const sendTo=(cmd,staff,text)=>'<div class="sendTo">'+btn(text,cmd,'primary')+'<
 
 /* What the QC check covers. Any change after it means it has to be looked at again. */
 const qcMark=d=>textMark(JSON.stringify([d.values,d.parts,d.none,d.other,d.photos,d.photoNotes,d.photoImages,d.photoMarks,d.videos],(k,v)=>typeof v==='string'&&v.startsWith('data:image')?v.length+v.slice(-60):v));
-const qcPassed=()=>data.work?.qc?.state==='ok'&&data.work.qc.mark===qcMark(data);
+const qcPassed=()=>fullSample()&&data.work?.qc?.state==='ok'||data.work?.qc?.state==='ok'&&data.work.qc.mark===qcMark(data);
 function qcUI(){
  const q=data.work?.qc,staff=others('qc'),changed=q&&q.mark!==qcMark(data);
  if(qcPassed())return '<p class="branchDone"><b>✓ QC check done</b><span>'+esc(q.by)+', '+dateOf(q.at)+(q.note?'<br>'+esc(q.note):'')+'</span></p>';
@@ -2083,7 +2110,7 @@ const anyone=k=>!!work()&&(others(k).length>0||duties().includes(k));
 const readFinish=job=>{try{return unpack(localStorage.getItem(FINISH+job))}catch{return null}};
 const passedQC=()=>locked()&&latestAssembly()?.sourceRev===currentInspection().rev&&latestAssembly().outcome==='Meets recorded QC criteria';
 function startFinish(){
- const job=data.values.job,row=shopRow(job);if(!workOn()||!row||!passedQC()||data.finish||row.waits?.paint||row.waits?.ship||readFinish(job))return;
+ const job=data.values.job,row=shopRow(job);if(fullSample()||!workOn()||!row||!passedQC()||data.finish||row.waits?.paint||row.waits?.ship||readFinish(job))return;
  const kind=anyone('paint')?'paint':anyone('shipping')?'ship':'';if(!kind)return;
  const v=currentInspection().record.values,id=newLocalID(),before=savedWork(WORK_OUT);
  try{storeWork(WORK_OUT,[...before,{id,kind,job,about:aboutOf(row,{values:v}),ask:{colour:String(v.colour??'').slice(0,60)}}])}catch{return}
@@ -2093,6 +2120,7 @@ function startFinish(){
 /* Shown with the finished assembly. */
 function finishUI(){
  const f=data.finish,row=shopRow(data.values.job);if(!shopTest()||!passedQC())return '';
+ if(!f&&fullSample())return '<p>Next is paint, then shipping. On a real job each one goes to that person by itself.</p>'+btn(readFinish(data.values.job)?.paint?'Open the shipping check':'Open the paint QC','finishSend','primary');
  if(f)return '<p class="branchDone"><b>✓ '+[f.paint&&'Painted',f.ship&&'Ready to ship'].filter(Boolean).join(' · ')+'</b><span>'+[f.paint&&esc(f.paint.colour)+', '+esc(f.paint.by),f.ship&&'Checked by '+esc(f.ship.by)].filter(Boolean).join('<br>')+'</span></p>';
  if(row?.waits?.paint||row?.waits?.ship)return '<p class="branchOut"><b>'+(row.waits.paint?'Sent for paint':'Sent for the shipping check')+'</b><span>Nothing more to do here. The final package goes out when it’s ready to ship.</span></p>';
  return anyone('paint')||anyone('shipping')?btn(anyone('paint')?'Send for paint':'Send for the shipping check','finishSend'):'';
@@ -2154,12 +2182,28 @@ function labourForm(){
  '<section class="card">'+Object.entries(L.ticks).map(([k,t])=>'<label class="branchTick'+(labour.ticks[k]?' on':'')+'"><input type="checkbox" data-labtick="'+k+'"'+(labour.ticks[k]?' checked':'')+'><span><b>'+t+'</b></span></label>').join('')+
  '<div class="gallery">'+labour.photos.map((x,n)=>'<div class="media"><img src="'+esc(x.url)+'" alt="Photo '+(n+1)+'">'+btn('Remove','labPhotoOff:'+n,'link')+'</div>').join('')+addButton(labour.photos.length?'+ Add photos':'+ Add a photo','multiple data-borephoto="'+kind+'"')+'</div>'+
  '<div class="field"><label for="lab-note">Notes <small>(optional)</small></label><input id="lab-note" data-labour="note" maxlength="500" autocomplete="off" value="'+esc(labour.note)+'"></div></section>'+
- '<p class="left" id="lab-left" role="status">'+labourLeft()+'</p><div class="actions">'+btn('Close for now','home','link')+btn('Put it back for someone else','labLeave','link')+btn('Done','labDone','primary')+'</div>';
+ '<p class="left" id="lab-left" role="status">'+labourLeft()+'</p><div class="actions">'+btn('Close for now',item.sample?'labClose':'home','link')+(item.sample?'':btn('Put it back for someone else','labLeave','link'))+btn('Done','labDone','primary')+'</div>';
+}
+/* In the full sample, paint and shipping are done here instead of being sent to someone. */
+function openFullLabour(){
+ if(!passedQC()||data.finish)return;
+ const v=currentInspection().record.values,job=v.job,kind=readFinish(job)?.paint?'ship':'paint',id='sample-'+job+'-'+kind,had=boreDraft(id);
+ labour=had?.kind?had:{item:{id,kind,job,sample:true,about:aboutOf(null,{values:v}),ask:{colour:v.colour??''},from:'Sample technician'},kind,ticks:Object.fromEntries(Object.keys(LABOUR[kind].ticks).map(k=>[k,true])),used:'',other:false,wrapped:kind==='ship'?'Yes':'',why:'',note:'',photos:(window.sample395?.finished??[]).slice(0,1).map(url=>({key:kind,url}))};
+ if(keepLabour()){view='labour';banner=labour.photos.length?'':'This is filled in too. Add any photo to finish it.';scrollTop()}
+}
+function fullLabourDone(result){
+ const {item,kind,photos}=labour,job=item.job;
+ try{localStorage.setItem(FINISH+job,pack({...(readFinish(job)??{}),[kind]:{...result,by:'Sample labourer',at:new Date().toISOString(),photos:photos.map(p=>p.url)},ready:kind==='ship'}))}
+ catch{banner='Could not save this on the device. Free up storage and try again.';render();return}
+ localStorage.removeItem(BORE_DRAFT+item.id);labour=null;
+ if(kind==='paint'){openFullLabour();banner='Painted. Next is the shipping check.'+(labour.photos.length?'':' Add any photo to finish it.');render();return}
+ view='assembly';assemblyStep=4;scrollTop();banner=joinFinish()?'All done. The final package has every step in it.':'Could not save this on the device. Free up storage and try again.';render();
 }
 function labourAct(cmd,arg){
  if(!labour||view!=='labour')return false;const l=labour;
  if(cmd==='labOther'){l.other=!l.other;if(!l.other)l.used=''}
  else if(cmd==='labWrap'){l.wrapped=arg==='No'?'No':'Yes';if(l.wrapped==='Yes')l.why=''}
+ else if(cmd==='labClose'){labour=null;view='assembly';assemblyStep=4;banner='';scrollTop();render();return true}
  else if(cmd==='labPhotoOff'){if(window.confirm('Remove this photo?'))l.photos.splice(+arg,1)}
  else if(cmd==='labLeave'){
   if((l.photos.length||l.note||l.wrapped||Object.keys(l.ticks).length)&&!window.confirm('Put this back? What you filled in here is deleted.'))return true;
@@ -2167,7 +2211,8 @@ function labourAct(cmd,arg){
  else if(cmd==='labDone'){
   const gaps=labourGaps();if(gaps.length){banner='Still needed: '+gaps.join(', ')+'.';render();showBanner();return true}
   const note=l.note.trim();
-  sendAnswer(l.item,l.photos,l.kind==='paint'?{colour:l.other||!labourPaint().name?l.used.trim():labourPaint().name,note}:{wrapped:l.wrapped,why:l.why.trim(),note},()=>{labour=null},'Done. Thanks!');return true}
+  const result=l.kind==='paint'?{colour:l.other||!labourPaint().name?l.used.trim():labourPaint().name,note}:{wrapped:l.wrapped,why:l.why.trim(),note};
+  if(l.item.sample)fullLabourDone(result);else sendAnswer(l.item,l.photos,result,()=>{labour=null},'Done. Thanks!');return true}
  else return false;
  keepLabour();render();return true;
 }
@@ -2290,7 +2335,7 @@ function workBox(){
 }
 function workAct(cmd,arg){
  if(cmd==='take'){void takeWork(arg);return true}
- if(cmd==='finishSend'){startFinish();render();return true}
+ if(cmd==='finishSend'){if(fullSample())withSample(openFullLabour);else startFinish();render();return true}
  if(labourAct(cmd,arg))return true;
   if(cmd==='qcSend'){qcSend();return true}
  if(cmd==='qcBack'){const d=data;if(d.work?.qc)takeBack(d.work.qc.id,()=>{delete d.work.qc});return true}
@@ -2518,7 +2563,7 @@ function openShop(job){
   banner='Opening saved job…';return;
  }
  if(parked){openParked(job,parked);return}
- if(item.scenario==='filled'&&!filledReady){
+ if(['filled','full'].includes(item.scenario)&&!filledReady){
   banner='Opening '+job+'…';
   loadFilled().then(ok=>{if(hasDraft()||view!=='home')return;filledReady=ok;if(ok)openShop(job);else banner='The sample photos could not be opened. Try again.';save();render()});
   return;
@@ -2527,6 +2572,7 @@ function openShop(job){
  const values={job,customer,unit,serial,brand,cyl,received,carrier};
  if(item.scenario==='fast'){sample();Object.assign(data.values,values);delete data.values.priorJob;view='form';index=0;review=false;banner='Practice job loaded with three fields to finish: reading, photo, quantity.'}
  else if(item.scenario==='filled'){startDraft(values);fillSample();banner='This sample is filled in with photos. Look through it, sign the last step and submit.'}
+ else if(item.scenario==='full'){startDraft(values);fillFull();review=true;banner='Receiving, teardown, the bore inspection and the QC check are filled in. Look through them, then submit.'}
  else{startDraft(values);banner='Intake carried forward. Add inspection findings and evidence.'}
  if(shopId(job))data.sampleData=true;
  if(!shopStage('disassembly'))banner='Job open; the local queue could not be updated.';
