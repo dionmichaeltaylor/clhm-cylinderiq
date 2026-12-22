@@ -613,3 +613,20 @@ assert.match(first[0],/Rod-eye bore, X \/ Y<\/small><b>1\.6 \/ 1\.599 in/);asser
 assert.equal(first[0].match(/Overall as received/g).length>=1&&!first[0].includes('>As received<'),true);
 for(const x of first.slice(1)){assert.doesNotMatch(x,/class="rTop/);assert.match(x,/>As received</);assert.match(x,/class="rFinding"/)}
 console.log('PASS: the report opens with the photo, recommendation and repairs; long findings and marked photos keep their full space.');
+
+/* Old seals: optional, one tap each, reminders for the technician and plain words in the report. */
+const seals=JSON.parse(run(`(()=>{const keep=data,out={};data=blank();data.sampleData=true;index=3;
+ const need=missing(3).length;out.view=sealsView();const legacy=disassemblyHTML({rev:1,record:data});
+ pickSeal('sealRod',0);pickSeal('sealRod',1);pickSeal('sealRod',5);out.rod=data.values.sealRod;
+ pickSeal('sealPiston',2);out.same=missing(3).length===need;
+ const seen=()=>shopChecks().filter(c=>c.from===3);out.checks=seen().map(c=>c.i+c.text);out.entry=seen().some(c=>c.entry);
+ out.report=styledDisassembly({rev:1,reason:'',record:data});out.legacyHas=disassemblyHTML({rev:1,record:data}).includes('Worn on one side');
+ Object.assign(data.values,{runout:'0',headNote:'Bushing worn.',tubeNote:'Bore not bulged.',findings:'Oil ran hot.'});out.done=seen().length;
+ pickSeal('sealRod',0);out.normal=data.values.sealRod;pickSeal('sealRod',0);out.cleared='sealRod' in data.values;
+ pickSeal('sealPiston',2);out.back=(()=>{data.values={};return disassemblyHTML({rev:1,record:data})===legacy})();
+ pickSeal('job',1);pickSeal('sealRod',99);data.values.sealRod='<b>x</b>; Cut or nicked';out.odd=sealFacts(data.values);data=keep;return JSON.stringify(out)})()`));
+assert.equal(seals.rod,'Worn on one side; Hard or dark all over');assert.equal(seals.same,true);assert.equal(seals.view.match(/data-act="seal:/g).length,16);
+assert.deepEqual(seals.checks.map(x=>parseInt(x)),[4,6,5,10]);assert.equal(seals.entry,false);assert.equal(seals.done,0);
+assert.match(seals.report,/Rod seal, as removed<\/small><b>Worn on one side; Hard or dark all over/);assert.doesNotMatch(seals.report,/side loading|too much clearance|ran too hot|can mean/);
+assert.equal(seals.legacyHas,true);assert.equal(seals.back,true);assert.equal(seals.normal,'Normal wear');assert.equal(seals.cleared,false);assert.equal(seals.odd.length,1);assert.equal(seals.odd[0].value,'Cut or nicked');
+console.log('PASS: old seals are optional, remind the technician what to check, and show the customer only what was seen.');
