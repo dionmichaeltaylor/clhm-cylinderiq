@@ -382,7 +382,7 @@ export function createShop({db,setupCode='',now=Date.now,mail=null,web=null,room
  async function takeReport(request,url,bearer){
   const {p}=await onShift(bearer),v=k=>url.searchParams.get(k)??'',id=v('id'),job=v('job'),name=short(v('name'),160),item=v('item');
   need(/^[0-9a-f]{64}$/.test(id)&&JOB.test(job)&&/^[^\\/]{1,155}\.pdf$/i.test(name)&&/^\d{0,24}$/.test(item),400,'That report could not be read.');
-  need(!/^(91\d{3}|00000)-/.test(job),400,'Practice jobs are not filed on Monday.');
+  need(!job.startsWith('00000-'),400,'The demo job is not filed on Monday.');
   need(Number(request.headers.get('content-length')??0)<=REPORT_ROOM,413,'That report is too big for Monday.');
   const bytes=new Uint8Array(await request.arrayBuffer());need(bytes.length<=REPORT_ROOM,413,'That report is too big for Monday.');need(dec.decode(bytes.subarray(0,5))==='%PDF-',400,'That report could not be read.');
   // A second try that comes in while the first is still going waits for it.

@@ -507,7 +507,8 @@ struct ReportLibraryView: View {
                                         Text("Not emailed").font(.caption).foregroundStyle(.secondary)
                                     }
                                     if let monday = MondayFiling.shared.all[report.id] {
-                                        Text(monday.state == .filed ? "On Monday" : monday.state == .choose ? "Choose the job on Monday" : "Waiting to go to Monday")
+                                        Text(monday.state == .filed ? "On Monday" : monday.state == .choose ? "Choose the job on Monday"
+                                             : monday.state == .missing && report.metadata.isSample ? "Not on Monday" : "Waiting to go to Monday")
                                             .font(.caption).foregroundStyle(monday.state == .filed ? Color.green : Color.orange)
                                     }
                                     if report.metadata.isSample {

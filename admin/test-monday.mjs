@@ -51,7 +51,9 @@ assert.equal((await file('sam',{job:'88888-01'})).state,'none');
 r=await file('sam',{job:'60001-01',name:'A.pdf'});assert.equal(r.state,'several');assert.deepEqual(r.items.map(x=>x.cyl),['Stick','Boom']);assert.equal(south[0].files.length+south[1].files.length,0,'never guesses');
 assert.equal((await file('sam',{job:'60001-01',name:'A.pdf',item:'1'})).state,'several','a pick from another job is not used');
 assert.equal((await file('sam',{job:'60001-01',name:'A.pdf',item:'6'})).state,'filed');assert.equal((await file('sam',{job:'60001-01',name:'B.pdf'})).state,'filed');assert.deepEqual(south.map(x=>x.files.length),[0,2],'the choice is remembered');
-for(const [x,body,type] of [[{job:'91001-01'}],[{job:'00000-01'}],[{id:'x'}],[{name:'a/b.pdf'}],[{name:'a.exe'}],[{},Buffer.from('<html>')],[{item:'1]'}]])assert.equal((await file('sam',x,false,body,type)).status,400,JSON.stringify(x));assert.equal((await file('sam',{},false,pdf('x'),'text/html')).status,415);assert.equal((await file('nobody',{},false)).status,401);
+for(const [x,body,type] of [[{job:'00000-01'}],[{id:'x'}],[{name:'a/b.pdf'}],[{name:'a.exe'}],[{},Buffer.from('<html>')],[{item:'1]'}]])assert.equal((await file('sam',x,false,body,type)).status,400,JSON.stringify(x));assert.equal((await file('sam',{},false,pdf('x'),'text/html')).status,415);assert.equal((await file('nobody',{},false)).status,401);
+// A practice report goes to Monday only when someone made an item for it there.
+assert.equal((await file('sam',{job:'91001-01',name:'SAMPLE Job 91001-01.pdf'})).state,'none');one.boards[0].items.push({id:'8',name:'North Pit - practice',e2:'91001',files:[]});assert.equal((await file('sam',{job:'91001-01',name:'SAMPLE Job 91001-01.pdf'})).state,'filed');assert.equal(one.boards[0].items.at(-1).files.length,1);
 assert(one.calls.every(q=>!q.startsWith('mutation')||q.includes('add_file_to_column')),'files are the only thing ever written');
 
 /* Old reports. */

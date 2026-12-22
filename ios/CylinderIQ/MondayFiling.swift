@@ -43,8 +43,8 @@ final class MondayFiling: ObservableObject {
 
     var isOn: Bool { ShopAccess.shared.pass.map { !$0.off && $0.view.monday == true } ?? false }
 
-    /// Practice reports are never filed.
-    func canFile(_ report: ArchivedReport) -> Bool { !report.metadata.isSample && !report.metadata.job.isEmpty }
+    /// A practice report goes to Monday only if someone made an item with its number there. The built-in demo job never does.
+    func canFile(_ report: ArchivedReport) -> Bool { !report.metadata.job.isEmpty && !report.metadata.job.hasPrefix("00000") }
 
     /// Returns false when this report cannot go to Monday or is already there.
     @discardableResult
@@ -83,7 +83,7 @@ final class MondayFiling: ObservableObject {
         let code = reply?.1 ?? 0, state = answer?.state ?? ""
         switch (code, state) {
         case (200, "filed"): status.state = .filed; status.place = answer?.place; status.items = nil
-        case (200, "none"): status.state = .missing; status.next = Date().addingTimeInterval(3_600)
+        case (200, "none"): status.state = .missing; status.next = report.metadata.isSample ? .distantFuture : Date().addingTimeInterval(3_600)
         case (200, "several"): status.state = .choose; status.items = answer?.items; status.pick = nil
         case (400, _), (413, _): status.state = .failed
         case (0, _):
@@ -136,7 +136,8 @@ struct MondayStatusView: View {
                         }.frame(minHeight: 44)
                     }
                 case .missing:
-                    again("Job \(report.metadata.job) isn’t on Monday yet. This report is added by itself once it’s there.")
+                    again(report.metadata.isSample ? "Practice job \(report.metadata.job) isn’t on Monday, so this report was not added there."
+                          : "Job \(report.metadata.job) isn’t on Monday yet. This report is added by itself once it’s there.")
                 case .waiting:
                     again(status.note ?? "Waiting to go to Monday.")
                 case .failed:
