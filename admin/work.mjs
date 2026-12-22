@@ -1,9 +1,9 @@
 // Passing work from one person to the next. What is sent is a frozen copy: a whole job, a few bores to measure, or an
 // inspection to look over. One person picks it up. The iPad that sent it asks for the answer by the id it was given.
-export const DUTIES={receiving:'Receiving',disassembly:'Disassembly and assembly',bore:'Bore inspection',qc:'QC check',paint:'Paint',shipping:'Shipping'};
+export const DUTIES={open:'Coordinator',receiving:'Receiver',disassembly:'Tech',bore:'Machinist',qc:'QC',paint:'Shop support: paint',shipping:'Shop support: shipping'};
 // Someone who was never set up for anything else can do what everyone could do before.
 export const USUAL=['receiving','disassembly'];
-const KINDS={job:'disassembly',bore:'bore',qc:'qc',paint:'paint',ship:'shipping'},DAY=86_400_000,ID=/^[\w-]{8,64}$/,JOB=/^\d{5}-\d{2}$/;
+const KINDS={receive:'receiving',job:'disassembly',bore:'bore',qc:'qc',paint:'paint',ship:'shipping'},DAY=86_400_000,ID=/^[\w-]{8,64}$/,JOB=/^\d{5}-\d{2}$/;
 export const WORK_SCHEMA=[
  `CREATE TABLE IF NOT EXISTS alerts(person TEXT PRIMARY KEY,email TEXT NOT NULL)`,
  `CREATE TABLE IF NOT EXISTS duties(person TEXT PRIMARY KEY,list TEXT NOT NULL)`,
@@ -11,7 +11,7 @@ export const WORK_SCHEMA=[
  `CREATE INDEX IF NOT EXISTS work_state ON work(state)`
 ];
 
-export function createWork({db,now,need,fail,short,person,onShift,hashList,dropPieces,write=async()=>{}}){
+export function createWork({db,now,need,fail,short,person,onShift,hashList,dropPieces,testing=()=>false,write=async()=>{}}){
  for(const q of WORK_SCHEMA)db.all(q);
  const one=(q,...v)=>db.all(q,...v)[0]??null;
  const dutiesOf=p=>{const row=one('SELECT list FROM duties WHERE person=?',p.id);return row?JSON.parse(row.list):USUAL};
@@ -20,6 +20,9 @@ export function createWork({db,now,need,fail,short,person,onShift,hashList,dropP
  const team=()=>db.all('SELECT id,name FROM people WHERE active=1 ORDER BY name COLLATE NOCASE').map(p=>({id:p.id,name:p.name,duties:dutiesOf(p),connected:!!one("SELECT id FROM devices WHERE person=? AND state='on' LIMIT 1",p.id)}));
  // An inspection needs a QC check once somebody other than the technician is set up to do them.
  const needsQC=p=>team().some(x=>x.id!==p.id&&x.duties.includes('qc'));
+
+ // While handoff testing is on, an admin or owner can do their own QC check too, so one person can run the whole job.
+ const checksOwn=p=>testing()&&['admin','owner'].includes(person(p.id)?.role)&&dutiesOf(p).includes('qc'),passes=r=>r.kind==='job'||r.kind==='receive';
 
  /* Everyone who can take new work is told straight away, and so is whoever is waiting for an answer. Work goes through
     whether or not the email does. */
@@ -31,7 +34,7 @@ export function createWork({db,now,need,fail,short,person,onShift,hashList,dropP
  }
  function tellNew(r){
   const ask=JSON.parse(r.ask),from=nameOf(r.sender),ids=team().filter(x=>mayTake(x,r)&&(x.id!==r.sender||r.kind==='ship')).map(x=>x.id),bores=(Array.isArray(ask.bores)?ask.bores:[]).map(k=>BORES[k]).filter(Boolean).join(', ');
-  const [subject,line]={job:['Ready for disassembly',from+' finished receiving. It’s ready for a tech.'],bore:['Bore inspection needed',from+' needs the '+(bores||'bore')+' measured.'],qc:['QC check needed',from+' finished a disassembly. It needs a QC check before it can be submitted.'],paint:['Ready for paint','It passed its assembly QC and is ready for paint.'],ship:['Ready for the shipping check','It’s ready to be wrapped, labelled and checked.']}[r.kind];
+  const [subject,line]={receive:['New job to receive',from+' opened it. It’s ready for receiving.'],job:['Ready for disassembly',from+' finished receiving. It’s ready for a tech.'],bore:['Bore inspection needed',from+' needs the '+(bores||'bore')+' measured.'],qc:['QC check needed',from+' finished a disassembly. It needs a QC check before it can be submitted.'],paint:['Ready for paint','It passed its assembly QC and is ready for paint.'],ship:['Ready for the shipping check','It’s ready to be wrapped, labelled and checked.']}[r.kind];
   tell(ids,r,subject,[line,...(ask.note?['Note: '+ask.note]:[])]);
  }
  function tellBack(r,by,result){
@@ -50,7 +53,7 @@ export function createWork({db,now,need,fail,short,person,onShift,hashList,dropP
  const sweep=()=>{for(const {id} of db.all("SELECT id FROM work WHERE state='closed' AND changed<? LIMIT 50",now()-7*DAY)){letGo(id);db.all('DELETE FROM work WHERE id=?',id)}};
  const nameOf=id=>person(id)?.name??'Someone';
  const view=r=>({id:r.id,kind:r.kind,job:r.job,about:JSON.parse(r.about),ask:JSON.parse(r.ask),from:nameOf(r.sender),to:r.receiver?nameOf(r.receiver):null,by:r.taker?nameOf(r.taker):null,state:r.state,at:r.at});
- const mayTake=(p,r)=>dutiesOf(p).includes(KINDS[r.kind])&&(!r.receiver||r.receiver===p.id)&&!(r.kind==='qc'&&r.sender===p.id);
+ const mayTake=(p,r)=>dutiesOf(p).includes(KINDS[r.kind])&&(!r.receiver||r.receiver===p.id)&&!(r.kind==='qc'&&r.sender===p.id&&!checksOwn(p));
  const small=(v,max)=>{const text=JSON.stringify(v??{});need(v===undefined||v&&typeof v==='object'&&!Array.isArray(v),400,'That could not be read.');need(text.length<=max,413,'That is too much to send at once.');return text};
 
  const api={
@@ -58,9 +61,9 @@ export function createWork({db,now,need,fail,short,person,onShift,hashList,dropP
   async 'app/work/list'(b,{bearer}){
    const {d,p}=await onShift(bearer),watch=(Array.isArray(b.watch)?b.watch:[]).slice(0,200).map(String).filter(x=>ID.test(x));sweep();
    const open=db.all("SELECT * FROM work WHERE state='open' OR (state='taken' AND takerDevice=?) ORDER BY at",d.id);
-   return {todo:open.filter(r=>r.state==='taken'?r.taker===p.id:mayTake(p,r)&&!(r.kind==='job'&&r.device===d.id)).slice(0,200).map(view),
+   return {todo:open.filter(r=>r.state==='taken'?r.taker===p.id:mayTake(p,r)&&!(passes(r)&&r.device===d.id)).slice(0,200).map(view),
     watch:watch.map(id=>{const r=one('SELECT * FROM work WHERE id=?',id);return r?{...view(r),result:r.result?JSON.parse(r.result):null}:{id,state:'gone'}}),
-    people:team().filter(x=>x.id!==p.id),duties:dutiesOf(p),qc:needsQC(p)};
+    people:team().filter(x=>x.id!==p.id),duties:dutiesOf(p),qc:needsQC(p)||b.own===true&&checksOwn(p),elsewhere:!!one("SELECT id FROM devices WHERE person=? AND state='on' AND id<>? LIMIT 1",p.id,d.id)};
   },
   async 'app/work/send'(b,{bearer}){
    const {d,p}=await onShift(bearer),id=String(b.id??''),kind=String(b.kind),job=String(b.job??'');need(ID.test(id)&&Object.hasOwn(KINDS,kind)&&JOB.test(job),400,'That could not be read.');
@@ -69,8 +72,8 @@ export function createWork({db,now,need,fail,short,person,onShift,hashList,dropP
    const r=db.tx(()=>{
     const old=one('SELECT * FROM work WHERE id=?',id);if(old){need(old.device===d.id,403,'That could not be read.');return {sent:true}}
     const who=to?team().find(x=>x.id===to):null;
-    need(!to||who?.duties.includes(KINDS[kind]),409,(who?.name??'That person')+' isn’t set up for this. Choose someone else.');need(to!==p.id||kind!=='qc',409,'Someone else has to do the QC check.');
-    need(to||team().some(x=>(x.id!==p.id||kind==='paint'||kind==='ship')&&x.duties.includes(KINDS[kind])),409,'Nobody else is set up for this yet. An admin adds them on the admin website.');
+    need(!to||who?.duties.includes(KINDS[kind]),409,(who?.name??'That person')+' isn’t set up for this. Choose someone else.');need(to!==p.id||kind!=='qc'||checksOwn(p),409,'Someone else has to do the QC check.');
+    need(to||team().some(x=>(x.id!==p.id||kind!=='qc'||checksOwn(p))&&x.duties.includes(KINDS[kind])),409,'Nobody else is set up for this yet. An admin adds them on the admin website.');
     const missing=hold(id,pieces);if(missing)return {missing};
     db.all("INSERT INTO work(id,kind,job,sender,device,receiver,state,about,ask,pieces,at,changed) VALUES(?,?,?,?,?,?,'open',?,?,?,?,?)",id,kind,job,p.id,d.id,to||null,about,ask,JSON.stringify(b.state??[]),now(),now());return {sent:true,fresh:true};
    });
@@ -98,14 +101,14 @@ export function createWork({db,now,need,fail,short,person,onShift,hashList,dropP
     // Paint goes straight on to shipping, for the same job and the same iPad to hear about.
     if(r.kind==='paint'&&team().some(x=>x.duties.includes('shipping'))){next=r.id.slice(0,59)+'-ship';db.all("INSERT OR IGNORE INTO work(id,kind,job,sender,device,receiver,state,about,ask,pieces,at,changed) VALUES(?,'ship',?,?,?,NULL,'open',?,'{\"note\":\"\"}','[]',?,?)",next,r.job,r.sender,r.device,r.about,now(),now())}
     // A job that was passed on is finished here once the next iPad has it.
-    move(r.id,r.kind==='job'?'closed':'done',{result:JSON.stringify({...JSON.parse(result),by:p.name,at:now(),...(next&&{next})})});news=r;return {saved:true};
+    move(r.id,passes(r)?'closed':'done',{result:JSON.stringify({...JSON.parse(result),by:p.name,at:now(),...(next&&{next})})});news=r;return {saved:true};
    });
    if(news)tellBack(news,p.name,JSON.parse(result));if(next)tellNew(find(next));return answer;
   },
   async 'app/work/cancel'(b,{bearer}){
    const {d,p}=await onShift(bearer);
    return db.tx(()=>{const r=find(b.id);need(r.device===d.id||r.sender===p.id,403,'Only the person who sent it can take it back.');
-    need(r.state==='open'||r.state==='taken'&&r.kind!=='job',409,r.kind==='job'?nameOf(r.taker)+' already has this job. Ask them to send it back.':'That is already finished.',r.state);move(r.id,'closed');letGo(r.id);return {saved:true}});
+    need(r.state==='open'||r.state==='taken'&&!passes(r),409,passes(r)?nameOf(r.taker)+' already has this job. Ask them to send it back.':'That is already finished.',r.state);move(r.id,'closed');letGo(r.id);return {saved:true}});
   },
   /* The iPad has the answer, so the photos sent with it can go. */
   async 'app/work/close'(b,{bearer}){

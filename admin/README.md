@@ -53,7 +53,7 @@ Technicians do not get quotes, purchase orders or invoices. A file counts as one
 
 ## Who does what
 
-On the People page, tick what each person does: receiving, disassembly and assembly, bore inspections, QC checks, paint, shipping. That decides what reaches them in the app. Once anyone is ticked for QC checks, other people's disassembly reports wait for one. Work held by someone who is turned off goes back for anyone to pick up.
+On the People page, tick what each person does: coordinator, receiver, tech, machinist, QC, shop support (paint and shipping). That decides what reaches them in the app. Once anyone is ticked for QC checks, other people's disassembly reports wait for one. Work held by someone who is turned off goes back for anyone to pick up.
 
 A job that is sent is a frozen copy, picked up by one person. Finished work is cleared after a week (`work.mjs`).
 

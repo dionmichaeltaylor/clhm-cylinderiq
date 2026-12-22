@@ -2,7 +2,9 @@
 const $=s=>document.querySelector(s),esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''),unb64=t=>Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
 const ROLES={technician:['Technician','Uses the app: inspections, assembly, QC sign-off and reports.'],admin:['Admin','Everything above, plus this site: adding techs and changing shop settings.'],owner:['Owner','Everything, including adding admins and other owners.']};
-const DUTIES={receiving:['Receiving','Opens jobs, takes the first photos and sends them to a tech'],disassembly:['Disassembly and assembly','The inspection and the rebuild'],bore:['Bore inspection','Gets the bores a tech asks to have measured'],qc:['QC check','Looks over a disassembly before it can be submitted'],paint:['Paint','Gets jobs that passed assembly, with the colour to use'],shipping:['Shipping','Checks the wrap and the sticker before it goes']};
+const DUTIES={open:['Coordinator','Opens jobs. They go to the receiver by themselves'],receiving:['Receiver','Photos, ports and what they notice, then on to a tech'],disassembly:['Tech','Disassembly and assembly'],bore:['Machinist','Gets the bores a tech asks to have measured'],qc:['QC','Looks over a disassembly before it can be submitted'],support:['Shop support','Paint and the shipping check']};
+// Shop support covers both paint and shipping.
+const jobRoles=list=>[...new Set(list.map(k=>k==='paint'||k==='shipping'?'support':k))].filter(k=>DUTIES[k]);
 const SECTIONS=['Job & equipment (start of job)','Receiving','Wash & prep','Disassembly','Rod inspection','Tube inspection','Head / gland','Piston inspection','Critical dimensions','Parts & repairs'];
 const LIMITS=[['eyeOval','Rod-eye and tube-eye bore, X to Y difference','mm'],['bearingOval','Bearing ID, X to Y difference','mm'],['tubeOval','Tube bore, X to Y difference','mm'],['headOval','Gland rod bore, X to Y difference','mm'],['pistonOval','Piston OD, X to Y difference','mm'],['rodGap','Rod to gland clearance','mm'],['pistonGap','Piston to tube clearance','mm'],['rodRa','Rod surface roughness','µm'],['tubeRa','Tube surface roughness','µm'],['torque','Torque difference from specified','%']];
 let all=null,tab='people',busy=false;
@@ -67,12 +69,12 @@ const pages={
  history:()=>historyPage(),
  monday:()=>mondayPage(),
  people(){
-  const row=p=>'<div class="person'+(p.active?'':' off')+'"><div><h3>'+esc(p.name)+(p.id===all.me.id?' <small>(you)</small>':'')+'</h3><span class="role">'+ROLES[p.role][0]+(p.active?'':' · turned off')+'</span>'+(p.active?'<small class="does">'+esc(p.duties.map(k=>DUTIES[k][0]).join(' · ')||'No jobs chosen')+(p.email?'<br>Alerts go to '+esc(p.email):'')+'</small>':'')+'</div><div>'+
+  const row=p=>'<div class="person'+(p.active?'':' off')+'"><div><h3>'+esc(p.name)+(p.id===all.me.id?' <small>(you)</small>':'')+'</h3><span class="role">'+ROLES[p.role][0]+(p.active?'':' · turned off')+'</span>'+(p.active?'<small class="does">'+esc(jobRoles(p.duties).map(k=>DUTIES[k][0]).join(' · ')||'No jobs chosen')+(p.email?'<br>Alerts go to '+esc(p.email):'')+'</small>':'')+'</div><div>'+
    (!p.active?'<small>Every iPad they used is locked. Saved jobs stay on it.</small>':(p.devices.length?p.devices.map(d=>'<div class="pad"><span>'+esc(d.name)+'<small>'+(d.state==='off'?'Turned off':'Last seen '+ago(d.seen)+(d.build?' · build '+esc(d.build):''))+'</small></span>'+(p.editable||p.id===all.me.id?btn('Change','device','link',d.id):'')+'</div>').join(''):'<small>No iPad connected yet.</small>'))+'</div><div class="row">'+
    (p.active&&(p.editable||p.id===all.me.id)?btn('Connect iPad','qr',p.devices.length?'':'primary',p.id):'')+(p.editable?btn('Edit','edit','',p.id):'')+'</div></div>';
   const on=all.people.filter(p=>p.active),off=all.people.filter(p=>!p.active);
   const qc=on.filter(p=>p.duties.includes('qc'));
-  return '<div class="head"><div><h1>People</h1><p>Who can use the app, and what they do in it.</p></div>'+btn('Add person','add','primary')+'</div><p class="muted">'+(qc.length?'A disassembly can’t be submitted until '+esc(qc.map(p=>p.name).join(' or '))+' does the QC check. Nobody checks their own.':'No one does QC checks yet, so a disassembly goes straight out when the tech submits it. To turn checks on, edit a person and tick QC check.')+'</p><section class="card">'+on.map(row).join('')+'</section>'+(off.length?'<details><summary>'+off.length+' turned off</summary><section class="card">'+off.map(row).join('')+'</section></details>':'');
+  return '<div class="head"><div><h1>People</h1><p>Who can use the app, and what they do in it.</p></div>'+btn('Add person','add','primary')+'</div><p class="muted">'+(qc.length?'A disassembly can’t be submitted until '+esc(qc.map(p=>p.name).join(' or '))+' does the QC check. Nobody checks their own'+(all.settings.testing?', except admins and owners while handoff testing is on':'')+'.':'No one does QC checks yet, so a disassembly goes straight out when the tech submits it. To turn checks on, edit a person and tick QC.')+'</p><section class="card testing"><h2>Handoff testing is '+(all.settings.testing?'on':'off')+'</h2><p class="muted">'+(all.settings.testing?'Admins and owners can do their own QC check, so one person can run a whole job. Turn it off before the shop starts using the app.':'Turn this on to run a whole job by yourself. It lets admins and owners do their own QC check.')+'</p>'+btn(all.settings.testing?'Turn off':'Turn on','testing',all.settings.testing?'primary':'')+'</section><section class="card">'+on.map(row).join('')+'</section>'+(off.length?'<details><summary>'+off.length+' turned off</summary><section class="card">'+off.map(row).join('')+'</section></details>':'');
  },
  settings(){
   const s=all.settings,l=s.limits??{};
@@ -108,9 +110,9 @@ const saveSender=async untested=>{
 const inches=(v,u)=>u==='mm'&&Number(v)>0?'= '+Number((v/25.4).toFixed(4))+' in':'';
 const personOf=id=>all.people.find(p=>p.id===id);
 const rolePicker=chosen=>'<div class="roles" role="group" aria-label="What they can do">'+Object.entries(ROLES).filter(([k])=>all.me.role==='owner'||!['admin','owner'].includes(k)).map(([k,[n,t]])=>'<button type="button" data-do="role" data-id="'+k+'" aria-pressed="'+(k===chosen)+'"><b>'+n+'</b><small>'+t+'</small></button>').join('')+'</div>';
-const dutyPicker=on=>'<fieldset class="duties"><legend>What they do in the app</legend>'+Object.entries(DUTIES).map(([k,[n,t]])=>'<label><input type="checkbox" data-duty="'+k+'"'+(on.includes(k)?' checked':'')+'><span><b>'+n+'</b><small>'+t+'</small></span></label>').join('')+'</fieldset>';
+const dutyPicker=on=>'<fieldset class="duties"><legend>Their job in the shop</legend><p class="muted">Tick as many as you like. '+btn('Tick them all','allduties','link')+'</p>'+Object.entries(DUTIES).map(([k,[n,t]])=>'<label><input type="checkbox" data-duty="'+k+'"'+(jobRoles(on).includes(k)?' checked':'')+'><span><b>'+n+'</b><small>'+t+'</small></span></label>').join('')+'</fieldset>';
 const alertBox=(email='')=>'<div class="field"><label for="p-email">Email for alerts <small>(optional)</small></label><input id="p-email" type="email" maxlength="254" value="'+esc(email)+'" autocomplete="off" autocapitalize="none"><small>'+(all.sender?'They get an email the moment work is waiting for them.':'These start once you set the sending email under Shop settings.')+'</small></div>';
-const dutiesChosen=()=>[...box.querySelectorAll('[data-duty]:checked')].map(x=>x.dataset.duty);
+const dutiesChosen=()=>[...box.querySelectorAll('[data-duty]:checked')].flatMap(x=>x.dataset.duty==='support'?['paint','shipping']:[x.dataset.duty]);
 const roleChosen=()=>box.querySelector('[data-do=role][aria-pressed=true]')?.dataset.id;
 const saveSetting=async(key,value)=>{await call('settings',{key,value,version:all.versions[key]});await refresh();toast('Saved')};
 
@@ -124,6 +126,8 @@ const doing={
  ...pastDoing,
  ...mondayDoing,
  closebox(){closeBox()},
+ async testing(){await saveSetting('testing',!all.settings.testing)},
+ allduties(){for(const x of box.querySelectorAll('[data-duty]'))x.checked=true},
  copycodes(){navigator.clipboard.writeText(showCodes.text).then(()=>toast('Copied'),()=>toast('Couldn’t copy. Use Download.'))},
  savecodes(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([showCodes.text],{type:'text/plain'}));a.download='carol-lake-recovery-codes.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)},
  role(id,el){for(const b of box.querySelectorAll('[data-do=role]'))b.setAttribute('aria-pressed',b===el)},

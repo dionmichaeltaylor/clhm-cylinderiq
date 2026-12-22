@@ -47,6 +47,16 @@ const qc={id:'work-qc-00001',kind:'qc',job:'58123-01',state:[h]};await ok(pad('s
 await ok(pad('lee','work/open',{id:qc.id}));await ok(pad('sam','work/cancel',{id:qc.id}));assert.match((await bad(pad('lee','work/done',{id:qc.id,result:{ok:true}}),409)).error,/taken back/);
 await bad(pad('lee','work/send',{...qc,id:'work-qc-00002'}),409);await bad(pad('lee','work/send',{...qc,id:'work-qc-00003',to:'lee'}),409);
 
+// A coordinator's new job goes to the receivers. With testing on, an admin or owner can check their own, and take their own bore.
+await ok(site('people/update',{id:'mac',duties:['bore','receiving']}));const fresh={...job,id:'work-recv-0001',kind:'receive',job:'58130-01'};await ok(pad('coord','work/send',fresh));
+assert.deepEqual([await todo('mac'),await todo('sam')],[[fresh.id],[]]);await ok(pad('mac','work/open',{id:fresh.id}));await ok(pad('mac','work/done',{id:fresh.id}));assert.equal((await ok(pad('coord','work/list',{watch:[fresh.id]}))).watch[0].state,'closed');await ok(site('people/update',{id:'mac',duties:['bore']}));
+await ok(site('people/update',{id:'dion',duties:['open','receiving','disassembly','bore','qc','paint','shipping']}));
+await ok(site('people/update',{id:'lee',duties:['bore']}));await bad(pad('dion','work/send',{...qc,id:'work-self-qc0'}),409);assert.equal((await ok(pad('dion','work/list',{own:true}))).qc,false);await bad(site('settings',{key:'testing',value:'yes',version:0}),400);await ok(site('settings',{key:'testing',value:true,version:0}));
+for(const x of [{...qc,id:'work-self-qc1'},{...bore,to:'',id:'work-self-bo1'}]){await ok(pad('dion','work/send',x));assert((await todo('dion')).includes(x.id));await ok(pad('dion','work/open',{id:x.id}));await ok(pad('dion','work/done',{id:x.id,result:{ok:true}}));await ok(pad('dion','work/close',{id:x.id}))}
+const solo=await ok(pad('dion','work/list',{own:true}));assert.deepEqual([solo.qc,solo.elsewhere],[true,false]);assert.equal((await ok(pad('dion','work/list'))).qc,false,'an older app is not left waiting for a check it cannot send');
+await ok(site('people/update',{id:'sam',duties:['disassembly','qc']}));await bad(pad('sam','work/send',{...qc,id:'work-self-qc2',to:'sam'}),409);assert.equal((await ok(pad('sam','work/list',{own:true}))).qc,true,'dion can check it');db.all("UPDATE people SET role='admin' WHERE id='sam'");await ok(pad('sam','work/send',{...qc,id:'work-self-qc3'}));assert((await todo('sam')).includes('work-self-qc3'));await ok(pad('sam','work/cancel',{id:'work-self-qc3'}));db.all("UPDATE people SET role='technician' WHERE id='sam'");
+await ok(site('people/update',{id:'sam',duties:['disassembly']}));await ok(site('people/update',{id:'lee',duties:['disassembly','qc']}));await ok(site('settings',{key:'testing',value:false,version:1}));
+
 // Turning someone off frees what they were holding.
 const b2={...bore,id:'work-bore-002'};await ok(pad('sam','work/send',b2));await ok(pad('mac','work/open',{id:b2.id}));await ok(site('people/update',{id:'mac',active:false}));await bad(pad('mac','work/list'),401);
 await ok(site('people/update',{id:'dion',duties:['receiving','disassembly','bore','qc']}));assert.deepEqual(await todo('dion'),[b2.id]);
@@ -78,4 +88,4 @@ await ok(site('settings',{key:'paint',value:[{brand:'Hitachi',colour:'Hitachi or
 
 // Photos stay while anything needs them, and go a week after it is finished.
 const pieces=()=>db.all('SELECT COUNT(*) AS n FROM pieces')[0].n;assert.equal(pieces(),2);clock+=8*86400000;await ok(pad('sam','work/list'));assert.equal(pieces(),0);
-console.log('PASS: work is passed to one person at a time, answers come back, and nobody checks their own.');
+console.log('PASS: work is passed to one person at a time, answers come back, and nobody checks their own unless handoff testing is on.');

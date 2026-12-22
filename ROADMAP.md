@@ -46,6 +46,8 @@ People are alerted when something reaches them: by email from the admin site str
 
 Practice job 91396-01 runs all of this on one device, already filled in.
 
+Receiving is the first page and starts every job. Roles on the People page: Coordinator (opens jobs, which go to the receiver by themselves), Receiver, Tech, Machinist, QC and Shop support (paint and shipping). One person can have any number of them. **Handoff testing** on the People page lets admins and owners do their own QC check; turn it off before the shop starts.
+
 Receiving asks only for photos, whether the ports came in plugged, what we plugged them with, the cylinder's colour and any observations. The plugs go on the parts list for the quote.
 
 Next: real push notifications once there is an Apple developer account.

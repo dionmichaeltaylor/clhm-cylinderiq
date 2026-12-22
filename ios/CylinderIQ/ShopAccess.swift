@@ -59,7 +59,7 @@ struct ShopNews: Decodable {
     /// One alert for each new thing to do and each answer.
     var alerts: [Alert] {
         todo.filter { $0.state == "open" }.compactMap { item in
-            guard let job = item.job, let title = ["job": "Ready for disassembly", "bore": "Bore inspection needed", "qc": "QC check needed", "paint": "Ready for paint", "ship": "Ready for the shipping check"][item.kind ?? ""] else { return nil }
+            guard let job = item.job, let title = ["receive": "New job to receive", "job": "Ready for disassembly", "bore": "Bore inspection needed", "qc": "QC check needed", "paint": "Ready for paint", "ship": "Ready for the shipping check"][item.kind ?? ""] else { return nil }
             return Alert(id: item.id, title: title, text: "Job \(job)" + (item.from.map { ", from \($0)" } ?? ""))
         } + watch.filter { $0.state == "done" }.compactMap { item in
             guard let job = item.job, let kind = item.kind, kind == "bore" || kind == "qc" else { return nil }

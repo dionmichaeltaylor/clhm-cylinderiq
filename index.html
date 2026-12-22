@@ -397,7 +397,7 @@ function renderStart(){
 function identityCard(){return '<h2>Job '+sampleJob.job+' · '+sampleJob.cyl+' cylinder</h2><p>'+sampleJob.customer+' · '+sampleJob.unit+'</p><p>'+sampleJob.brand+'<br>Serial: '+sampleJob.serial+'</p>'}
 function startDraft(prefill){
  if(hasDraft()){banner='An inspection is already open. Resume it or start a different job from the submitted report.';view='form';review=locked()||!!data.editing;return}
- const t=data.template, sound=data.sound, roster=data.mailRoster;data=blank();data.localID=newLocalID();data.template=t;data.sound=sound;data.mailRoster=roster;data.draftTemplate=snapshot(blueprint());data.values={...prefill};go(0);banner=prefill.customer?'Job and cylinder details carried in from the sample tag.':'Unlinked draft. Confirm the job before filing to Monday.';
+ const t=data.template, sound=data.sound, roster=data.mailRoster;data=blank();data.localID=newLocalID();data.template=t;data.sound=sound;data.mailRoster=roster;data.draftTemplate=snapshot(blueprint());data.values={...prefill};go(stepOrder()[0]);banner=prefill.customer?'Job and cylinder details carried in from the sample tag.':'Unlinked draft. Confirm the job before filing to Monday.';
 }
 function renderHome(){
  if(shopTest()){renderShop();return}
@@ -1059,7 +1059,7 @@ function extraFieldUI(){
 }
 
 function drawRail(){
- $('rail').innerHTML='<div class="intro"><div class="overline">'+(receivingOnly()?'Receiving':'Disassembly workflow')+'</div><small>E2 '+esc(data.values.job||'Not assigned')+'</small></div>'+steps.slice(0,stepCount()).map((s,i)=>btn('<span>'+String(i+1).padStart(2,'0')+'</span>'+esc(s[0])+'<span class="mark">'+navMark(!missing(i).length,sectionPhotos(i))+'</span>','go:'+i,!review&&index===i?'active':'')).join('')+(receivingOnly()?btn('<span>→</span>Send to a tech','send:'+data.values.job):btn('<span>12</span>Review & submit','review',review?'active':''));
+ $('rail').innerHTML='<div class="intro"><div class="overline">'+(receivingOnly()?'Receiving':'Disassembly workflow')+'</div><small>E2 '+esc(data.values.job||'Not assigned')+'</small></div>'+shownSteps().map(i=>btn('<span>'+stepAt(i)+'</span>'+esc(steps[i][0])+'<span class="mark">'+navMark(!missing(i).length,sectionPhotos(i))+'</span>','go:'+i,!review&&index===i?'active':'')).join('')+(receivingOnly()?btn('<span>→</span>'+receivingEnd(),'recvEnd'):btn('<span>12</span>Review & submit','review',review?'active':''));
 }
 /* A long list is grouped by section. The last few are listed one by one. */
 function reviewGaps(issues){
@@ -1080,12 +1080,12 @@ function render(){
  if(['manual','scan','tag'].includes(view)){renderStart();return}
  const issues=allIssues(), current=data.revisions.at(-1), rev=data.revisions.length+(locked()?0:1);
  drawRail();
- $('compact').innerHTML='<label for="stepPicker">Inspection progress · '+steps.filter((_,i)=>i<stepCount()&&!missing(i).length).length+' of '+stepCount()+' sections complete</label><select id="stepPicker">'+steps.slice(0,stepCount()).map((s,i)=>'<option value="'+i+'" '+(!review&&index===i?'selected':'')+'>'+String(i+1).padStart(2,'0')+' · '+esc(s[0])+(missing(i).length?'':' ✓')+'</option>').join('')+(receivingOnly()?'':'<option value="review" '+(review?'selected':'')+'>Review & submit</option>')+'</select>';
+ $('compact').innerHTML='<label for="stepPicker">Inspection progress · '+shownSteps().filter(i=>!missing(i).length).length+' of '+stepCount()+' sections complete</label><select id="stepPicker">'+shownSteps().map(i=>'<option value="'+i+'" '+(!review&&index===i?'selected':'')+'>'+stepAt(i)+' · '+esc(steps[i][0])+(missing(i).length?'':' ✓')+'</option>').join('')+(receivingOnly()?'':'<option value="review" '+(review?'selected':'')+'>Review & submit</option>')+'</select>';
  const heading=(t,d)=>'<div class="heading"><div><div class="overline">Hydraulic cylinder · '+(receivingOnly()?'Receiving':'Disassembly')+'</div><h1>'+t+'</h1><p class="muted">'+d+'</p></div><span class="tag">'+(locked()?'Revision '+rev+' · submitted':persistent?'Draft saved locally':'Draft in this tab')+'</span></div>';
  const top='<div class="actions">'+(shopTest()?(locked()?btn('Return to queue','shopReturn','link'):data.editing?btn('Job queue','home','link')+btn('Cancel correction','cancelEdit','link'):btn('Save and close','shopPark','link')):btn('Job workspace','home','link')+(insideApp()?(locked()?btn('Start a different job','newJob','link'):btn('Discard draft','reset','link')):btn('Load sample inspection','sampleAll','link',locked()||data.revisions.length>0)+btn('Reset demo','reset','link')))+'</div>';
  if(!review){
  const s=steps[index];
- $('main').innerHTML=heading(esc(s[0]),esc(s[1]))+(banner?'<div class="notice" role="status">'+esc(banner)+'</div>':'')+'<div class="workspace stacked">'+(locked()?'':'<div id="watch">'+watchUI(index)+'</div>')+'<section class="card"><h2>'+(index===9?'Parts list':'Inspection details')+'</h2>'+(index===9?partsView():'<div class="pair'+(index===0?' level':'')+'">'+s[2].filter(f=>!RETIRED.has(f.id)||locked()&&data.values[f.id]).map(f=>(f.id===NDT[index]?.fields[0]?'<h3 class="wide">NDT results</h3>':'')+input(f)+(f.id==='plugs'?'<div id="plugs">'+plugsUI()+'</div>'+input(colourField):'')+(f.id==='unit'?'<div id="machine" class="wide">'+machineUI()+'</div>':'')).join('')+(index===3?sealsView():'')+(index===10?extraFieldUI():'')+'</div>')+(locked()?'':'<div id="checks">'+checkNotes(checksHere())+'</div>')+'</section>'+boreUI(index)+(index===0&&!locked()?'<div id="history">'+(lastPast=historyUI())+'</div>':'')+'<section class="card"><div class="photoHead"><h2>Photos & video</h2>'+photoCount(sectionPhotos(index))+'</div><small>'+(sampleRecord(data)?'Practice job. Use practice photos only. ':'')+'Photos and notes appear in the report.</small>'+'<div class="gallery">'+evidence(index)+'</div></section><aside class="card" id="comparison">'+comparison(index)+'</aside></div>'+(index===0&&!shopTest()?previousJob():'')+historyFlags(index)+'<p class="left" id="left" role="status">'+leftHere()+'</p><div class="actions">'+btn('Back','back','link',index===0)+(index===1&&!receivingOnly()&&canSendOpen()?btn('Send to a tech','send:'+data.values.job):'')+btn(index===10?'Review inspection':receivingOnly()&&index===1?'Send to a tech':'Next section','next','primary')+'</div>'+top;return
+ $('main').innerHTML=heading(esc(s[0]),esc(s[1]))+(banner?'<div class="notice" role="status">'+esc(banner)+'</div>':'')+'<div class="workspace stacked">'+(locked()?'':'<div id="watch">'+watchUI(index)+'</div>')+'<section class="card"><h2>'+(index===9?'Parts list':'Inspection details')+'</h2>'+(index===9?partsView():'<div class="pair'+(index===0?' level':'')+'">'+s[2].filter(f=>!RETIRED.has(f.id)||locked()&&data.values[f.id]).map(f=>(f.id===NDT[index]?.fields[0]?'<h3 class="wide">NDT results</h3>':'')+input(f)+(f.id==='plugs'?'<div id="plugs">'+plugsUI()+'</div>'+input(colourField):'')+(f.id==='unit'?'<div id="machine" class="wide">'+machineUI()+'</div>':'')).join('')+(index===3?sealsView():'')+(index===10?extraFieldUI():'')+'</div>')+(locked()?'':'<div id="checks">'+checkNotes(checksHere())+'</div>')+'</section>'+boreUI(index)+(index===0&&!locked()?'<div id="history">'+(lastPast=historyUI())+'</div>':'')+'<section class="card"><div class="photoHead"><h2>Photos & video</h2>'+photoCount(sectionPhotos(index))+'</div><small>'+(sampleRecord(data)?'Practice job. Use practice photos only. ':'')+'Photos and notes appear in the report.</small>'+'<div class="gallery">'+evidence(index)+'</div></section><aside class="card" id="comparison">'+comparison(index)+'</aside></div>'+(index===0&&!shopTest()?previousJob():'')+historyFlags(index)+'<p class="left" id="left" role="status">'+leftHere()+'</p><div class="actions">'+btn('Back','back','link',index===stepOrder()[0])+(index===1&&!receivingOnly()&&canSendOpen()?btn('Send to a tech','send:'+data.values.job):'')+btn(index===10?'Review inspection':receivingOnly()&&index===0?receivingEnd():'Next section','next','primary')+'</div>'+top;return
  }
  let core=locked()?'<h2>Revision '+current.rev+' recorded</h2><p>Submitted. This revision is read-only.</p>'+(insideApp()?btn('Save PDF to Files','exportDis','primary')+' '+btn('Edit & resubmit','edit','link'):btn('Edit & resubmit','edit','primary')+' '+btn('Print disassembly report','print','link'))+(canShare()?btn('Share disassembly PDF','shareDis','link'):'')+assemblyHandoffUI()+scopeView(current):('<h2>'+(issues.length&&issues.every(x=>x.id==='bore')?'Your part is done':issues.length?issues.length+(issues.length===1?' thing':' things')+' left to fill in':'Ready to '+(data.editing?'resubmit':'submit'))+'</h2>'+(data.editing?'<label for="reason" class="label">What changed?</label><textarea id="reason" data-reason>'+esc(data.reason)+'</textarea>':'')+(issues.length?(issues.every(x=>x.id==='bore')?'<p>Only the bore inspection is still out. You’ll be told when it’s back, and you can work on other jobs until then.</p>':'')+'<div class="issues">'+reviewGaps(issues)+'</div>':qcNeeded()?qcUI():'<p>All required fields and evidence are present. Technician sign-off only. This is not a QC or release check.</p>'));
  $('main').innerHTML=heading('Review & submit',esc(data.values.customer||'Demo job')+' · E2 '+esc(data.values.job||'00000')+(data.editing?' · Corrected revision '+rev:''))+(banner?'<div class="notice" role="status">'+esc(banner)+'</div>':'')+'<div class="workspace"><section class="card">'+core+(!locked()?assistantCard(shopChecks()):'')+'</section><aside class="card">'+(shopTest()?shopReportQueue():'<h2>Report filing (simulated)</h2><p>Monday.com · matching job’s Files section</p><p>Internal email on submit: <b>Not connected</b></p>'+(locked()?'<p>Monday: <b>'+esc(current.monday)+'</b></p>'+(current.monday==='Needs job match'?'<p>The report is saved in this demo. Filing waits for a verified job match.</p>'+(isDemo(current.record.values)?btn('Simulate verified match & retry','retry','link'):''):''):'<label><input type="checkbox" id="hold" '+(hold?'checked':'')+'> Simulate a missing Monday match</label>'))+'<h2>Revision history</h2><ol class="history">'+data.revisions.map(x=>'<li><strong>Rev '+x.rev+'</strong> · '+(x===current?'Latest submitted':'Superseded')+'<br><small>'+esc(x.reason)+'</small></li>').join('')+'</ol></aside></div><div class="actions">'+btn('Back to inspection','go:10','link')+(locked()||qcNeeded()&&!issues.length&&!qcPassed()?'':btn(insideApp()?(data.editing?'Resubmit & Save PDF':'Submit & Save PDF'):(data.editing?'Resubmit revision '+rev:'Submit inspection'),'submit','primary',!!issues.length))+'</div>'+top;
@@ -1096,6 +1096,9 @@ function sample(){
 }
 const canSendOpen=()=>{const row=shopTest()&&shopRow(data.values.job);return !!row&&canSend(row)};
 const scrollTop=()=>{if(typeof window.scrollTo==='function')window.scrollTo(0,0)};
+/* On a shop job the first page is Receiving, then the job details. The report keeps its own order. */
+const RECEIVING_FIRST=[1,0,...steps.map((_,i)=>i).slice(2)];
+const stepOrder=()=>shopTest()?RECEIVING_FIRST:steps.map((_,i)=>i),shownSteps=()=>stepOrder().slice(0,stepCount()),stepAt=i=>String(stepOrder().indexOf(i)+1).padStart(2,'0');
 const go=i=>{index=i;review=false;view='form';banner='';scrollTop()};
 function disassemblyHTML(x){
  const d=x.record;
@@ -1869,9 +1872,9 @@ function placeFor({row,data:work}){
 }
 function placeCopy({row,data:work},job,from=null){
  if(hasDraft())throw Error('Another job was opened. Try again.');
- const before=localStorage.getItem(SHOP),old=localStorage.getItem(draftKey(job)),{away,waits,from:earlier,...plain}=row,next={...plain,job,...(from&&{from,changedAt:new Date().toISOString()})};
+ const before=localStorage.getItem(SHOP),old=localStorage.getItem(draftKey(job)),{away,waits,recv,from:earlier,...plain}=row,next={...plain,job,...(from&&{from,changedAt:new Date().toISOString()})};
  // This device draws the reports again from the job itself. They are saved here and not emailed twice.
- if(work){work.values.job=job;work.archived={};delete work.sound}
+ if(work){work.values.job=job;work.archived={};delete work.sound;if(from)delete work.receiving}
  const submitted=work&&work.revisions.length&&!work.editing,full=()=>{if(before===null)localStorage.removeItem(SHOP);else localStorage.setItem(SHOP,before);if(old===null)localStorage.removeItem(draftKey(job));else localStorage.setItem(draftKey(job),old);throw Error('There is not enough space on this device for that job.')};
  try{if(work&&!submitted)localStorage.setItem(draftKey(job),pack({data:work,index:0}));else localStorage.removeItem(draftKey(job))}catch{full()}
  if(!saveShop([next,...readShop().filter(v=>v.job!==job)]))full();
@@ -1904,10 +1907,15 @@ const workOn=()=>canBackup()&&!!shopAccess;
 const work=()=>workOn()&&workInfo?.me===shopAccess.person.id?workInfo:null;
 const duties=()=>work()?.duties??shopAccess?.person.duties??USUAL_DUTIES;
 const does=k=>!workOn()||duties().includes(k);
+/* A coordinator opens jobs. Receivers can too, for when nobody is at the desk. */
+const opens=()=>does('open')||does('receiving');
+const ROLES={open:'Coordinator',receiving:'Receiver',disassembly:'Tech',bore:'Machinist',qc:'QC',paint:'Shop support',shipping:'Shop support'};
+const myRoles=()=>[...new Set(Object.keys(ROLES).filter(k=>duties().includes(k)).map(k=>ROLES[k]))];
 const others=k=>(work()?.people??[]).filter(p=>p.duties.includes(k));
 const qcNeeded=()=>workOn()&&(work()?.qc??shopAccess.qc)===true;
 /* Someone who only receives sees the first two steps, then sends the job on. */
-const receivingOnly=()=>workOn()&&!does('disassembly')&&!locked()&&!data.editing;
+const receivingOnly=()=>workOn()&&(!does('disassembly')||!!data.receiving&&opens())&&!locked()&&!data.editing;
+const receivingEnd=()=>does('disassembly')?'Finish receiving':'Send to a tech';
 const stepCount=()=>receivingOnly()?2:steps.length;
 const dateOf=t=>new Date(t).toLocaleDateString('en-CA',{day:'numeric',month:'short',year:'numeric'});
 const aboutOf=(row,d)=>Object.fromEntries(['customer','unit','serial','brand','cyl'].map(k=>[k,String(d?.values[k]??row?.[k]??'')]).concat([['stage',row?.stage??'']]));
@@ -1942,12 +1950,12 @@ function boreHint(k,d=data){
 }
 /* Ticking the box is the whole job: it goes to every machinist at once, and unticking takes it back. */
 function boreRows(i){
- const staff=others('bore'),queued=savedWork(WORK_OUT).map(x=>x.id);
+ const staff=others('bore'),mine=workOn()&&does('bore'),queued=savedWork(WORK_OUT).map(x=>x.id);
  return boresIn(i).map(k=>{
   const out=boreOut(k),done=boreList().filter(b=>b.back&&b.bores.includes(k)).at(-1),name=BORES[k].name,hint=out||done?'':boreHint(k);
   if(done&&!out)return '<p class="branchDone"><b>✓ '+name+'</b><span>Measured by '+esc(done.by)+', '+dateOf(done.at)+(done.note?'<br>'+esc(done.note):'')+'</span></p>';
-  if(!out&&!staff.length)return '';
-  return '<label class="branchTick'+(out?' on':hint?' hinted':'')+'"><input type="checkbox" data-borepick="'+k+'"'+(out?' checked':'')+'><span><b>'+name+'</b><small>'+(out?(queued.includes(out.id)?'Sends as soon as there’s a connection.':out.by?'With '+esc(out.by)+'.':'Sent to the machinist.')+' Carry on with the rest, the readings fill in here.':hint?esc(hint)+' Worth having it measured?':'Tick to send it to the machinist')+'</small></span></label>';
+  if(!out&&!staff.length&&!mine)return '';
+  return '<label class="branchTick'+(out?' on':hint?' hinted':'')+'"><input type="checkbox" data-borepick="'+k+'"'+(out?' checked':'')+'><span><b>'+name+'</b><small>'+(out?(queued.includes(out.id)?'Sends as soon as there’s a connection.':out.by?'With '+esc(out.by)+'.':(mine?'Waiting under Your jobs on the Shop overview.':'Sent to the machinist.'))+' Carry on with the rest, the readings fill in here.':hint?esc(hint)+' Worth having it measured?':'Tick to send it to the machinist')+'</small></span></label>';
  }).join('');
 }
 function boreUI(i){
@@ -1964,7 +1972,7 @@ function qcUI(){
  if(qcPassed())return '<p class="branchDone"><b>✓ QC check done</b><span>'+esc(q.by)+', '+dateOf(q.at)+(q.note?'<br>'+esc(q.note):'')+'</span></p>';
  if(q?.state==='out')return '<p class="branchOut"><b>'+(changed?'You changed something since you sent it':'Waiting for the QC check')+'</b><span>'+(changed?'Take it back and send it again, so they check the right version.':''+(q.by?'With '+esc(q.by):'Sent')+'. You can submit once it’s approved. You can open other jobs meanwhile.')+'</span>'+btn('Take it back','qcBack','link')+'</p>';
  return (q?.state==='back'?'<div class="notice"><b>'+esc(q.by)+' sent it back:</b> '+esc(q.note||'Have another look.')+'</div>':q?.state==='ok'?'<p>Something changed since '+esc(q.by)+' checked it, so it needs another look.</p>':'<p>Everything is filled in. It needs a QC check before it can be submitted.</p>')+
-  (staff.length?sendTo('qcSend',staff,'Send for its QC check'):'<p>Connect to the internet to send it for its QC check.</p>');
+  (staff.length||work()?.qc?sendTo('qcSend',staff,'Send for its QC check'):'<p>Connect to the internet to send it for its QC check.</p>');
 }
 /* Only finished work is written into the report. */
 function reportWork(w){
@@ -1978,7 +1986,7 @@ const qcFacts=w=>w?.qc?[{label:'Disassembly QC check',value:w.qc.by+', '+dateOf(
 async function sendWork(kind,job,{about,ask,copy}){
  const id=newLocalID();
  try{await sendCopy(copy,job,(state,files)=>askBackup('work/send',{id,kind,job,about,ask,state,files}),t=>tellBusy('Sending… '+t));return id}
- catch(e){if(e.code==='offline')keepLost([...readLost(),{id,job:kind==='job'?job:''}]);throw e}
+ catch(e){if(e.code==='offline')keepLost([...readLost(),{id,job:['job','receive'].includes(kind)?job:''}]);throw e}
 }
 const tellBusy=t=>{banner=t;const n=document.querySelector?.('#main .notice[role="status"]');if(n)n.textContent=t;else render()};
 async function busyWith(text,run){
@@ -2014,25 +2022,43 @@ function qcSend(){
  });
 }
 /* A whole job. The copy here stays, marked as passed on, and can't be changed while someone else has it. */
-const canSend=row=>workOn()&&!row.away&&!row.waits&&['intake','disassembly'].includes(row.stage)&&!openWork(row.job)?.revisions.length&&others('disassembly').length>0;
+const canSend=row=>workOn()&&!row.away&&!row.waits&&['intake','disassembly'].includes(row.stage)&&!openWork(row.job)?.revisions.length&&(others('disassembly').length>0||does('disassembly')&&!!work()?.elsewhere);
+// Where receiving ends. Someone who is also a tech can carry straight on.
+function finishReceiving(){
+ if(canSendOpen()){sendFor=data.values.job;view='shopSend';scrollTop()}
+ else if(does('disassembly'))startTeardown();
+ else banner='Nobody is set up as a tech yet. An admin adds them on the admin website.';
+}
+function startTeardown(){
+ const left=missing(0).length+missing(1).length;delete data.receiving;updateRow(data.values.job,x=>{delete x.recv});go(2);
+ banner='Receiving is done'+(left?', with '+left+(left===1?' thing':' things')+' still blank':'')+'. This is the tech’s part.';
+}
 const sendPage=()=>{const row=shopRow(sendFor),left=receivingOnly()&&data.values.job===sendFor?missing(0).concat(missing(1)):[];
  return '<h1>Send job '+esc(sendFor)+'</h1><p>'+esc(cylType(row?.cyl))+' cylinder · '+esc(row?.customer)+' · '+esc(row?.unit)+'</p><section class="card">'+(left.length?'<p>'+left.length+(left.length===1?' thing is':' things are')+' still blank. The tech can fill '+(left.length===1?'it':'them')+' in, or '+btn('finish it first','shopOpen:'+sendFor,'link')+'</p>':'')+
- '<div class="field"><label for="send-note">Note for the tech <small>(optional)</small></label><input id="send-note" maxlength="300" autocomplete="off"></div>'+sendTo('jobSend',null,'Send to a tech')+'<div class="actions">'+btn('Cancel','home','link')+'</div></section>'};
-function jobSend(){
+ '<div class="field"><label for="send-note">Note for the tech <small>(optional)</small></label><input id="send-note" maxlength="300" autocomplete="off"></div>'+sendTo('jobSend',null,others('disassembly').length?'Send to a tech':'Send to my other device')+(receivingOnly()&&does('disassembly')&&data.values.job===sendFor?'<div class="sendTo">'+btn('I’m the tech, carry on here','recvDone')+'</div>':'')+'<div class="actions">'+btn('Cancel','home','link')+'</div></section>'};
+/* A coordinator who isn't a receiver only opens the job. It goes to the receivers by itself. */
+const toReceiver=()=>workOn()&&!does('receiving')&&others('receiving').length>0;
+function jobAdded(job){
+ if(toReceiver()){sendFor=job;jobSend('receive')}
+ else if(workOn()&&!hasDraft())openShop(job);
+}
+function jobSend(kind='job'){
  const job=sendFor,note=String($('send-note')?.value??'').trim();
  if(data.values.job===job&&!locked())parkShopInspection();
- const row=shopRow(job);if(!row||!canSend(row)||data.values.job===job){banner||='That job can’t be sent right now.';view='home';return}
+ const row=shopRow(job);if(!row||kind==='job'&&!canSend(row)||data.values.job===job){banner||='That job can’t be sent right now.';view='home';return}
  void busyWith('Sending…',async()=>{
-  const src=backupSource(job)??{text:'null'},{from,...plain}=row,copy=unpack('{"v":1,"row":'+JSON.stringify(plain)+',"data":'+src.text+'}');
-  const id=await sendWork('job',job,{about:aboutOf(row,copy.data),ask:{note},copy});
-  if(!updateRow(job,x=>{x.away={id,at:Date.now()}}))throw Error('Could not save this on the device. Free up storage and try again.');
-  view='home';sendFor='';banner='Job '+job+' is on its way to the techs.';
+  const src=backupSource(job)??{text:'null'},{from,recv,...plain}=row,copy=unpack('{"v":1,"row":'+JSON.stringify(plain)+',"data":'+src.text+'}');
+  if(copy.data)delete copy.data.receiving;
+  const id=await sendWork(kind,job,{about:aboutOf(row,copy.data),ask:{note},copy});
+  if(!updateRow(job,x=>{x.away={id,at:Date.now(),kind}}))throw Error('Could not save this on the device. Free up storage and try again.');
+  view='home';sendFor='';banner='Job '+job+' is on its way to the '+(kind==='receive'?'receiver.':'techs.');
  });
 }
-const awayText=a=>a.by?'With '+a.by:a.got?'With someone else':'Waiting for a tech to pick it up';
+const awayText=a=>a.by?'With '+a.by:a.got?'With someone else':'Waiting for a '+(a.kind==='receive'?'receiver':'tech')+' to pick it up';
 
 /* Picking up what someone sent. */
-const KIND_WORDS={job:['Disassembly','Start'],bore:['Bore inspection','Start'],qc:['QC check','Look it over'],paint:['Paint QC','Start'],ship:['Shipping check','Start']};
+const KIND_ROLE={receive:'receiving',job:'disassembly',bore:'bore',qc:'qc',paint:'paint',ship:'shipping'};
+const KIND_WORDS={receive:['Receiving','Start'],job:['Disassembly','Start'],bore:['Bore inspection','Start'],qc:['QC check','Look it over'],paint:['Paint QC','Start'],ship:['Shipping check','Start']};
 async function takeWork(id){
  const item=work()?.todo.find(x=>x.id===id);if(!item||bringing)return;
  if(item.kind==='bore'){openBore(item);return}
@@ -2255,10 +2281,10 @@ async function askWork(){
    try{await askBackup('work/cancel',{id:x.id})}catch(e){if(e.code==='offline')throw e;if(x.job&&e.code==='taken')updateRow(x.job,row=>{row.away={id:x.id,at:Date.now()}})}
    keepLost(readLost().filter(y=>y.id!==x.id));
   }
-  const me=shopAccess.person.id,r=await askBackup('work/list',{watch:trackedIDs(readShop())});if(shopAccess?.person.id!==me)return;
+  const me=shopAccess.person.id,r=await askBackup('work/list',{own:true,watch:trackedIDs(readShop())});if(shopAccess?.person.id!==me)return;
   const seen=()=>JSON.stringify([workInfo,readShop().map(r=>[r.away,r.waits]),data.work]),had=seen();
-  for(const x of r.todo.filter(x=>x.state==='taken'&&x.kind==='job'))if(readShop().some(v=>v.from?.id===x.id)){await askBackup('work/done',{id:x.id}).catch(()=>{});r.todo=r.todo.filter(y=>y!==x)}
-  workInfo={me,todo:r.todo,people:r.people,duties:r.duties,qc:r.qc};keepWork();
+  for(const x of r.todo.filter(x=>x.state==='taken'&&['job','receive'].includes(x.kind)))if(readShop().some(v=>v.from?.id===x.id)){await askBackup('work/done',{id:x.id}).catch(()=>{});r.todo=r.todo.filter(y=>y!==x)}
+  workInfo={me,todo:r.todo,people:r.people,duties:r.duties,qc:r.qc,elsewhere:r.elsewhere};keepWork();
   const news=await hearBack(r.watch);
   if(news||seen()!==had)showWork(news);
  }catch{}finally{workAsking=false}
@@ -2330,11 +2356,13 @@ function mergeBore(d,bore,result,photos){
 }
 function workBox(){
  const w=work(),list=w?.todo??[];if(!workOn())return '';
- if(!list.length)return w&&!does('receiving')&&!does('disassembly')?'<section class="shopQueue"><h2>Your jobs</h2><p>Nothing is waiting for you. New work shows up here.</p></section>':'';
- return '<section class="shopQueue yourJobs"><h2>Your jobs</h2><p>'+(list.length===1?'One thing is':list.length+' things are')+' waiting for you.</p>'+list.map(x=>'<article class="shopJob"><div class="shopJobMain"><div class="shopJobId">'+(shopId(x.job)?'PRACTICE ':'')+esc(x.job)+'</div><h3>'+esc(cylType(x.about.cyl))+' cylinder</h3><p>'+esc(x.about.customer)+' · '+esc(x.about.unit)+'</p></div><div class="shopJobState"><span class="shopStage">'+KIND_WORDS[x.kind]?.[0]+(x.kind==='bore'&&BORES[x.ask.bores?.[0]]?': '+BORES[x.ask.bores[0]].name.toLowerCase():'')+'</span><p>From '+esc(x.from)+', '+agoText(x.at)+(x.ask.note?'<br>'+esc(x.ask.note):'')+'</p></div><div class="shopJobAction">'+btn(localStorage.getItem(BORE_DRAFT+x.id)!==null?'Carry on':KIND_WORDS[x.kind]?.[1],'take:'+x.id,'primary')+'</div></article>').join('')+'</section>';
+ if(!list.length)return w&&!opens()&&!does('disassembly')?'<section class="shopQueue"><h2>Your jobs</h2><p>Nothing is waiting for you. New work shows up here.</p></section>':'';
+ return '<section class="shopQueue yourJobs"><h2>Your jobs</h2><p>'+(list.length===1?'One thing is':list.length+' things are')+' waiting for you.</p>'+list.map(x=>'<article class="shopJob"><div class="shopJobMain"><div class="shopJobId">'+(shopId(x.job)?'PRACTICE ':'')+esc(x.job)+'</div><h3>'+esc(cylType(x.about.cyl))+' cylinder</h3><p>'+esc(x.about.customer)+' · '+esc(x.about.unit)+'</p></div><div class="shopJobState"><span class="shopStage">'+KIND_WORDS[x.kind]?.[0]+(x.kind==='bore'&&BORES[x.ask.bores?.[0]]?': '+BORES[x.ask.bores[0]].name.toLowerCase():'')+'</span><p>'+(myRoles().length>1?'<b>'+ROLES[KIND_ROLE[x.kind]]+'</b> · ':'')+'From '+esc(x.from)+', '+agoText(x.at)+(x.ask.note?'<br>'+esc(x.ask.note):'')+'</p></div><div class="shopJobAction">'+btn(localStorage.getItem(BORE_DRAFT+x.id)!==null?'Carry on':KIND_WORDS[x.kind]?.[1],'take:'+x.id,'primary')+'</div></article>').join('')+'</section>';
 }
 function workAct(cmd,arg){
  if(cmd==='take'){void takeWork(arg);return true}
+ if(cmd==='recvEnd'){if(receivingOnly())finishReceiving();render();return true}
+ if(cmd==='recvDone'){if(receivingOnly()&&does('disassembly'))startTeardown();render();return true}
  if(cmd==='finishSend'){if(fullSample())withSample(openFullLabour);else startFinish();render();return true}
  if(labourAct(cmd,arg))return true;
   if(cmd==='qcSend'){qcSend();return true}
@@ -2441,7 +2469,7 @@ function newRealJob(){
  if(doorstep.some(k=>!values[k])||!/^\d{4}-\d{2}-\d{2}$/.test(values.received)){banner='Fill in the customer, unit, cylinder type and received date.';return}
  if(rows.filter(v=>realJob(v.job)).length>=SHOP_JOBS){banner='This device is holding as many jobs as it can.';return}
  if(!saveShop([{job,...values,stage:'intake',scenario:'shop',backupID:newLocalID(),changedAt:new Date().toISOString()},...rows])){banner='Could not save the job on this device. Free up storage and try again.';return}
- intakeDraft={};view='home';banner='Job '+job+' added.';
+ intakeDraft={};view='home';banner='Job '+job+' added.';jobAdded(job);
 }
 const nextCylinder=(rows,job)=>{let n=1;while(rows.some(v=>v.job===job.slice(0,5)+'-'+String(n).padStart(2,'0')))n++;return job.slice(0,5)+'-'+String(n).padStart(2,'0')};
 /* What is typed stays put when something still needs fixing. */
@@ -2519,7 +2547,7 @@ function newShopIntake(){
  let n=91003;while(occupied.has(String(n)))n++;
  const job=n+'-01';
  if(!saveShop([{job,...values,stage:'intake',scenario:'manual'},...rows])){banner='Could not save local intake.';return}
- intakeDraft={};view='home';banner='Practice job '+job+' added.';
+ intakeDraft={};view='home';banner='Practice job '+job+' added.';jobAdded(job);
 }
 /* Opening another job saves the open one first, so nobody has to close it by hand. */
 let nextShopJob='';
@@ -2570,9 +2598,10 @@ function openShop(job){
  }
  const {customer,unit,serial,brand,cyl,received,carrier}=item;
  const values={job,customer,unit,serial,brand,cyl,received,carrier};
- if(item.scenario==='fast'){sample();Object.assign(data.values,values);delete data.values.priorJob;view='form';index=0;review=false;banner='Practice job loaded with three fields to finish: reading, photo, quantity.'}
+ if(item.scenario==='fast'){sample();Object.assign(data.values,values);delete data.values.priorJob;view='form';index=stepOrder()[0];review=false;banner='Practice job loaded with three fields to finish: reading, photo, quantity.'}
  else if(item.scenario==='filled'){startDraft(values);fillSample();banner='This sample is filled in with photos. Look through it, sign the last step and submit.'}
  else if(item.scenario==='full'){startDraft(values);fillFull();review=true;banner='Receiving, teardown, the bore inspection and the QC check are filled in. Look through them, then submit.'}
+ else if(opens()&&workOn()){startDraft(values);data.receiving=true;updateRow(job,x=>{x.recv=true});banner='Start with receiving: photos, the ports and anything you notice.'}
  else{startDraft(values);banner='Intake carried forward. Add inspection findings and evidence.'}
  if(shopId(job))data.sampleData=true;
  if(!shopStage('disassembly'))banner='Job open; the local queue could not be updated.';
@@ -2612,18 +2641,18 @@ const modeRows=()=>readShop().filter(v=>practising()?shopId(v.job):realJob(v.job
 function renderShopRows(rows=modeRows()){
  const entries=shopResults(rows);
  const cards=entries.map(r=>{
-  const fixing=correcting(r.job),[label,next]=fixing?['Resume correction','Finish the correction and resubmit']:workOn()&&!does('disassembly')&&receivingNext[r.stage]||shopNext[r.stage];
+  const fixing=correcting(r.job),[label,next]=fixing?['Resume correction','Finish the correction and resubmit']:workOn()&&(!does('disassembly')||r.recv||r.stage==='intake'&&opens()&&!r.from&&!['fast','filled','full'].includes(r.scenario))&&receivingNext[r.stage]||shopNext[r.stage];
   return '<article class="shopJob"><div class="shopJobMain"><div class="shopJobId">'+(shopId(r.job)?'PRACTICE ':'')+esc(r.job)+
    '</div><h3>'+esc(cylType(r.cyl))+' cylinder</h3><p>'+esc(r.customer)+' · '+esc(r.unit)+'</p>'+(realJob(r.job)?'<small class="kept" data-kept="'+r.job+'">'+esc(keptText(r))+'</small>':'')+'</div>'+
-   '<div class="shopJobState"><span class="shopStage stage-'+r.stage+'">'+esc(r.away?'Passed on':fixing?'Correction in progress':stageLabels[r.stage])+
+   '<div class="shopJobState"><span class="shopStage stage-'+r.stage+'">'+esc(r.away?'Passed on':fixing?'Correction in progress':r.recv?'Receiving':stageLabels[r.stage])+
    '</span><p>'+esc(r.away?awayText(r.away):r.waits?'Waiting for the '+waitText(r):next)+'</p></div><div class="shopJobAction">'+(r.away?(r.away.by?'':btn('Take it back','jobBack:'+r.job,'link')):btn(label,'shopOpen:'+r.job,'link'))+(canSend(r)?btn('Send to a tech','send:'+r.job,'link quiet'):'')+(canFix(r)?btn('Wrong number?','shopFix:'+r.job,'link quiet'):'')+'</div></article>';
  }).join('');
  return '<p class="shopCount">'+entries.length+' of '+rows.length+
-  ' jobs</p>'+(cards||'<div class="shopEmpty">'+(rows.length?'<h3>No matching jobs</h3><p>Try another job number, customer or stage.</p>':'<h3>No shop jobs yet</h3><p>'+(does('receiving')?'Tap New job and enter the E2 number.':'Jobs sent to you show up under Your jobs.')+'</p>')+'</div>');
+  ' jobs</p>'+(cards||'<div class="shopEmpty">'+(rows.length?'<h3>No matching jobs</h3><p>Try another job number, customer or stage.</p>':'<h3>No shop jobs yet</h3><p>'+(opens()?'Tap New job and enter the E2 number.':'Jobs sent to you show up under Your jobs.')+'</p>')+'</div>');
 }
 function renderShop(){
  const practice=practising(),rows=modeRows(),note=banner?'<div class="notice" role="status">'+esc(banner)+'</div>':'',away=!practice&&insideApp()&&!shopAccess;
- $('rail').innerHTML='<div class="intro"><div class="overline">Carol Lake Inspects</div><small>Hydraulics &amp; Machining</small></div>'+btn('Shop overview','home',view==='home'?'active':'')+(does('receiving')?btn(practice?'New practice job':'New job','shopIntake',view==='shopIntake'?'active':''):'')+btn('Cylinder history','shopHistory',view==='shopHistory'?'active':'');
+ $('rail').innerHTML='<div class="intro"><div class="overline">Carol Lake Inspects</div><small>Hydraulics &amp; Machining</small></div>'+btn('Shop overview','home',view==='home'?'active':'')+(opens()?btn(practice?'New practice job':'New job','shopIntake',view==='shopIntake'?'active':''):'')+btn('Cylinder history','shopHistory',view==='shopHistory'?'active':'');
  $('compact').innerHTML='<div class="overline">Carol Lake Inspects · CLHM</div>';
  if(view==='shopIntake'){
   const names={customer:'Customer',unit:'Unit number',serial:'Serial or PIN',brand:'Brand / model',cyl:'Cylinder type',received:'Received date',carrier:'Delivered by'},order=['unit','customer','serial','brand','cyl','received','carrier'];
@@ -2646,9 +2675,9 @@ function renderShop(){
  const next=active?'<section class="shopContinue"><div><div class="overline">Current job on this device</div><h2>'+esc(active.job)+' · '+esc(cylType(active.cyl))+' cylinder</h2><p>'+esc(data.editing?'Correction in progress':stageLabels[active.stage])+' · '+esc(active.customer)+'</p></div>'+btn('Continue '+esc(active.job),'shopOpen:'+active.job,'primary')+'</section>':'';
  $('main').innerHTML='<div class="shopHub">'+note+
   '<header class="shopHero"><div><div class="overline">CAROL LAKE HYDRAULICS &amp; MACHINING</div><h1>Shop overview</h1>'+
-  '<p>One job record from intake to signed-off assembly and report export.</p></div>'+
-  '<div class="shopHeroActions">'+(!does('receiving')&&!does('disassembly')?'':practice?'<span class="shopOffline">PRACTICE</span>':'<span class="shopOffline" id="kept-all">'+esc(keptAll())+'</span>')+(does('receiving')?btn(practice?'New practice job':'New job','shopIntake','primary',away):'')+'</div></header><div id="work">'+workBox()+'</div>'+(does('receiving')||does('disassembly')?'':'</div>')+
-  (!does('receiving')&&!does('disassembly')?'':'<div class="shopModes" role="group" aria-label="Which jobs to show">'+[['shop','Shop jobs'],['practice','Practice']].map(([k,t])=>'<button type="button" data-act="shopMode:'+k+'" aria-pressed="'+((k==='practice')===practice)+'">'+t+'</button>').join('')+'</div>'+
+  '<p>One job record from intake to signed-off assembly and report export.</p>'+(workOn()&&myRoles().length?'<p class="myRoles">Your roles: <b>'+esc(myRoles().join(', '))+'</b></p>':'')+'</div>'+
+  '<div class="shopHeroActions">'+(!opens()&&!does('disassembly')?'':practice?'<span class="shopOffline">PRACTICE</span>':'<span class="shopOffline" id="kept-all">'+esc(keptAll())+'</span>')+(opens()?btn(practice?'New practice job':'New job','shopIntake','primary',away):'')+'</div></header><div id="work">'+workBox()+'</div>'+(opens()||does('disassembly')?'':'</div>')+
+  (!opens()&&!does('disassembly')?'':'<div class="shopModes" role="group" aria-label="Which jobs to show">'+[['shop','Shop jobs'],['practice','Practice']].map(([k,t])=>'<button type="button" data-act="shopMode:'+k+'" aria-pressed="'+((k==='practice')===practice)+'">'+t+'</button>').join('')+'</div>'+
   (away?'<div class="notice"><b>Connect this device to see shop jobs.</b> Go back one screen and tap Connect. Jobs already saved here are kept.</div></div>':
   '<p class="shopBoundary">'+(practice?'Made-up jobs for trying things out. Submitted reports are still emailed, marked as a test.'+(onMonday()?' They go on Monday only if there is a job with that number.':''):'Each submitted stage is emailed'+(onMonday()?', added to its job on Monday':'')+' and saved on this device. Jobs are backed up while you’re online. '+(canBackup()?btn('Get a job from backup','shopBackup','link'):''))+' '+btn('Cylinder history','shopHistory','link')+'</p><p class="keptProblem" id="kept-problem">'+esc(practice?'':backupProblem)+'</p>'+next+
   '<section aria-label="Job counts" class="shopMetrics">'+metric('all','Total jobs','This iPhone or iPad')+
@@ -2774,8 +2803,8 @@ function act(a){
  else if(cmd==='compare'){view='form';review=false;go(+arg);setTimeout(()=>document.getElementById('comparison')?.scrollIntoView({block:'nearest'}),0)}
  else if(cmd==='scope'&&locked()){const report=scope(data.revisions.at(-1));if(typeof Blob!=='undefined'&&typeof URL.createObjectURL==='function'){const u=URL.createObjectURL(new Blob([report],{type:'text/plain;charset=utf-8'}));const a=document.createElement('a');a.href=u;a.download='CLHM-Repair-Scope-'+data.values.job+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}}
  else if(cmd==='go')go(+arg);
- else if(cmd==='back')go(Math.max(0,index-1));
- else if(cmd==='next'){if(receivingOnly()&&index===1){if(canSendOpen()){sendFor=data.values.job;view='shopSend';scrollTop()}else banner='Nobody is set up to do the disassembly yet. An admin adds them on the admin website.'}else if(index===10)review=true;else go(index+1)}
+ else if(cmd==='back'){const o=stepOrder();go(o[Math.max(0,o.indexOf(index)-1)])}
+ else if(cmd==='next'){if(receivingOnly()&&index===0)finishReceiving();else if(index===10)review=true;else{const o=stepOrder();go(o[o.indexOf(index)+1])}}
  else if(cmd==='review'){view='form';review=true;scrollTop()}
  else if(cmd==='fix'){const issue=allIssues()[+arg];if(!issue)return;if(issue.i!==11){go(issue.i);gaps=index}render();$(issue.id)?.focus();return}
  else if(cmd==='sampleAll'){if(!data.revisions.length){sample();view='form';banner='Sample loaded with three deliberate gaps.'}}
