@@ -40,7 +40,7 @@ jobs:
           node admin/test-work.mjs
   report-pages:
     if: inputs.report_pages
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
