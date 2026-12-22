@@ -51,7 +51,7 @@ final class ReportPDF: NSObject, WKNavigationDelegate {
         let drawn = UIGraphicsPDFRenderer(bounds: paper).pdfData { output in
             for (index, page) in pages.enumerated() {
                 output.beginPage()
-                drawFrame(brand, reference: "E2 \(job)", title: "\(title), revision \(revision)", sample: sample,
+                drawFrame(brand, reference: "E2 \(job)", title: title, sample: sample,
                           page: index + 1, of: pages.count)
                 let context = output.cgContext
                 context.saveGState()

@@ -75,7 +75,7 @@ struct ArchivedReport: Codable, Identifiable, Hashable {
 
     var exportFilename: String {
         let sample = metadata.isSample ? "SAMPLE " : ""
-        return "\(sample)\(jobLabel) - \(metadata.kind.title) - Rev \(metadata.revision)"
+        return "\(sample)\(jobLabel) - \(metadata.kind.title)"
     }
 
     var jobLabel: String {

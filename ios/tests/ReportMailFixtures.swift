@@ -11,7 +11,7 @@ struct ReportMailFixtures {
         let account = MailAccount(address: "sender@example.com", password: password, host: "127.0.0.1", port: port)
         let mail = OutgoingMail(recipients: people, subject: "Inspection", body: "Attached.",
                                 html: "<p>Attached.</p>",
-                                attachments: [MailAttachment(name: "Job 91001-01 - Rev 1", type: .pdf, data: Data(repeating: 0x41, count: 3_000_000)),
+                                attachments: [MailAttachment(name: "Job 91001-01 - Disassembly inspection", type: .pdf, data: Data(repeating: 0x41, count: 3_000_000)),
                                               MailAttachment(name: "DV-01 Rod inspection", type: .video, data: Data(repeating: 0x42, count: 1000))])
         do { try await DirectMailer.send(mail, from: account, parameters: .tcp); return nil }
         catch { return error as? MailFailure ?? .notSent("unexpected \(error)") }

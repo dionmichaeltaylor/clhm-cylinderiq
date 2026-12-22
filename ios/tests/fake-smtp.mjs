@@ -22,7 +22,7 @@ net.createServer(socket => {
         const hash = file && createHash('sha256').update(Buffer.from(file[2], 'base64')).digest('hex');
         const video = /filename="DV-01 Rod inspection\.mp4"\r\n\r\n([A-Za-z0-9+/=\r\n]+)\r\n--/.exec(message);
         const good = hash === expected && video && Buffer.from(video[1], 'base64').equals(Buffer.alloc(1000, 0x42)) &&
-          /multipart\/alternative/.test(message) && file[1] === 'Job 91001-01 - Rev 1.pdf' && !/^Bcc:/mi.test(headers) &&
+          /multipart\/alternative/.test(message) && file[1] === 'Job 91001-01 - Disassembly inspection.pdf' && !/^Bcc:/mi.test(headers) &&
           /^To: a@example\.com,\r\n b@example\.org\r$/m.test(headers) && !/[^\r]\n/.test(message);
         say(good ? '250 queued' : '554 wrong message');
         continue;

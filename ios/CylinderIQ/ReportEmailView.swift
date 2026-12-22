@@ -120,12 +120,11 @@ final class ReportSender: ObservableObject {
 
 private extension ArchivedReport {
     var emailSubject: String {
-        [metadata.isSample ? "TEST" : nil, metadata.kind.title, jobLabel, metadata.unit.map { "Unit " + $0 },
-         "Rev \(metadata.revision)"].compactMap { $0 }.joined(separator: " | ")
+        [metadata.isSample ? "TEST" : nil, metadata.kind.title, jobLabel, metadata.unit.map { "Unit " + $0 }].compactMap { $0 }.joined(separator: " | ")
     }
 
     private var emailFacts: [(String, String)] {
-        [("E2 work order", metadata.job), ("Revision", String(metadata.revision)), ("Customer", metadata.customer),
+        [("E2 work order", metadata.job), ("Customer", metadata.customer),
          ("Unit", metadata.unit), ("Serial", metadata.serial), ("Cylinder", metadata.cylinderType),
          ("Received", metadata.arrival)].compactMap { label, value in value.map { (label, $0) } }
     }

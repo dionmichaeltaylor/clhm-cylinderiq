@@ -20,7 +20,7 @@ assert.equal(run('data.revisions.length'),1);assert.equal(run('data.revisions[0]
 run("act('retry');act('edit')");assert.equal(run('data.values.tech'),'');assert.equal(run('allIssues().length'),2);
 run("data.values.tech='Morgan Sample';data.reason='Adjusted seal kit count';data.parts[0]='2';act('submit')");
 assert.equal(run('data.revisions.length'),2); assert.equal(run('data.revisions[0].record.parts[0]'),'1');assert.equal(run('data.revisions[1].record.parts[0]'),'2');assert.match(nodes.main.innerHTML,/Superseded/);
-run("act('print')");assert.match(nodes.print.innerHTML,/Adjusted seal kit count/);
+run("act('print')");assert.doesNotMatch(nodes.print.innerHTML,/Adjusted seal kit count|revision/i);
 run("act('reset')");assert.equal(run('data.revisions.length'),0);assert.ok(run('allIssues().length')>3);
 console.log('PASS: sample workflow, direct missing-field navigation, failed submit, Monday filing hold and retry, revision snapshots, report and reset.');
 assert.match(nodes.main.innerHTML,/Job workspace/);
@@ -591,3 +591,12 @@ assert.deepEqual(flags.all,['The tube note says “No damage noted”, but bore 
 assert.ok(flags.weld.some(t=>/head-flange weld .* crack is marked/.test(t)));
 assert.equal(flags.asm.length,2);assert.doesNotMatch(flags.asm[0][1],/Check the entry/);
 console.log('PASS: entries that do not agree are flagged to the technician and in the report, and matching ones are not.');
+
+/* Whatever is sent out never says that a report was corrected. */
+const quiet=JSON.parse(run(`(()=>{const keep=data;data=blank();view='form';review=false;act('sampleAll');data.values.received='2026-12-04';data.values.tubeY='140.047';data.photos['8-3']='Photo';data.parts[0]='1';const x={record:snapshot(data),rev:7,reason:'Changed the bore size'};
+ const a={sourceRev:7,identity:x.record.values,parts:[],entry:{values:{},parts:{},notes:{},photoImages:{}},sampleData:true,outcome:'Meets recorded QC criteria'};
+ const out=[styledReport('disassembly',x,a),styledReport('assembly',x,a),styledReport('package',x,a),scope(x)];data=keep;return JSON.stringify(out)})()`));
+for(const text of quiet){const words=text.replace(/<style>[\s\S]*?<\/style>/g,'').replace(/<[^>]+>/g,' ').replace('Verified OEM document / revision','');assert.doesNotMatch(words,/\brev(ision|ised)?s?\b|Changed the bore size|correction/i)}
+const mail=fs.readFileSync('ios/CylinderIQ/ReportEmailView.swift','utf8').split('private extension ArchivedReport')[1].split(/^}/m)[0],names=/var exportFilename[\s\S]*?\n    }/.exec(fs.readFileSync('ios/CylinderIQ/ReportLibrary.swift','utf8'))[0];
+assert.doesNotMatch(mail,/revision/i);assert.doesNotMatch(names,/revision/i);assert.doesNotMatch(fs.readFileSync('ios/CylinderIQ/ReportPDF.swift','utf8'),/revision \\\(/);
+console.log('PASS: reports, emails and file names never mention revisions.');
