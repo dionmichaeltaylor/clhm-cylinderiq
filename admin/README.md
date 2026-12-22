@@ -43,6 +43,12 @@ Changing the site's address later means every person sets up their sign-in again
 
 An owner sets it under **Shop settings**. Use a mailbox kept only for the app, with an app password. It is stored in this site's private database, sent only to connected iPads that are turned on, and never shown on the site again. If an iPad is lost, turn it off, delete the app password at Google, and save a new one here.
 
+## Monday
+
+Each admin pastes their own Monday API token on the **Monday** page. It is tried first, stored in this site's private database, used only by the site, and never sent to an iPad or shown again. It can do whatever that person can do in Monday, but the site only reads jobs and adds files. Turning an admin off, or making them a technician, deletes their token here. If it may have leaked, make a new one in Monday: the old one stops working at once.
+
+A board is used when it has an **E2 Order#** column (text or numbers) and a **Documents** files column. New ones join by themselves. People without their own connection use the admin they are set to, or the only one there is.
+
 ## Work on it
 
 `npm test` runs the rules. `npm run dev` starts a local copy; put `SETUP_CODE=...` in `.dev.vars`, which is never committed.

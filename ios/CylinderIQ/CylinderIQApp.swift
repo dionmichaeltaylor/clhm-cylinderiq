@@ -3,6 +3,7 @@ import UIKit
 import WebKit
 import AuthenticationServices
 import CryptoKit
+import SafariServices
 import UniformTypeIdentifiers
 
 private struct InspectionResume: Equatable {
@@ -331,6 +332,8 @@ private struct DivisionWorkspace: View {
     @State private var submittedReport: ArchivedReport?
     @State private var emailsOnSubmit = false
     @StateObject private var submitSender = ReportSender()
+    @ObservedObject private var filing = MondayFiling.shared
+    @State private var filedReport: ArchivedReport?
     @ObservedObject private var shop = ShopAccess.shared
     @State private var exportFailed = false
     @State private var selectedMondayJob: MondayJobReadout?
@@ -380,13 +383,16 @@ private struct DivisionWorkspace: View {
                 CylinderWorkbench(requestedJob: $requestedJob, reopenedInspection: $reopenedInspection,
                                    selectedMondayJob: $selectedMondayJob, archiveStore: reportStore,
                                    webProfile: webProfile, sampleOnly: isPreview, localShop: localShop, access: shop.pageJSON, machines: shop.listJSON(.machines), history: shop.listJSON(.history), onExport: { pdf, report, submitted in
+                    // Submit also adds the PDF to the job on Monday, when the shop has that connected.
+                    let filing = submitted && self.filing.add(report, store: reportStore)
+                    filedReport = filing ? report : nil
                     // With a sender set up, Submit emails the PDF and skips the Files window.
                     if submitted, submitSender.sendSubmitted(report, store: reportStore) {
                         readyToEmail = nil
                         submittedReport = report
                         return
                     }
-                    guard !exportingPDF else { return }
+                    guard !filing, !exportingPDF else { return }
                     pdfExport = WorkbenchPDFExport(document: SavedReportExportDocument(pdf: pdf),
                                                    filename: report.exportFilename, report: report)
                     exportingPDF = true
@@ -475,11 +481,13 @@ private struct DivisionWorkspace: View {
         .onChange(of: shop.pass) { _, _ in
             emailsOnSubmit = ReportSender.emailsOnSubmit
             Task { await submitSender.sendWaiting(reportStore) }
+            Task { await filing.run(reportStore) }
         }
         .task {
             // Runs again each time the app comes back to the front.
             while !Task.isCancelled {
                 await submitSender.sendWaiting(reportStore)
+                await filing.run(reportStore)
                 try? await Task.sleep(for: .seconds(120))
             }
         }
@@ -539,7 +547,7 @@ private struct DivisionWorkspace: View {
                 }
             }
             if isPreview || emailsOnSubmit {
-                Label((isPreview && !localShop ? "Practice data only. " : "") + (emailsOnSubmit ? "Each submitted stage is emailed to your default recipients."
+                Label((isPreview && !localShop ? "Practice data only. " : "") + (emailsOnSubmit ? (filing.isOn ? "Each submitted stage is emailed and added to its job on Monday." : "Each submitted stage is emailed to your default recipients.")
                        : "Reports stay on this device until you email one."), systemImage: emailsOnSubmit ? "paperplane" : "eye")
                     .font(.caption).foregroundStyle(.white.opacity(0.78)).padding(.bottom, 8)
             }
@@ -547,6 +555,16 @@ private struct DivisionWorkspace: View {
                 SubmittedEmailBanner(report: submitSender.current ?? report, sender: submitSender,
                                      onOpen: { submittedReport = nil; emailing = submitSender.current ?? report },
                                      onClose: { submittedReport = nil })
+            }
+            if let report = filedReport {
+                HStack(alignment: .top, spacing: 12) {
+                    MondayStatusView(report: report, store: reportStore, offersToFile: false)
+                    Spacer(minLength: 0)
+                    Button { filedReport = nil } label: {
+                        Image(systemName: "xmark").frame(minWidth: 44, minHeight: 44)
+                    }.accessibilityLabel("Dismiss")
+                }
+                .font(.subheadline.weight(.semibold)).tint(.white).foregroundStyle(.white).frame(minHeight: 44)
             }
             if let report = readyToEmail, !exportingPDF {
                 HStack(spacing: 12) {
@@ -847,7 +865,13 @@ private struct CylinderWorkbench: UIViewRepresentable {
             let clip = call.hasPrefix("video") ? try? JSONDecoder().decode(Clip.self, from: Data(body.utf8)) : nil
             Task {
                 let text: String
-                if let clip, call == "video" {
+                if call == "mondayopen" {
+                    let link = await ShopAccess.shared.mondayLink(Data(body.utf8))
+                    if let url = link.url, let presenter = view.window?.rootViewController {
+                        (presenter.presentedViewController ?? presenter).present(SFSafariViewController(url: url), animated: true)
+                        text = #"{"opened":true}"#
+                    } else { text = String(decoding: (try? JSONEncoder().encode(["error": link.problem])) ?? Data("{}".utf8), as: UTF8.self) }
+                } else if let clip, call == "video" {
                     text = await ShopAccess.shared.sendVideo(archiveStore.videoURL(clip.id))
                 } else if let clip, call == "videoget", let file = try? archiveStore.newVideoURL(clip.id) {
                     text = await ShopAccess.shared.bringVideo(clip.hashes ?? [], to: file)

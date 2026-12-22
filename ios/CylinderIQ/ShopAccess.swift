@@ -18,7 +18,12 @@ struct ShopPass: Codable, Equatable {
     }
     /// The mailbox set on the admin site. It stays in the Keychain with the rest of this pass.
     struct Sender: Codable, Equatable { let address: String, name: String, password: String, host: String }
-    struct View: Codable, Equatable { let person: Person, settings: Settings; var sender: Sender? }
+    struct View: Codable, Equatable {
+        let person: Person, settings: Settings
+        var sender: Sender?
+        /// Whether this person's reports can go to Monday.
+        var monday: Bool?
+    }
 
     let site: URL
     let token: String
@@ -189,23 +194,42 @@ final class ShopAccess: ObservableObject {
 
     private static var build: String { Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "" }
 
-    /// One request to the site with this device's token. Used for job backups, whose text comes from the inspection page.
+    /// One request to the site with this device's token. Used for job backups and Monday look-ups, whose text comes from the inspection page.
     /// The answer is always JSON the page can read, with `error` set when it did not work.
     func backup(_ call: String, _ body: Data) async -> String {
         func problem(_ text: String, _ code: String) -> String {
             let data = try? JSONEncoder().encode(["error": text, "code": code])
             return data.map { String(decoding: $0, as: UTF8.self) } ?? "{}"
         }
-        guard ["put", "save", "list", "open", "get"].contains(call), let pass, !pass.off else {
+        let monday = ["monday/find", "monday/files"].contains(call)
+        guard monday || ["put", "save", "list", "open", "get"].contains(call), let pass, !pass.off else {
             return problem("Connect this device to the shop first.", "off")
         }
-        guard let answer = try? await send("app/backup/" + call, body, site: pass.site, token: pass.token, wait: 60) else {
+        guard let answer = try? await send((monday ? "app/" : "app/backup/") + call, body, site: pass.site, token: pass.token, wait: 60) else {
             return problem("No connection to the admin site.", "offline")
         }
         guard answer.0.count < 8_000_000, (try? JSONSerialization.jsonObject(with: answer.0)) is [String: Any] else {
             return problem("The admin site is not answering. Try again in a minute.", "offline")
         }
         return String(decoding: answer.0, as: UTF8.self)
+    }
+
+    /// Sends the PDF itself. Nil when the site could not be reached.
+    func fileOnMonday(_ pdf: Data, id: String, job: String, name: String, item: String) async -> (Data, Int)? {
+        guard let pass, !pass.off else { return nil }
+        let about = [("id", id), ("job", job), ("name", name), ("item", item)].map { URLQueryItem(name: $0.0, value: $0.1) }
+        return try? await send("app/monday/file", pdf, site: pass.site, token: pass.token, wait: 180, type: "application/pdf", about: about)
+    }
+
+    /// A link to one file on Monday. It works for an hour and is opened here, not in the inspection page.
+    func mondayLink(_ body: Data) async -> (url: URL?, problem: String) {
+        struct Answer: Decodable { let url: String?, error: String? }
+        guard let pass, !pass.off, let answer = try? await send("app/monday/open", body, site: pass.site, token: pass.token, wait: 60) else {
+            return (nil, "No connection to the admin site.")
+        }
+        let read = try? JSONDecoder().decode(Answer.self, from: answer.0)
+        if let text = read?.url, let url = URL(string: text), url.scheme == "https", url.host != nil { return (url, "") }
+        return (nil, read?.error ?? "That report could not be opened.")
     }
 
     /// Videos stay as files, so they go up and come back without passing through the page.
@@ -249,10 +273,12 @@ final class ShopAccess: ObservableObject {
         return answer.0
     }
 
-    private func send(_ name: String, _ body: Data, site: URL, token: String?, wait: TimeInterval) async throws -> (Data, Int) {
-        var request = URLRequest(url: site.appending(path: "v1/" + name), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: wait)
+    private func send(_ name: String, _ body: Data, site: URL, token: String?, wait: TimeInterval,
+                      type: String = "application/json", about: [URLQueryItem] = []) async throws -> (Data, Int) {
+        let address = site.appending(path: "v1/" + name)
+        var request = URLRequest(url: about.isEmpty ? address : address.appending(queryItems: about), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: wait)
         request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(type, forHTTPHeaderField: "Content-Type")
         if let token { request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
         request.httpBody = body
         let session = URLSession(configuration: .ephemeral, delegate: StayOnSite(), delegateQueue: nil)

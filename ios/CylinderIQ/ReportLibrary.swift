@@ -506,6 +506,10 @@ struct ReportLibraryView: View {
                                     } else {
                                         Text("Not emailed").font(.caption).foregroundStyle(.secondary)
                                     }
+                                    if let monday = MondayFiling.shared.all[report.id] {
+                                        Text(monday.state == .filed ? "On Monday" : monday.state == .choose ? "Choose the job on Monday" : "Waiting to go to Monday")
+                                            .font(.caption).foregroundStyle(monday.state == .filed ? Color.green : Color.orange)
+                                    }
                                     if report.metadata.isSample {
                                         Text("SAMPLE").font(.caption2.weight(.bold)).foregroundStyle(.orange)
                                     }
@@ -603,6 +607,7 @@ private struct ArchivedReportView: View {
                 NavigationLink { ReportEmailView(report: report, store: store) } label: {
                     Label("Email report", systemImage: "paperplane.fill").font(.headline).frame(minHeight: 44)
                 }.padding(.horizontal).padding(.bottom, 4)
+                MondayStatusView(report: report, store: store).font(.subheadline).padding(.horizontal).padding(.bottom, 4)
                 Button {
                     exportStatus = nil
                     preparing = true

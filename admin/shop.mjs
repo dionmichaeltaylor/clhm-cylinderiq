@@ -1,7 +1,9 @@
 // People, iPads and shop settings for Carol Lake Inspects.
 // Customer machines are kept here too, so a tech can fill in a job from a unit number, and so are backup copies of shop jobs
 // and a short history of every past job.
+// An admin's own Monday connection finds the shop's jobs there and adds reports to them.
 // `db` is synchronous SQL: all(query, ...values) and tx(fn).
+import {addFile,fileLink,findItems,jobParts,readAccount,readBoards,readFiles,readName} from './monday.mjs';
 const enc=new TextEncoder(),dec=new TextDecoder();
 const MIN=60_000,HOUR=60*MIN,DAY=24*HOUR;
 export const ROLES={technician:'Technician',admin:'Admin',owner:'Owner'};
@@ -34,6 +36,14 @@ const MAIL_PROBLEMS={
  rejected:[400,'The mail server signed in but would not send the test. Check that mailbox, then try again.'],
  unreachable:[502,'The mail server could not be reached from here, so the test was not sent.']
 };
+const MONDAY_PROBLEMS={
+ refused:[409,'Monday did not accept the API token. An admin needs to put in a new one on the admin website.'],
+ forbidden:[409,'That Monday account is not allowed to do this. Check its access to the board.'],
+ daily:[503,'Monday has had all the requests it allows for today. It works again tomorrow.'],
+ busy:[503,'Monday is busy. Try again in a minute.'],
+ changed:[502,'A Monday board has changed. An admin can check the boards on the admin website.'],
+ unreachable:[502,'Monday could not be reached. Try again in a minute.']
+};
 
 const SCHEMA=[
  `CREATE TABLE IF NOT EXISTS sender(id INTEGER PRIMARY KEY CHECK(id=1),address TEXT NOT NULL,name TEXT NOT NULL,password TEXT NOT NULL,host TEXT NOT NULL,version INTEGER NOT NULL,tested INTEGER)`,
@@ -57,6 +67,11 @@ const SCHEMA=[
  `CREATE TABLE IF NOT EXISTS history(id TEXT PRIMARY KEY,job TEXT NOT NULL,data TEXT NOT NULL)`,
  `CREATE TABLE IF NOT EXISTS historylist(id INTEGER PRIMARY KEY CHECK(id=1),version TEXT NOT NULL)`,
  `CREATE TABLE IF NOT EXISTS stored(id INTEGER PRIMARY KEY CHECK(id=1),bytes INTEGER NOT NULL)`,
+ // Each admin has their own Monday connection. Everyone else files through the admin they are set to.
+ `CREATE TABLE IF NOT EXISTS monday(person TEXT PRIMARY KEY,token TEXT NOT NULL,account TEXT NOT NULL,boards TEXT NOT NULL,version INTEGER NOT NULL,checked INTEGER NOT NULL,problem TEXT)`,
+ `CREATE TABLE IF NOT EXISTS files_through(person TEXT PRIMARY KEY,admin TEXT NOT NULL)`,
+ `CREATE TABLE IF NOT EXISTS mondayjobs(job TEXT NOT NULL,admin TEXT NOT NULL,item TEXT NOT NULL,PRIMARY KEY(job,admin))`,
+ `CREATE TABLE IF NOT EXISTS filed(id TEXT PRIMARY KEY,job TEXT NOT NULL,item TEXT NOT NULL,name TEXT NOT NULL,place TEXT NOT NULL,at INTEGER NOT NULL)`,
  `CREATE TABLE IF NOT EXISTS log(id INTEGER PRIMARY KEY AUTOINCREMENT,at INTEGER NOT NULL,who TEXT NOT NULL,what TEXT NOT NULL)`
 ];
 
@@ -127,7 +142,7 @@ export function rawSignature(der){
  const r=part(),s=part();if(p!==der.length)throw bad();const out=new Uint8Array(64);out.set(r);out.set(s,32);return out;
 }
 
-export function createShop({db,setupCode='',now=Date.now,mail=null,room=BACKUP_ROOM}){
+export function createShop({db,setupCode='',now=Date.now,mail=null,web=null,room=BACKUP_ROOM}){
  for(const q of SCHEMA)db.all(q);
  const one=(q,...v)=>db.all(q,...v)[0]??null;
  const note=(who,what)=>{db.all('INSERT INTO log(at,who,what) VALUES(?,?,?)',now(),who,what);db.all('DELETE FROM log WHERE id<=(SELECT MAX(id) FROM log)-2000')};
@@ -180,6 +195,56 @@ export function createShop({db,setupCode='',now=Date.now,mail=null,room=BACKUP_R
  const backupRows=()=>db.all('SELECT b.id,b.device,b.job,b.about,b.at,p.name AS person,d.name AS pad FROM backups b LEFT JOIN people p ON p.id=b.person LEFT JOIN devices d ON d.id=b.device ORDER BY b.at DESC LIMIT 2000').map(({about,...r})=>({...JSON.parse(about),...r}));
  const onShift=async bearer=>{const d=await device(bearer),p=d&&person(d.person);need(d?.state==='on'&&p?.active,401,'This device is not connected to the shop.');return {d,p}};
  const hashList=(v,max)=>{need(Array.isArray(v)&&v.length<=max&&v.every(h=>typeof h==='string'&&HASH.test(h)),400,'That backup could not be read.');return [...new Set(v)]};
+
+ /* Monday. A token is typed on the admin site and used only here. It never goes to an iPad or back to a page. */
+ const connections=()=>db.all('SELECT m.*,p.name AS owner FROM monday m JOIN people p ON p.id=m.person WHERE p.active=1 ORDER BY p.name COLLATE NOCASE').map(m=>({...m,account:JSON.parse(m.account),boards:JSON.parse(m.boards)}));
+ // An admin uses their own. Anyone else uses the admin they are set to, or the only one there is.
+ function mondayFor(p){
+  const all=connections(),set=one('SELECT admin FROM files_through WHERE person=?',p.id)?.admin,own=all.find(m=>m.person===p.id);if(own)return own;
+  return set?all.find(m=>m.person===set)??null:all.length===1?all[0]:null;
+ }
+ const usable=m=>!!m&&m.boards.some(b=>b.on);
+ async function monday(m,work){
+  need(web,503,'Monday is not available here.');
+  try{const out=await work();if(m.problem)db.all('UPDATE monday SET problem=NULL WHERE person=?',m.person);return out}
+  catch(e){
+   if(e.status)throw e;if(!Object.hasOwn(MONDAY_PROBLEMS,e?.code))throw e;
+   if(m.person&&['refused','forbidden'].includes(e.code))db.all('UPDATE monday SET problem=? WHERE person=? AND version=?',e.code,m.person,m.version);
+   throw fail(...MONDAY_PROBLEMS[e.code],'monday-'+e.code);
+  }
+ }
+ // New customer boards join by themselves. One that was switched off stays off, and so does a production board, which lists the same jobs again.
+ const mergeBoards=(fresh,old=[])=>fresh.map(b=>({...b,on:old.find(x=>x.id===b.id)?.on??!/production/i.test(b.name)}));
+ async function refreshBoards(m){
+  const {boards}=await readBoards(web,m.token),saved=one('SELECT boards FROM monday WHERE person=?',m.person),next=mergeBoards(boards,saved?JSON.parse(saved.boards):m.boards);
+  db.all('UPDATE monday SET boards=?,checked=? WHERE person=? AND version=?',JSON.stringify(next),now(),m.person,m.version);m.boards=next;m.checked=now();
+ }
+ async function lookUp(m,job){
+  const look=async()=>{const on=m.boards.filter(b=>b.on);return (await findItems(web,m.token,on,job)).map(x=>({...x,files:on.find(b=>b.id===x.board).files,place:on.find(b=>b.id===x.board).name}))};
+  let found;try{found=await look()}catch(e){if(e?.code!=='changed')throw e;await refreshBoards(m);return look()}
+  if(!found.length&&now()-m.checked>10*MIN){const had=JSON.stringify(m.boards.filter(b=>b.on));await refreshBoards(m);if(JSON.stringify(m.boards.filter(b=>b.on))!==had)found=await look()}
+  return found;
+ }
+ const unitOf=(customer,word)=>!!one('SELECT id FROM machines WHERE key=?',plainKey(customer)+'|'+plainKey(word));
+ const itemView=x=>({id:x.id,name:x.name,place:x.place,e2:x.e2,received:x.received,...readName(x.name,x.place,unitOf)});
+ const ONMONDAY=/^\d{4,6}(-\d{1,2})?$/,mondayJob=v=>{const job=String(v??'').trim();need(ONMONDAY.test(job)&&jobParts(job),400,'Check the job number.');return job};
+ const connected=p=>{const m=mondayFor(p);need(usable(m),409,'Monday is not connected for you yet. Ask your admin.');return m};
+ const filing=new Map();
+ /* Adds one finished report to the job's item. Asking twice for the same report adds it once. */
+ async function fileReport(p,{id,job,name,item},bytes){
+  const done=one('SELECT * FROM filed WHERE id=?',id);if(done)return {state:'filed',place:done.place,at:done.at};
+  const m=connected(p);
+  return monday(m,async()=>{
+   const found=await lookUp(m,job);if(!found.length)return {state:'none'};
+   const linked=one('SELECT item FROM mondayjobs WHERE job=? AND admin=?',job,m.person)?.item,to=item?found.find(x=>x.id===item):found.length===1?found[0]:found.find(x=>x.id===linked);
+   if(!to)return {state:'several',items:found.slice(0,20).map(itemView)};
+   if(item)db.all('INSERT INTO mondayjobs VALUES(?,?,?) ON CONFLICT(job,admin) DO UPDATE SET item=excluded.item',job,m.person,item);
+   const [there]=await readFiles(web,m.token,[to]);
+   if(!there.files.some(f=>f.name===name))await addFile(web,m.token,{item:to.id,column:to.files,name,bytes});
+   db.all('INSERT INTO filed VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',id,job,to.id,name,to.name,now());note(p.name,'filed '+name+' on Monday, on '+to.name);
+   return {state:'filed',place:to.name,at:now()};
+  });
+ }
 
  async function session(p){const token=secret(),h=await hash(token);sweep();db.all('INSERT INTO sessions VALUES(?,?,?)',h,p.id,now()+12*HOUR);return token}
  async function who(token){
@@ -297,13 +362,37 @@ export function createShop({db,setupCode='',now=Date.now,mail=null,room=BACKUP_R
   async 'app/backup/get'(b,{bearer}){
    await onShift(bearer);const row=one('SELECT data FROM pieces WHERE hash=?',String(b.hash??''));need(row,404,'Part of that backup is missing.');
    const bytes=new Uint8Array(row.data);let text='';for(let i=0;i<bytes.length;i+=8192)text+=String.fromCharCode(...bytes.subarray(i,i+8192));return {data:btoa(text)};
+  },
+  async 'app/monday/find'(b,{bearer}){
+   const {p}=await onShift(bearer),job=mondayJob(b.job),m=connected(p);return monday(m,async()=>({items:(await lookUp(m,job)).slice(0,20).map(itemView)}));
+  },
+  // The old reports are in the same files column.
+  async 'app/monday/files'(b,{bearer}){
+   const {p}=await onShift(bearer),job=mondayJob(b.job),m=connected(p);
+   return monday(m,async()=>{const found=(await lookUp(m,job)).slice(0,20),files=await readFiles(web,m.token,found);return {items:found.map((x,i)=>({name:x.name,files:files[i].files.slice(0,60)}))}});
+  },
+  // The link opens without a Monday sign-in, so it is given only for a file that really is on that job.
+  async 'app/monday/open'(b,{bearer}){
+   const {p}=await onShift(bearer),job=mondayJob(b.job),id=String(b.file??''),m=connected(p);
+   return monday(m,async()=>{const files=(await readFiles(web,m.token,(await lookUp(m,job)).slice(0,20))).flatMap(x=>x.files);need(files.some(f=>f.id===id),404,'That file is no longer on Monday.');return {url:await fileLink(web,m.token,id)}});
   }
  };
+ const REPORT='app/monday/file',REPORT_ROOM=60_000_000;
+ // A report comes as the PDF itself, with what it is in the address.
+ async function takeReport(request,url,bearer){
+  const {p}=await onShift(bearer),v=k=>url.searchParams.get(k)??'',id=v('id'),job=v('job'),name=short(v('name'),160),item=v('item');
+  need(/^[0-9a-f]{64}$/.test(id)&&JOB.test(job)&&/^[^\\/]{1,155}\.pdf$/i.test(name)&&/^\d{0,24}$/.test(item),400,'That report could not be read.');
+  need(!/^(91\d{3}|00000)-/.test(job),400,'Practice jobs are not filed on Monday.');
+  need(Number(request.headers.get('content-length')??0)<=REPORT_ROOM,413,'That report is too big for Monday.');
+  const bytes=new Uint8Array(await request.arrayBuffer());need(bytes.length<=REPORT_ROOM,413,'That report is too big for Monday.');need(dec.decode(bytes.subarray(0,5))==='%PDF-',400,'That report could not be read.');
+  // A second try that comes in while the first is still going waits for it.
+  if(!filing.has(id))filing.set(id,fileReport(p,{id,job,name,item},bytes).finally(()=>filing.delete(id)));return filing.get(id);
+ }
  const device=async token=>token?one('SELECT * FROM devices WHERE hash=?',await hash(token)):null;
  function appView(p){
   const {values}=settings();
   const s=sender();
-  return {state:'on',sender:s&&{address:s.address,name:s.name,password:s.password,host:s.host},person:{id:p.id,name:p.name,role:p.role,roleName:ROLES[p.role]},
+  return {state:'on',monday:usable(mondayFor(p)),sender:s&&{address:s.address,name:s.name,password:s.password,host:s.host},person:{id:p.id,name:p.name,role:p.role,roleName:ROLES[p.role]},
    settings:{recipients:values.recipients?.length?values.recipients:null,limits:values.limits&&Object.keys(values.limits).length?values.limits:null,watch:values.watch??[],offlineDays:values.offlineDays}};
  }
 
@@ -313,15 +402,17 @@ export function createShop({db,setupCode='',now=Date.now,mail=null,room=BACKUP_R
    const {values,versions}=settings(),keys=db.all('SELECT person,COUNT(*) AS n FROM passkeys GROUP BY person');
    const s=sender();
    return {me:{id:me.id,name:me.name,role:me.role},settings:values,versions,sender:s&&{address:s.address,name:s.name,host:s.host,version:s.version,tested:s.tested},
-    people:db.all('SELECT * FROM people ORDER BY active DESC,name COLLATE NOCASE').map(p=>({id:p.id,name:p.name,role:p.role,active:!!p.active,canSignIn:keys.some(k=>k.person===p.id),editable:mayManage(me,p.role),devices:db.all("SELECT id,name,build,state,created,seen FROM devices WHERE person=? AND state<>'released' ORDER BY seen DESC",p.id)})),
+    people:db.all('SELECT * FROM people ORDER BY active DESC,name COLLATE NOCASE').map(p=>({id:p.id,name:p.name,role:p.role,active:!!p.active,canSignIn:keys.some(k=>k.person===p.id),through:one('SELECT admin FROM files_through WHERE person=?',p.id)?.admin??null,files:mondayFor(p)?.person??null,editable:mayManage(me,p.role),devices:db.all("SELECT id,name,build,state,created,seen FROM devices WHERE person=? AND state<>'released' ORDER BY seen DESC",p.id)})),
     passkeys:db.all('SELECT id,label,created,used FROM passkeys WHERE person=? ORDER BY created',me.id),recoveryLeft:one('SELECT COUNT(*) AS n FROM recovery WHERE person=?',me.id).n,owners:owners().length,
+    // Everyone here can see who is connected. Only that admin or an owner sees or changes the boards.
+    monday:connections().map(m=>({person:m.person,name:m.owner,account:m.account,problem:m.problem,checked:m.checked,version:m.version,editable:m.person===me.id||me.role==='owner',on:m.boards.filter(b=>b.on).length,...((m.person===me.id||me.role==='owner')&&{boards:m.boards.map(b=>({id:b.id,name:b.name,space:b.space,on:b.on}))})})),
     log:db.all('SELECT at,who,what FROM log ORDER BY id DESC LIMIT 200')};
   },
   async signout(me){db.all('DELETE FROM sessions WHERE hash=?',me.session);return {signedOut:true}},
   async 'people/add'(me,b){
    const name=cleanName(b.name),role=String(b.role);need(Object.hasOwn(ROLES,role),400,'Choose a role.');need(mayManage(me,role),403,'Only an owner can add an admin or owner.');
    need(!db.all('SELECT name FROM people WHERE active=1').some(p=>p.name.toLowerCase()===name.toLowerCase()),409,'Someone with that name is already on the list. Add a last name or initial.');
-   const id=secret(12);db.all('INSERT INTO people(id,name,role,active,created) VALUES(?,?,?,1,?)',id,name,role,now());note(me.name,'added '+name+' as '+ROLES[role]);return {id};
+   const id=secret(12);db.all('INSERT INTO people(id,name,role,active,created) VALUES(?,?,?,1,?)',id,name,role,now());if(one('SELECT person FROM monday WHERE person=?',me.id))db.all('INSERT INTO files_through VALUES(?,?)',id,me.id);note(me.name,'added '+name+' as '+ROLES[role]);return {id};
   },
   async 'people/update'(me,b){
    return db.tx(()=>{
@@ -333,7 +424,7 @@ export function createShop({db,setupCode='',now=Date.now,mail=null,room=BACKUP_R
     }
     need(name===p.name||!db.all('SELECT id,name FROM people WHERE active=1').some(x=>x.id!==p.id&&x.name.toLowerCase()===name.toLowerCase()),409,'Someone with that name is already on the list.');
     db.all('UPDATE people SET name=?,role=?,active=? WHERE id=?',name,role,active?1:0,p.id);
-    if(!active||!SITE.includes(role)){for(const t of ['sessions','passkeys','recovery'])db.all(`DELETE FROM ${t} WHERE person=?`,p.id)}
+    if(!active||!SITE.includes(role)){for(const t of ['sessions','passkeys','recovery','monday'])db.all(`DELETE FROM ${t} WHERE person=?`,p.id)}
     if(!active||role!==p.role)db.all('DELETE FROM invites WHERE person=?',p.id);
     if(name!==p.name)note(me.name,'renamed '+p.name+' to '+name);if(role!==p.role)note(me.name,'changed '+name+' from '+ROLES[p.role]+' to '+ROLES[role]);if(active!==!!p.active)note(me.name,(active?'turned on ':'turned off ')+name);
     return {saved:true};
@@ -442,6 +533,36 @@ export function createShop({db,setupCode='',now=Date.now,mail=null,room=BACKUP_R
   async 'sender/remove'(me){
    need(me.role==='owner',403,'Only an owner can change the email sender.');need(db.all('DELETE FROM sender WHERE id=1 RETURNING id').length,404,'There is no email sender to remove.');note(me.name,'removed the email sender');return {saved:true};
   },
+  /* Each admin looks after their own Monday connection. An owner can also set one up for another admin. */
+  async 'monday/connect'(me,b){
+   const p=mondayAdmin(me,b.person),token=short(b.token,2000).replace(/\s/g,'');need(/^[\x21-\x7e]{20,2000}$/.test(token),400,'Paste the whole API token from Monday.');
+   try{
+    return await monday({},async()=>{
+     const account=await readAccount(web,token),{boards}=await readBoards(web,token);need(boards.length,400,'That token works, but none of its boards has both an E2 Order# column and a Documents column. Check that this Monday account can open the customer boards.');
+     return db.tx(()=>{
+      need(person(p.id)?.active&&SITE.includes(person(p.id).role),409,'That person is not an admin any more.');const old=one('SELECT boards FROM monday WHERE person=?',p.id);
+      db.all('INSERT INTO monday VALUES(?,?,?,?,1,?,NULL) ON CONFLICT(person) DO UPDATE SET token=excluded.token,account=excluded.account,boards=excluded.boards,version=version+1,checked=excluded.checked,problem=NULL',p.id,token,JSON.stringify(account),JSON.stringify(mergeBoards(boards,old?JSON.parse(old.boards):[])),now());
+      note(me.name,'connected Monday for '+p.name);return {saved:true};
+     });
+    });
+   }catch(e){if(e.code==='monday-refused')throw fail(400,'Monday did not accept that token. Copy it again and paste the whole thing.');throw e}
+  },
+  async 'monday/boards'(me,b){
+   const p=mondayAdmin(me,b.person);for(const list of [b.on,b.off])need(Array.isArray(list)&&list.length<=2000,400,'Choose the boards.');const on=new Set(b.on.map(String)),off=new Set(b.off.map(String));
+   return db.tx(()=>{
+    const m=connections().find(m=>m.person===p.id);need(m,404,'Monday is not connected.');need(Number(b.version)===m.version,409,'Someone else changed this while you had it open. Refresh the page and try again.');
+    db.all('UPDATE monday SET boards=?,version=version+1 WHERE person=?',JSON.stringify(m.boards.map(x=>({...x,on:on.has(x.id)||x.on&&!off.has(x.id)}))),p.id);note(me.name,'chose the Monday boards for '+p.name);return {saved:true};
+   });
+  },
+  async 'monday/refresh'(me,b){const p=mondayAdmin(me,b.person),m=connections().find(m=>m.person===p.id);need(m,404,'Monday is not connected.');await monday(m,()=>refreshBoards(m));return {saved:true}},
+  async 'monday/find'(me,b){const p=mondayAdmin(me,b.person),job=mondayJob(b.job),m=connections().find(m=>m.person===p.id);need(usable(m),404,'Connect Monday and choose at least one board first.');return monday(m,async()=>({items:(await lookUp(m,job)).slice(0,20).map(itemView)}))},
+  async 'monday/remove'(me,b){const p=mondayAdmin(me,b.person);need(db.all('DELETE FROM monday WHERE person=? RETURNING person',p.id).length,404,'Monday is not connected.');note(me.name,'disconnected Monday for '+p.name);return {saved:true}},
+  async 'monday/through'(me,b){
+   const p=b.id===me.id?person(me.id):target(me,b.id),admin=String(b.admin??'');
+   if(!admin)db.all('DELETE FROM files_through WHERE person=?',p.id);
+   else{const to=connections().find(m=>m.person===admin);need(to,404,'That admin has not connected Monday.');db.all('INSERT INTO files_through VALUES(?,?) ON CONFLICT(person) DO UPDATE SET admin=excluded.admin',p.id,admin);note(me.name,'set '+p.name+' to file through '+to.owner+'’s Monday')}
+   return {saved:true};
+  },
   async 'passkeys/remove'(me,b){
    return db.tx(()=>{need(db.all('SELECT id FROM passkeys WHERE person=?',me.id).length>1,409,'Add another sign-in before removing this one.');
     need(db.all('DELETE FROM passkeys WHERE id=? AND person=? RETURNING id',String(b.id??''),me.id).length,404,'That sign-in is already gone.');note(me.name,'removed one of their sign-ins');return {saved:true}});
@@ -449,17 +570,20 @@ export function createShop({db,setupCode='',now=Date.now,mail=null,room=BACKUP_R
   async 'recovery/new'(me){const codes=await newRecovery(me.id);note(me.name,'made new recovery codes');return {codes}}
  };
 
+ function mondayAdmin(me,id){const p=person(id??me.id);need(p&&(p.id===me.id||me.role==='owner'),403,'Only an owner can change another admin’s Monday.');need(p.active&&SITE.includes(p.role),409,'Only admins and owners can connect Monday.');return p}
+
  const HEADERS={'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'};
  const COOKIE='__Host-shop';
  return async function handle(request){
   const url=new URL(request.url),name=url.pathname.replace(/^\/v1\//,'');
   const reply=(status,body,extra={})=>new Response(JSON.stringify(body),{status,headers:{...HEADERS,...extra}});
   try{
-   need(request.method==='POST',405,'Not available.');need(/^application\/json\b/.test(request.headers.get('content-type')??''),415,'Not available.');
+   need(request.method==='POST',405,'Not available.');need((name===REPORT?/^application\/pdf\b/:/^application\/json\b/).test(request.headers.get('content-type')??''),415,'Not available.');
    const app=name.startsWith('app/');if(!app)need(request.headers.get('origin')===url.origin,403,'Open the admin site directly and try again.');
+   const bearer=/^Bearer ([\w-]{20,80})$/.exec(request.headers.get('authorization')??'')?.[1];if(name===REPORT)return reply(200,await takeReport(request,url,bearer));
    const text=await request.text();need(text.length<=(['machines/import','history/import'].includes(name)?6_000_000:name==='app/backup/put'?1_400_000:name==='app/backup/save'?400_000:200_000),413,'That is too much to save at once.');
    let body;try{body=JSON.parse(text||'{}')}catch{throw fail(400,'That could not be read.')}need(body&&typeof body==='object'&&!Array.isArray(body),400,'That could not be read.');
-   const token=new RegExp('(?:^|; )'+COOKIE+'=([\\w-]{20,80})').exec(request.headers.get('cookie')??'')?.[1],bearer=/^Bearer ([\w-]{20,80})$/.exec(request.headers.get('authorization')??'')?.[1];
+   const token=new RegExp('(?:^|; )'+COOKIE+'=([\\w-]{20,80})').exec(request.headers.get('cookie')??'')?.[1];
    let result;
    if(Object.hasOwn(api,name))result=await api[name](body,{token,bearer,origin:url.origin,rpId:url.hostname});
    else{need(Object.hasOwn(site,name),404,'Not available.');const me=await who(token);need(me,401,'You’ve been signed out. Sign in again.');result=await site[name](me,body)}

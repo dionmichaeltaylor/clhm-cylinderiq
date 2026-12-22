@@ -24,10 +24,8 @@ The order below is a proposal. No dates are set.
 2. **Import old GoCanvas reports.** Bring past jobs in from a GoCanvas CSV export, so "Watch for" starts with real history. Needs one sample export to match the columns.
 3. **Share history between iPads.** History, shop notes and limits are saved on each device today.
 4. **Photo learning.** See below.
-5. **Monday.com.** Look up a job by E2 number and file the finished package to it.
+5. **Monday.com.** Built. Try it on one real board (see below).
 6. **Metal Works.** Its own side of the app, with its own colours and forms.
-
-Staff sign-in is needed before Monday.com or anything else that uses a shared company server.
 
 ## Shop assistant
 Built from two free parts: the shop's own rules, and the model Apple includes on newer iPads (M-series or A17 Pro, iPadOS 26 or later, Apple Intelligence on). There is no AI account, key or server.
@@ -79,7 +77,8 @@ Each shop job, with its photos and videos, is copied to the admin site while the
 
 Every submitted shop job adds a short row to a shared history on the admin site: what was found and what it needed, with no photos and no names. Old GoCanvas exports are imported on the site's History page; importing a file again changes nothing. Connected iPads keep a copy for offline use. The first page of a job shows past jobs for that machine (same serial, or same unit and customer), what keeps coming back and how long since the last one. Cylinder history on the shop overview finds any machine or job. A row stays when its backup is removed. Seal kits are never counted as recurring, and none of this goes on a report.
 
-## Next idea: Monday.com
+## Built: Monday.com
 
-Start read-only: the admin site looks up a typed E2 number and fills in the job. Then write back one status and the finished PDF, on one approved board. The API token is typed on the admin site and never reaches an iPad, the code or a chat.
+Each admin connects their own Monday on the admin site with an API token; an owner can also do it for another admin. Everyone else is set to one admin and files through that connection, so Metal Works can have its own later. A submitted report goes in the Documents column of the item whose E2 Order# matches, as well as by email. Waiting reports are tried again by themselves. One match files on its own, more than one asks which, none waits. Files are only added: nothing on a board is changed or removed. Practice jobs are never filed.
 
+A new job fills its blanks from the Monday item, and a past job in Cylinder history can open the files on its item, which is where the old GoCanvas reports are. Archived items are not found. Not yet tried against the real boards.

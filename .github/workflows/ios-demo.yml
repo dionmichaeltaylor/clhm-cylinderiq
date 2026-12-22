@@ -36,6 +36,7 @@ jobs:
           node backend/lookup-connect.test.mjs
           node --test backend/monday-oauth.test.mjs
           node admin/test.mjs
+          node admin/test-monday.mjs
   report-pages:
     if: inputs.report_pages
     runs-on: macos-15

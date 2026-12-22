@@ -23,6 +23,9 @@ import Foundation
         pass.checked = now.addingTimeInterval(3 * 86_400); check(pass.needsInternet(now: now), "clock turned back")
         let again = try JSONDecoder().decode(ShopPass.self, from: JSONEncoder().encode(pass))
         check(again == pass && !again.off, "saved and read back")
+        check(again.view.monday == nil, "no Monday answer from an older site")
+        let on = try JSONDecoder().decode(ShopPass.View.self, from: Data(json.replacingOccurrences(of: #""state":"on","#, with: #""state":"on","monday":true,"#).utf8))
+        check(on.monday == true, "reads whether Monday is connected")
         check(again.view.sender?.password == "not-for-the-page", "sender kept")
         check(!String(decoding: try JSONEncoder().encode(again.pageView), as: UTF8.self).contains("not-for-the-page"), "the page never gets the sender")
         for older in [json.replacingOccurrences(of: #""sender":{"address":"a@b.ca","name":"Reports","password":"not-for-the-page","host":"smtp.gmail.com"},"#, with: ""),
