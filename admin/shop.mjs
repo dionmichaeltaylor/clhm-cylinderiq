@@ -92,6 +92,11 @@ const SETTINGS={
   need(Array.isArray(v)&&v.length<=200,400,'Use up to 200 notes.');
   return v.map(n=>{const text=short(n?.text,300),i=Number(n?.i);need(text&&Number.isInteger(i)&&i>=0&&i<SECTIONS,400,'Each note needs some text and a section.');return {id:/^[\w-]{1,40}$/.test(n.id??'')?n.id:secret(9),cyl:short(n.cyl),brand:short(n.brand),i,text}});
  },
+ paint(v){
+  need(Array.isArray(v)&&v.length<=60,400,'Use up to 60 paint colours.');
+  const out=v.map(x=>({brand:short(x?.brand,60),colour:short(x?.colour,60)}));need(out.every(x=>x.brand&&x.colour),400,'Each colour needs a brand and the name on the can.');
+  need(new Set(out.map(x=>x.brand.toLowerCase())).size===out.length,409,'That brand already has a colour. Remove it first.');return out;
+ },
  offlineDays(v){const n=Number(v);need(Number.isInteger(n)&&n>=1&&n<=30,400,'Choose from 1 to 30 days.');return n}
 };
 /* Customer machines. A customer's unit number names one machine, however the dashes and spaces are typed. */
@@ -123,7 +128,7 @@ function readPast(b){
 export const BACKUP_ROOM=4_500_000_000;
 const PIECE=1_000_000,HASH=/^[\w-]{43}$/,BACKUP_ID=/^[\w-]{8,64}$/,JOB=/^\d{5}-\d{2}$/;
 const machineKey=m=>plainKey(m.customer)+'|'+plainKey(m.unit);
-const SETTING_NAMES={recipients:'the report emails',limits:'the shop limits',watch:'the watch-for notes',offlineDays:'how long an iPad can stay offline'};
+const SETTING_NAMES={recipients:'the report emails',limits:'the shop limits',watch:'the watch-for notes',paint:'the paint colours',offlineDays:'how long an iPad can stay offline'};
 
 /* One passkey check for both registering and signing in. The person must prove it is them with a fingerprint, face or PIN. */
 async function readAuthenticator({clientData,authData,challenge,type,origin,rpId}){
@@ -156,7 +161,7 @@ export function createShop({db,setupCode='',now=Date.now,mail=null,web=null,room
  const missed=key=>db.all('INSERT INTO tries(key,count,until) VALUES(?,1,?) ON CONFLICT(key) DO UPDATE SET count=count+1,until=excluded.until',key,now()+15*MIN);
  const cleared=key=>db.all('DELETE FROM tries WHERE key=?',key);
 
- const settings=()=>{const out={recipients:null,limits:null,watch:null,offlineDays:7},versions={};for(const k of Object.keys(SETTINGS))versions[k]=0;for(const r of db.all('SELECT * FROM settings')){out[r.key]=JSON.parse(r.value);versions[r.key]=r.version}return {values:out,versions}};
+ const settings=()=>{const out={recipients:null,limits:null,watch:null,paint:[{brand:'Komatsu',colour:'Komatsu yellow'},{brand:'Cat',colour:'New Safety Equipment Yellow'}],offlineDays:7},versions={};for(const k of Object.keys(SETTINGS))versions[k]=0;for(const r of db.all('SELECT * FROM settings')){out[r.key]=JSON.parse(r.value);versions[r.key]=r.version}return {values:out,versions}};
 
  /* The mailbox every connected iPad sends from. Its password goes only to connected iPads, never back to this site's pages. */
  const sender=()=>one('SELECT * FROM sender WHERE id=1');
@@ -421,7 +426,7 @@ export function createShop({db,setupCode='',now=Date.now,mail=null,web=null,room
   const {values}=settings();
   const s=sender();
   return {state:'on',monday:usable(mondayFor(p)),qc:work.needsQC(p),sender:s&&{address:s.address,name:s.name,password:s.password,host:s.host},person:{id:p.id,name:p.name,role:p.role,roleName:ROLES[p.role],duties:work.dutiesOf(p)},
-   settings:{recipients:values.recipients?.length?values.recipients:null,limits:values.limits&&Object.keys(values.limits).length?values.limits:null,watch:values.watch??[],offlineDays:values.offlineDays}};
+   settings:{recipients:values.recipients?.length?values.recipients:null,limits:values.limits&&Object.keys(values.limits).length?values.limits:null,watch:values.watch??[],paint:values.paint,offlineDays:values.offlineDays}};
  }
 
  /* Everything below needs a signed-in admin or owner. */

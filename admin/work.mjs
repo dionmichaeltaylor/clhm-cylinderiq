@@ -1,9 +1,9 @@
 // Passing work from one person to the next. What is sent is a frozen copy: a whole job, a few bores to measure, or an
 // inspection to look over. One person picks it up. The iPad that sent it asks for the answer by the id it was given.
-export const DUTIES={receiving:'Receiving',disassembly:'Disassembly and assembly',bore:'Bore inspection',qc:'QC check'};
+export const DUTIES={receiving:'Receiving',disassembly:'Disassembly and assembly',bore:'Bore inspection',qc:'QC check',paint:'Paint',shipping:'Shipping'};
 // Someone who was never set up for anything else can do what everyone could do before.
 export const USUAL=['receiving','disassembly'];
-const KINDS={job:'disassembly',bore:'bore',qc:'qc'},DAY=86_400_000,ID=/^[\w-]{8,64}$/,JOB=/^\d{5}-\d{2}$/;
+const KINDS={job:'disassembly',bore:'bore',qc:'qc',paint:'paint',ship:'shipping'},DAY=86_400_000,ID=/^[\w-]{8,64}$/,JOB=/^\d{5}-\d{2}$/;
 export const WORK_SCHEMA=[
  `CREATE TABLE IF NOT EXISTS alerts(person TEXT PRIMARY KEY,email TEXT NOT NULL)`,
  `CREATE TABLE IF NOT EXISTS duties(person TEXT PRIMARY KEY,list TEXT NOT NULL)`,
@@ -30,8 +30,8 @@ export function createWork({db,now,need,fail,short,person,onShift,hashList,dropP
   for(const to of new Set(ids.map(emailOf).filter(Boolean)))void write({to,subject:subject+', '+job,text:[...lines,'',what?'Cylinder: '+what:null,'Open Carol Lake Inspects to see it.'].filter(x=>typeof x==='string').join('\n')}).catch(()=>{});
  }
  function tellNew(r){
-  const ask=JSON.parse(r.ask),from=nameOf(r.sender),ids=team().filter(x=>mayTake(x,r)&&x.id!==r.sender).map(x=>x.id),bores=(Array.isArray(ask.bores)?ask.bores:[]).map(k=>BORES[k]).filter(Boolean).join(', ');
-  const [subject,line]={job:['Ready for disassembly',from+' finished receiving. It’s ready for a tech.'],bore:['Bore inspection needed',from+' needs the '+(bores||'bore')+' measured.'],qc:['QC check needed',from+' finished a disassembly. It needs a QC check before it can be submitted.']}[r.kind];
+  const ask=JSON.parse(r.ask),from=nameOf(r.sender),ids=team().filter(x=>mayTake(x,r)&&(x.id!==r.sender||r.kind==='ship')).map(x=>x.id),bores=(Array.isArray(ask.bores)?ask.bores:[]).map(k=>BORES[k]).filter(Boolean).join(', ');
+  const [subject,line]={job:['Ready for disassembly',from+' finished receiving. It’s ready for a tech.'],bore:['Bore inspection needed',from+' needs the '+(bores||'bore')+' measured.'],qc:['QC check needed',from+' finished a disassembly. It needs a QC check before it can be submitted.'],paint:['Ready for paint','It passed its assembly QC and is ready for paint.'],ship:['Ready for the shipping check','It’s ready to be wrapped, labelled and checked.']}[r.kind];
   tell(ids,r,subject,[line,...(ask.note?['Note: '+ask.note]:[])]);
  }
  function tellBack(r,by,result){
@@ -64,13 +64,13 @@ export function createWork({db,now,need,fail,short,person,onShift,hashList,dropP
   },
   async 'app/work/send'(b,{bearer}){
    const {d,p}=await onShift(bearer),id=String(b.id??''),kind=String(b.kind),job=String(b.job??'');need(ID.test(id)&&Object.hasOwn(KINDS,kind)&&JOB.test(job),400,'That could not be read.');
-   const pieces=[...new Set([...hashList(b.state??[],200),...hashList(b.files??[],3000)])];need(kind==='bore'||b.state?.length,400,'That could not be read.');
+   const pieces=[...new Set([...hashList(b.state??[],200),...hashList(b.files??[],3000)])];need(['bore','paint','ship'].includes(kind)||b.state?.length,400,'That could not be read.');
    const about=JSON.stringify(Object.fromEntries(['customer','unit','serial','brand','cyl','stage'].map(k=>[k,short(b.about?.[k],140)]))),ask=small({...b.ask,note:short(b.ask?.note,300)},4000),to=String(b.to??'');
    const r=db.tx(()=>{
     const old=one('SELECT * FROM work WHERE id=?',id);if(old){need(old.device===d.id,403,'That could not be read.');return {sent:true}}
     const who=to?team().find(x=>x.id===to):null;
     need(!to||who?.duties.includes(KINDS[kind]),409,(who?.name??'That person')+' isn’t set up for this. Choose someone else.');need(to!==p.id||kind!=='qc',409,'Someone else has to do the QC check.');
-    need(to||team().some(x=>x.id!==p.id&&x.duties.includes(KINDS[kind])),409,'Nobody else is set up for this yet. An admin adds them on the admin website.');
+    need(to||team().some(x=>(x.id!==p.id||kind==='paint'||kind==='ship')&&x.duties.includes(KINDS[kind])),409,'Nobody else is set up for this yet. An admin adds them on the admin website.');
     const missing=hold(id,pieces);if(missing)return {missing};
     db.all("INSERT INTO work(id,kind,job,sender,device,receiver,state,about,ask,pieces,at,changed) VALUES(?,?,?,?,?,?,'open',?,?,?,?,?)",id,kind,job,p.id,d.id,to||null,about,ask,JSON.stringify(b.state??[]),now(),now());return {sent:true,fresh:true};
    });
@@ -90,15 +90,17 @@ export function createWork({db,now,need,fail,short,person,onShift,hashList,dropP
    const {d}=await onShift(bearer);return db.tx(()=>{const r=find(b.id);need(r.state==='taken'&&r.takerDevice===d.id,409,'That is no longer with you.','gone');move(r.id,'open',{taker:null,takerDevice:null});return {saved:true}});
   },
   async 'app/work/done'(b,{bearer}){
-   const {d,p}=await onShift(bearer),result=small(b.result,40_000),files=hashList(b.files??[],300);let news=null;
+   const {d,p}=await onShift(bearer),result=small(b.result,40_000),files=hashList(b.files??[],300);let news=null,next=null;
    const answer=db.tx(()=>{
     const r=find(b.id);if(r.result&&r.takerDevice===d.id)return {saved:true};
     need(r.state==='taken'&&r.takerDevice===d.id,409,'That was taken back, so nothing was sent.','gone');
     const missing=hold(r.id,files);if(missing)return {missing};
+    // Paint goes straight on to shipping, for the same job and the same iPad to hear about.
+    if(r.kind==='paint'&&team().some(x=>x.duties.includes('shipping'))){next=r.id.slice(0,59)+'-ship';db.all("INSERT OR IGNORE INTO work(id,kind,job,sender,device,receiver,state,about,ask,pieces,at,changed) VALUES(?,'ship',?,?,?,NULL,'open',?,'{\"note\":\"\"}','[]',?,?)",next,r.job,r.sender,r.device,r.about,now(),now())}
     // A job that was passed on is finished here once the next iPad has it.
-    move(r.id,r.kind==='job'?'closed':'done',{result:JSON.stringify({...JSON.parse(result),by:p.name,at:now()})});news=r;return {saved:true};
+    move(r.id,r.kind==='job'?'closed':'done',{result:JSON.stringify({...JSON.parse(result),by:p.name,at:now(),...(next&&{next})})});news=r;return {saved:true};
    });
-   if(news)tellBack(news,p.name,JSON.parse(result));return answer;
+   if(news)tellBack(news,p.name,JSON.parse(result));if(next)tellNew(find(next));return answer;
   },
   async 'app/work/cancel'(b,{bearer}){
    const {d,p}=await onShift(bearer);

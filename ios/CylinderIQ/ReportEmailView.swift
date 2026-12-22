@@ -213,6 +213,7 @@ private extension ArchivedReport {
         case .disassembly: return "The teardown inspection is complete. The report is attached."
         case .assembly: return "The assembly report is attached."
         case .package: return "The job is complete. The full package, from teardown to reassembly, is attached."
+        case .final: return "The job is ready to ship. The final package, with the paint and shipping checks, is attached."
         }
     }
 

@@ -8,13 +8,14 @@ import UniformTypeIdentifiers
 /// An immutable, locally archived report, not a transport receipt or release approval.
 struct ArchivedReport: Codable, Identifiable, Hashable {
     enum Kind: String, Codable, CaseIterable, Hashable {
-        case disassembly, assembly, package
+        case disassembly, assembly, package, final
 
         var title: String {
             switch self {
             case .disassembly: return "Disassembly inspection"
             case .assembly: return "Assembly report"
             case .package: return "Complete job package"
+            case .final: return "Final job package"
             }
         }
 
@@ -23,6 +24,7 @@ struct ArchivedReport: Codable, Identifiable, Hashable {
             case .disassembly: return "checklist"
             case .assembly: return "wrench.and.screwdriver"
             case .package: return "folder"
+            case .final: return "shippingbox"
             }
         }
     }
@@ -449,9 +451,9 @@ struct ReportLibraryView: View {
         return rows.compactMap { report in
             let id = key(report)
             guard seen.insert(id).inserted, let reports = collections[id] else { return nil }
-            // The complete package leads its job; the separate reports follow it.
-            let packages = reports.filter { $0.metadata.kind == .package }
-            return JobGroup(id: id, reports: packages + reports.filter { $0.metadata.kind != .package })
+            // The final package leads its job, then the complete one; the separate reports follow.
+            let packages = reports.filter { $0.metadata.kind == .final } + reports.filter { $0.metadata.kind == .package }
+            return JobGroup(id: id, reports: packages + reports.filter { $0.metadata.kind != .package && $0.metadata.kind != .final })
         }
     }
 

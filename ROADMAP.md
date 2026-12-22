@@ -41,10 +41,12 @@ Built:
 
 People are alerted when something reaches them: by email from the admin site straight away, and by a notification on the device. While the app is closed, iOS decides when the device may look. An instant push needs an Apple developer account and a certificate that allows it.
 
-Next, both for the labourer:
+6. **Paint QC** (labourer): starts on its own when the assembly passes QC. Shows the colour to use: Gloss black for a black cylinder, otherwise the colour in the report, otherwise the brand's colour from Shop settings.
+7. **Shipping check**: starts on its own after paint. Blue wrapped (and why not), a sticker with the job #, PO # and customer #, and a last look. The complete package then goes out again with both checks in it.
 
-6. **Paint QC**: shows the colour to use, from the cylinder's brand, or the colour recorded in the report when that is different.
-7. **Shipping check**: confirms what is leaving.
+Receiving asks only for photos, whether the ports came in plugged, what we plugged them with, the cylinder's colour and any observations. The plugs go on the parts list for the quote.
+
+Next: real push notifications once there is an Apple developer account.
 
 Later: shipping and receiving staff, sandblasting, and Metal Works (large buckets, blades). The list of steps should belong to the type of job, so a bucket can have different steps from a cylinder without a second app. Jobs made before this keep opening, editing and resubmitting as they do now.
 

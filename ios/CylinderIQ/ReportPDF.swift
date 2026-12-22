@@ -41,7 +41,7 @@ final class ReportPDF: NSObject, WKNavigationDelegate {
         switch kind {
         case "disassembly": title = "Disassembly inspection"
         case "assembly": title = "Assembly report"
-        case "package": title = "Complete job package"
+        case "package", "final": title = "Complete job package"
         default: return nil
         }
         guard let script = Bundle.main.url(forResource: "report-pages", withExtension: "js"),

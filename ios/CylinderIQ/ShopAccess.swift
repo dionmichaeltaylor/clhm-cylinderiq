@@ -15,7 +15,9 @@ struct ShopPass: Codable, Equatable {
         let limits: [String: String]?
         let watch: [Note]
         let offlineDays: Int
+        var paint: [Paint]?
     }
+    struct Paint: Codable, Equatable { let brand: String, colour: String }
     /// The mailbox set on the admin site. It stays in the Keychain with the rest of this pass.
     struct Sender: Codable, Equatable { let address: String, name: String, password: String, host: String }
     struct View: Codable, Equatable {
@@ -57,10 +59,10 @@ struct ShopNews: Decodable {
     /// One alert for each new thing to do and each answer.
     var alerts: [Alert] {
         todo.filter { $0.state == "open" }.compactMap { item in
-            guard let job = item.job, let title = ["job": "Ready for disassembly", "bore": "Bore inspection needed", "qc": "QC check needed"][item.kind ?? ""] else { return nil }
+            guard let job = item.job, let title = ["job": "Ready for disassembly", "bore": "Bore inspection needed", "qc": "QC check needed", "paint": "Ready for paint", "ship": "Ready for the shipping check"][item.kind ?? ""] else { return nil }
             return Alert(id: item.id, title: title, text: "Job \(job)" + (item.from.map { ", from \($0)" } ?? ""))
         } + watch.filter { $0.state == "done" }.compactMap { item in
-            guard let job = item.job, let kind = item.kind, kind != "job" else { return nil }
+            guard let job = item.job, let kind = item.kind, kind == "bore" || kind == "qc" else { return nil }
             let title = kind == "bore" ? "Bore inspection done" : item.result?.ok == true ? "QC check approved" : "QC check sent back"
             return Alert(id: item.id + ":back", title: title, text: "Job \(job)" + (item.result?.by.map { ", by \($0)" } ?? ""))
         }

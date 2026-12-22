@@ -65,6 +65,17 @@ await ok(pad('lee','work/open',{id:'work-qc-00010'}));await ok(pad('lee','work/d
 await ok(site('people/update',{id:'sam',email:''}));assert.equal((await ok(site('all'))).people.find(p=>p.id==='sam').email,'');
 for(const x of ['work-bore-010','work-qc-00010'])await pad('sam','work/cancel',{id:x});await ok(pad('sam','work/close',{id:'work-qc-00010'}));await ok(pad('sam','work/close',{id:b3.id}));
 
+// Paint goes to shipping on its own, once, and the iPad that has the job hears about both.
+const paint={id:'work-paint-01',kind:'paint',job:'58123-01',about:{cyl:'Bucket',brand:'Cat'},ask:{colour:'Black'}};await bad(pad('sam','work/send',paint),409);
+await ok(site('people/update',{id:'coord',duties:['receiving','paint','shipping'],email:'coord@example.test'}));await ok(pad('sam','work/send',paint));assert.equal(mails.at(-1).subject,'Ready for paint, job 58123-01');
+await ok(pad('coord','work/open',{id:paint.id}));for(let i=0;i<2;i++)await ok(pad('coord','work/done',{id:paint.id,result:{colour:'Gloss black'}}));
+const painted=(await ok(pad('sam','work/list',{watch:[paint.id]}))).watch[0].result;assert.deepEqual([painted.colour,painted.by,painted.next],['Gloss black','Coord',paint.id+'-ship']);assert.equal(mails.at(-1).subject,'Ready for the shipping check, job 58123-01');
+const ship=(await ok(pad('coord','work/list'))).todo;assert.deepEqual(ship.map(x=>[x.kind,x.about.brand,x.from]),[['ship','Cat','Sam']]);await ok(pad('coord','work/open',{id:painted.next}));await ok(pad('coord','work/done',{id:painted.next,result:{wrapped:'Yes'}}));
+for(const id of [paint.id,painted.next])await ok(pad('sam','work/close',{id}));
+assert.deepEqual((await ok(pad('sam','check'))).settings.paint.map(x=>x.colour),['Komatsu yellow','New Safety Equipment Yellow']);
+for(const value of [[{brand:'Cat',colour:''}],[{brand:'Cat',colour:'a'},{brand:'cat',colour:'b'}]])assert((await site('settings',{key:'paint',value,version:0})).status>=400);
+await ok(site('settings',{key:'paint',value:[{brand:'Hitachi',colour:'Hitachi orange'}],version:0}));assert.deepEqual((await ok(pad('sam','check'))).settings.paint,[{brand:'Hitachi',colour:'Hitachi orange'}]);
+
 // Photos stay while anything needs them, and go a week after it is finished.
 const pieces=()=>db.all('SELECT COUNT(*) AS n FROM pieces')[0].n;assert.equal(pieces(),2);clock+=8*86400000;await ok(pad('sam','work/list'));assert.equal(pieces(),0);
 console.log('PASS: work is passed to one person at a time, answers come back, and nobody checks their own.');

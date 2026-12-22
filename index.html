@@ -13,7 +13,7 @@ header{max-width:1420px;margin:auto;color:white;padding:22px 28px;display:flex;j
 .choice.skipped button[aria-pressed=true]{background:#e6ebec;border-color:#a4bcc0;color:#33484e}
 .past h2,.past h3{margin-bottom:2px}.past ul{margin:.3rem 0 .8rem}.past .count{font-weight:500;color:#4a6269}.visit,.others{border-top:1px solid var(--line)}.visit summary,.others>summary{padding:12px 2px;min-height:44px;cursor:pointer;overflow-wrap:anywhere}.visit p{margin:0 0 10px 18px;overflow-wrap:anywhere}.visit small,.machinePast p>small{display:block;color:#4a6269}.others .visit{margin-left:14px}.machinePast{padding:14px 0;border-top:1px solid var(--line)}.machinePast .visit:last-child{padding-bottom:0}
 .onMonday{margin-left:18px}.onMonday p{margin-left:0}.unitSearch{padding-top:10px}.unitSearch h3{margin:8px 0}.photosThere summary{padding:10px 0;min-height:44px;cursor:pointer}.onMonday p:empty,#past-monday:empty,#shop-monday:empty{display:none}#shop-monday{border:0;margin:0;padding:0}.mondayFile{display:block;width:100%;text-align:left;margin:0 0 8px;min-height:44px;overflow-wrap:anywhere}.mondayFile small{display:block}.machines,.machineIs{display:grid;gap:6px;margin-top:8px}.pair.level,.pair.level .field{align-items:start;align-content:start}input[type=date]{-webkit-appearance:none;appearance:none;display:block;width:100%;min-width:0;max-width:100%;min-height:44px}input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0}#machine{border:0;margin:0;padding:0}#machine:empty{display:none}.machines{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}#history:empty{display:none}.machines>small{grid-column:1/-1}.machines button{display:block;width:100%;min-height:48px;text-align:left;padding:.55rem .8rem;background:#e1ebeb}.machines button span{display:block;font-weight:400;font-size:.88rem;overflow-wrap:anywhere}.machineIs{display:flex;flex-wrap:wrap;gap:4px 18px;background:#e6f4ef;border-radius:10px;padding:.65rem .8rem;font-size:.9rem;overflow-wrap:anywhere}
-.branch h2{margin-bottom:8px}.branchTick{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;margin:0 0 8px;border:1px solid #cbd7da;border-radius:10px;cursor:pointer}.branchTick input{width:24px;height:24px;margin:1px 0 0;flex:none}.branchTick small{display:block;color:#4a6269;font-size:.86rem;font-weight:500}.branchTick.hinted{background:#fff6ea;border-color:#e2b985}.branchTick.on{background:#eef5f7;border-color:#00715c}.card>.choice+.pair{margin-top:16px}.sendTo{margin-top:12px}.sendTo button{min-height:46px}.branchOut,.branchDone{display:grid;gap:3px;margin:0 0 10px;padding:12px 14px;border-radius:10px;background:#fff6ea}.branchDone{background:#e9f6f1}.branchOut .link{justify-self:start;padding-left:0}.withThem{margin:0;padding:12px;border-radius:9px;background:#fff6ea;color:#6d3a14}.yourJobs{margin:16px 0;border-color:#00715c}.shopHub #work:empty{display:none}.qcReport{background:#e3ecee;border-radius:12px;padding:12px;margin:0 0 14px;overflow-x:auto}.qcReport .clhmReport{max-width:760px;margin:0 auto}
+.branch h2{margin-bottom:8px}.branchTick{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;margin:0 0 8px;border:1px solid #cbd7da;border-radius:10px;cursor:pointer}.branchTick input{width:24px;height:24px;margin:1px 0 0;flex:none}.branchTick small{display:block;color:#4a6269;font-size:.86rem;font-weight:500}.branchTick.hinted{background:#fff6ea;border-color:#e2b985}.branchTick.on{background:#eef5f7;border-color:#00715c}.card>.choice+.pair{margin-top:16px}.sendTo{margin-top:12px}.sendTo button{min-height:46px}.branchOut,.branchDone{display:grid;gap:3px;margin:0 0 10px;padding:12px 14px;border-radius:10px;background:#fff6ea}.branchDone{background:#e9f6f1}.branchOut .link{justify-self:start;padding-left:0}#plugs{display:contents}.paintColour{display:grid;gap:4px;padding:18px 20px;border-radius:12px;border:1px solid #cbd7da;background:#eef5f7}.paintColour b{font-size:1.7rem;line-height:1.15}.paintColour.dark small{color:#d5dee0}.paintColour.yellow small{color:#3a3208}#main>.card{margin-bottom:14px}.card>.choice+.field{margin-top:14px}.gallery+.field{margin-top:14px}.paintColour.dark{background:#101418;color:#fff;border-color:#101418}.paintColour.yellow{background:#f7c61c;color:#141a1d;border-color:#d9a900}.withThem{margin:0;padding:12px;border-radius:9px;background:#fff6ea;color:#6d3a14}.yourJobs{margin:16px 0;border-color:#00715c}.shopHub #work:empty{display:none}.qcReport{background:#e3ecee;border-radius:12px;padding:12px;margin:0 0 14px;overflow-x:auto}.qcReport .clhmReport{max-width:760px;margin:0 auto}
 .quick{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}.quick button{min-height:44px;padding:.4rem .75rem;font-size:.84rem;background:#e1ebeb}.quick button[aria-pressed=true]{background:var(--accent);color:#fff}
 .gap input,.gap textarea,.gap .choice button{border-color:#d08a3c;background:#fff6ea}.gap label:after{content:' · needed';color:#8a471c;font-weight:650}.left{margin:14px 0 0;text-align:right;color:#4a6269}
 .issues .group{display:grid;gap:2px}.issues .group span{font-weight:500;font-size:.84rem}
@@ -183,7 +183,11 @@ const qty=v=>/^[1-9]\d*$/.test(String(v));
 function missing(i){
  const s=steps[i], issues=[];
  if(boresIn(i).some(k=>boreOut(k)))issues.push({i,id:'bore',text:'Waiting for the bore inspection'});
- for(const f of s[2]) if(!withMachinist(f.id)&&(f.type==='number'?!num(data.values[f.id])&&data.values[f.id]!==NOT_MEASURED:!String(data.values[f.id]??'').trim()))issues.push({i,id:'f-'+f.id,text:(f.type==='number'?'Enter a reading for ':'Fill in ')+askFor(f)});
+ for(const f of s[2]) if(!RETIRED.has(f.id)&&!withMachinist(f.id)&&(f.type==='number'?!num(data.values[f.id])&&data.values[f.id]!==NOT_MEASURED:!String(data.values[f.id]??'').trim()))issues.push({i,id:'f-'+f.id,text:(f.type==='number'?'Enter a reading for ':'Fill in ')+askFor(f)});
+ if(i===1&&data.values.plugs==='No'&&!data.revisions.length){
+  if(!String(data.values.plugWith??'').trim())issues.push({i,id:'f-plugWith',text:'Say what you plugged the ports with'});
+  if(!qty(data.values.plugQty))issues.push({i,id:'f-plugQty',text:'Enter how many plugs you used'});
+ }
  for(const {key,name} of photoSlots(i))if(!data.photos[key]||(insideApp()&&!sampleRecord(data)&&!data.photoImages?.[key]))issues.push({i,id:'media-'+key,text:'Attach photo: '+name});
  if(i===9){const chosen=Object.keys(data.parts);
  if(!data.none&&!chosen.length)issues.push({i,id:'part-0',text:'Select parts or choose No parts required'});
@@ -200,10 +204,15 @@ const NOT_MEASURED='Not measured';
 const UNITS=['rodUnit','tubeUnit','headUnit','pistonUnit','critUnit'];
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const NDT_ANSWERS=['No indications found','Indication found','Not tested'],NO_DAMAGE=['No damage seen.'];
-const QUICK={cyl:['Bucket','Boom','Stick','Lift','Tilt','Steering'],chromeType:['Hard chrome','Not sure'],ndtThread:NDT_ANSWERS,ndtRod:NDT_ANSWERS,ndtHead:NDT_ANSWERS,ndtEye:NDT_ANSWERS,
+const colourField=field('colour','Cylinder colour'),plugFields=[field('plugWith','What did you plug them with?'),field('plugQty','How many?')],extraFields=[colourField,...plugFields];
+/* Two older receiving questions. Reports that answered them still show them. */
+const RETIRED=new Set(['marked','ports']),plugged=v=>v.plugs==='No'&&!!String(v.plugWith??'').trim();
+const plugsUI=()=>data.values.plugs==='No'?plugFields.map(input).join(''):'';
+const partName=(k,v)=>parts[k]+(Number(k)===20&&plugged(v)?' ('+String(v.plugWith).trim()+')':'');
+const QUICK={colour:['Yellow','Black'],cyl:['Bucket','Boom','Stick','Lift','Tilt','Steering'],chromeType:['Hard chrome','Not sure'],ndtThread:NDT_ANSWERS,ndtRod:NDT_ANSWERS,ndtHead:NDT_ANSWERS,ndtEye:NDT_ANSWERS,
  receiveNote:NO_DAMAGE,tearNote:['Nothing unusual.'],rodNote:NO_DAMAGE,tubeNote:NO_DAMAGE,headNote:NO_DAMAGE,pistonNote:NO_DAMAGE};
 const quickFor=id=>id==='tech'?(shopAccess?[shopAccess.person.name]:[]):QUICK[id]??[];
-const HINTS={rodGrease:'Plugged with old grease? Pick Needs cleaning. Pick Needs repair if it is broken or will not clear.',tubeGrease:'Plugged with old grease? Pick Needs cleaning. Pick Needs repair if it is broken or will not clear.',
+const HINTS={plugs:'If not, plug them now.',plugWith:'Size and type, such as 3/4 JIC caps. It goes on the parts list for the quote.',colour:'What it was painted when it came in. Paint uses this.',rodGrease:'Plugged with old grease? Pick Needs cleaning. Pick Needs repair if it is broken or will not clear.',tubeGrease:'Plugged with old grease? Pick Needs cleaning. Pick Needs repair if it is broken or will not clear.',
  runout:'In inches on every job, even metric: 15 thou is 0.015. Highest dial reading minus the lowest.',chromeL:'Only the chrome part.',
  rodRa:'From the finish gauge, set to µm.',tubeRa1:'From the finish gauge, set to µm.',tubeRa2:'A second spot in the bore.',
  stroke:'Extended minus retracted.',retracted:'Pin centre to pin centre, all the way in.',extended:'Pin centre to pin centre, all the way out.',
@@ -287,7 +296,7 @@ window.setShopMachines=next=>{
 const leftHere=()=>{const n=missing(index).length;return locked()?'':n?'<b>'+n+'</b> '+(n===1?'thing':'things')+' left in this section':'✓ This section is done'};
 /* Redraws one answer, so photos and anything half typed elsewhere are left alone. */
 function redrawField(id){
- const f=steps[index][2].find(x=>x.id===id),box=document.querySelector('[data-field="'+id+'"]');
+ const f=[...steps[index][2],...extraFields].find(x=>x.id===id),box=document.querySelector('[data-field="'+id+'"]');
  if(!f||!box)return false;
  box.outerHTML=input(f);afterAnswer();return true;
 }
@@ -296,11 +305,12 @@ function showPast(){const h=$('history');if(h){const html=historyUI();if(html!==
 function afterAnswer(){
  refreshChecks();drawRail();const left=$('left');if(left)left.innerHTML=leftHere();
  const w=$('watch');if(w&&index===0)w.innerHTML=watchUI(0);
+ const plug=$('plugs');if(plug&&index===1&&!plug.contains(document.activeElement))plug.innerHTML=plugsUI();
  showPast();
  const c=$('comparison');if(c&&prior[index])c.innerHTML=comparison(index);
 }
 function answer(cmd,arg){
- const [id,n]=arg.split('~'),f=steps[index]?.[2].find(x=>x.id===id);if(!f||locked()||view!=='form'||review)return false;
+ const [id,n]=arg.split('~'),f=[...(steps[index]?.[2]??[]),...(index===1?extraFields:[])].find(x=>x.id===id);if(!f||locked()||view!=='form'||review)return false;
  let others=false;
  if(cmd==='pick'){
   if(f.type!=='select'||!f.choices[+n])return false;
@@ -709,6 +719,7 @@ function partIdeas(d=data){
    }
   }
  }
+ if(plugged(v))put(20,true,'Receiving: ports plugged with '+quote(String(v.plugWith).trim()));
  // A new rod comes with its chrome.
  if(add[7]){delete add[6];delete maybe[6]}
  const marked=damageMarks(d),markedOn=(i,types)=>marked.some(([at,,m])=>at===i&&m.some(x=>types.includes(x.type)));
@@ -742,9 +753,10 @@ function syncParts(){
  for(const k of Object.keys(why))if(!add[k]||!has(k)){if(has(k)&&data.parts[k]===why[k].q)delete data.parts[k];delete why[k]}
  for(const k of Object.keys(off))if(!add[k])delete off[k];
  if(data.none)return;
+ const count=k=>k==='20'&&plugged(data.values)&&qty(data.values.plugQty)?String(data.values.plugQty):QTY_ONE.has(Number(k))?'1':'';
  for(const [k,text] of Object.entries(add)){
-  if(why[k])why[k].text=text;
-  else if(!off[k]&&!has(k)){const q=QTY_ONE.has(Number(k))?'1':'';data.parts[k]=q;why[k]={q,text}}
+  if(why[k]){why[k].text=text;if(k==='20'&&data.parts[k]===why[k].q&&why[k].q!==count(k))data.parts[k]=why[k].q=count(k)}
+  else if(!off[k]&&!has(k)){const q=count(k);data.parts[k]=q;why[k]={q,text}}
  }
 }
 function partPicked(k,on){const s=data.smart??={why:{},off:{}};delete s.why[k];if(on)delete s.off[k];else s.off[k]=1}
@@ -1057,8 +1069,8 @@ function reviewGaps(issues){
   issues.map((v,i)=>v.i===11?btn(esc(v.text)+' →','fix:'+i):'').join('');
 }
 function render(){
- if(view==='bore'&&!boring||view==='qc'&&!looking||view==='shopSend'&&!shopRow(sendFor))view='home';
- if(['bore','qc','shopSend'].includes(view)){renderWork();return}
+ if(view==='labour'&&!labour||view==='bore'&&!boring||view==='qc'&&!looking||view==='shopSend'&&!shopRow(sendFor))view='home';
+ if(['bore','qc','labour','shopSend'].includes(view)){renderWork();return}
  if(['shopIntake','shopFix','shopBackup','shopHistory'].includes(view)){renderShop();return}
  if(receivingOnly()&&view==='form'&&(review||index>1)){review=false;index=1}
  if(view==='home'){renderHome();return}
@@ -1073,7 +1085,7 @@ function render(){
  const top='<div class="actions">'+(shopTest()?(locked()?btn('Return to queue','shopReturn','link'):data.editing?btn('Job queue','home','link')+btn('Cancel correction','cancelEdit','link'):btn('Save and close','shopPark','link')):btn('Job workspace','home','link')+(insideApp()?(locked()?btn('Start a different job','newJob','link'):btn('Discard draft','reset','link')):btn('Load sample inspection','sampleAll','link',locked()||data.revisions.length>0)+btn('Reset demo','reset','link')))+'</div>';
  if(!review){
  const s=steps[index];
- $('main').innerHTML=heading(esc(s[0]),esc(s[1]))+(banner?'<div class="notice" role="status">'+esc(banner)+'</div>':'')+'<div class="workspace stacked">'+(locked()?'':'<div id="watch">'+watchUI(index)+'</div>')+'<section class="card"><h2>'+(index===9?'Parts list':'Inspection details')+'</h2>'+(index===9?partsView():'<div class="pair'+(index===0?' level':'')+'">'+s[2].map(f=>(f.id===NDT[index]?.fields[0]?'<h3 class="wide">NDT results</h3>':'')+input(f)+(f.id==='unit'?'<div id="machine" class="wide">'+machineUI()+'</div>':'')).join('')+(index===3?sealsView():'')+(index===10?extraFieldUI():'')+'</div>')+(locked()?'':'<div id="checks">'+checkNotes(checksHere())+'</div>')+'</section>'+boreUI(index)+(index===0&&!locked()?'<div id="history">'+(lastPast=historyUI())+'</div>':'')+'<section class="card"><div class="photoHead"><h2>Photos & video</h2>'+photoCount(sectionPhotos(index))+'</div><small>'+(sampleRecord(data)?'Practice job. Use practice photos only. ':'')+'Photos and notes appear in the report.</small>'+'<div class="gallery">'+evidence(index)+'</div></section><aside class="card" id="comparison">'+comparison(index)+'</aside></div>'+(index===0&&!shopTest()?previousJob():'')+historyFlags(index)+'<p class="left" id="left" role="status">'+leftHere()+'</p><div class="actions">'+btn('Back','back','link',index===0)+(index===1&&!receivingOnly()&&canSendOpen()?btn('Send to a tech','send:'+data.values.job):'')+btn(index===10?'Review inspection':receivingOnly()&&index===1?'Send to a tech':'Next section','next','primary')+'</div>'+top;return
+ $('main').innerHTML=heading(esc(s[0]),esc(s[1]))+(banner?'<div class="notice" role="status">'+esc(banner)+'</div>':'')+'<div class="workspace stacked">'+(locked()?'':'<div id="watch">'+watchUI(index)+'</div>')+'<section class="card"><h2>'+(index===9?'Parts list':'Inspection details')+'</h2>'+(index===9?partsView():'<div class="pair'+(index===0?' level':'')+'">'+s[2].filter(f=>!RETIRED.has(f.id)||locked()&&data.values[f.id]).map(f=>(f.id===NDT[index]?.fields[0]?'<h3 class="wide">NDT results</h3>':'')+input(f)+(f.id==='plugs'?'<div id="plugs">'+plugsUI()+'</div>'+input(colourField):'')+(f.id==='unit'?'<div id="machine" class="wide">'+machineUI()+'</div>':'')).join('')+(index===3?sealsView():'')+(index===10?extraFieldUI():'')+'</div>')+(locked()?'':'<div id="checks">'+checkNotes(checksHere())+'</div>')+'</section>'+boreUI(index)+(index===0&&!locked()?'<div id="history">'+(lastPast=historyUI())+'</div>':'')+'<section class="card"><div class="photoHead"><h2>Photos & video</h2>'+photoCount(sectionPhotos(index))+'</div><small>'+(sampleRecord(data)?'Practice job. Use practice photos only. ':'')+'Photos and notes appear in the report.</small>'+'<div class="gallery">'+evidence(index)+'</div></section><aside class="card" id="comparison">'+comparison(index)+'</aside></div>'+(index===0&&!shopTest()?previousJob():'')+historyFlags(index)+'<p class="left" id="left" role="status">'+leftHere()+'</p><div class="actions">'+btn('Back','back','link',index===0)+(index===1&&!receivingOnly()&&canSendOpen()?btn('Send to a tech','send:'+data.values.job):'')+btn(index===10?'Review inspection':receivingOnly()&&index===1?'Send to a tech':'Next section','next','primary')+'</div>'+top;return
  }
  let core=locked()?'<h2>Revision '+current.rev+' recorded</h2><p>Submitted. This revision is read-only.</p>'+(insideApp()?btn('Save PDF to Files','exportDis','primary')+' '+btn('Edit & resubmit','edit','link'):btn('Edit & resubmit','edit','primary')+' '+btn('Print disassembly report','print','link'))+(canShare()?btn('Share disassembly PDF','shareDis','link'):'')+assemblyHandoffUI()+scopeView(current):('<h2>'+(issues.length&&issues.every(x=>x.id==='bore')?'Your part is done':issues.length?issues.length+(issues.length===1?' thing':' things')+' left to fill in':'Ready to '+(data.editing?'resubmit':'submit'))+'</h2>'+(data.editing?'<label for="reason" class="label">What changed?</label><textarea id="reason" data-reason>'+esc(data.reason)+'</textarea>':'')+(issues.length?(issues.every(x=>x.id==='bore')?'<p>Only the bore inspection is still out. You’ll be told when it’s back, and you can work on other jobs until then.</p>':'')+'<div class="issues">'+reviewGaps(issues)+'</div>':qcNeeded()?qcUI():'<p>All required fields and evidence are present. Technician sign-off only. This is not a QC or release check.</p>'));
  $('main').innerHTML=heading('Review & submit',esc(data.values.customer||'Demo job')+' · E2 '+esc(data.values.job||'00000')+(data.editing?' · Corrected revision '+rev:''))+(banner?'<div class="notice" role="status">'+esc(banner)+'</div>':'')+'<div class="workspace"><section class="card">'+core+(!locked()?assistantCard(shopChecks()):'')+'</section><aside class="card">'+(shopTest()?shopReportQueue():'<h2>Report filing (simulated)</h2><p>Monday.com · matching job’s Files section</p><p>Internal email on submit: <b>Not connected</b></p>'+(locked()?'<p>Monday: <b>'+esc(current.monday)+'</b></p>'+(current.monday==='Needs job match'?'<p>The report is saved in this demo. Filing waits for a verified job match.</p>'+(isDemo(current.record.values)?btn('Simulate verified match & retry','retry','link'):''):''):'<label><input type="checkbox" id="hold" '+(hold?'checked':'')+'> Simulate a missing Monday match</label>'))+'<h2>Revision history</h2><ol class="history">'+data.revisions.map(x=>'<li><strong>Rev '+x.rev+'</strong> · '+(x===current?'Latest submitted':'Superseded')+'<br><small>'+esc(x.reason)+'</small></li>').join('')+'</ol></aside></div><div class="actions">'+btn('Back to inspection','go:10','link')+(locked()||qcNeeded()&&!issues.length&&!qcPassed()?'':btn(insideApp()?(data.editing?'Resubmit & Save PDF':'Submit & Save PDF'):(data.editing?'Resubmit revision '+rev:'Submit inspection'),'submit','primary',!!issues.length))+'</div>'+top;
@@ -1087,7 +1099,7 @@ const scrollTop=()=>{if(typeof window.scrollTo==='function')window.scrollTo(0,0)
 const go=i=>{index=i;review=false;view='form';banner='';scrollTop()};
 function disassemblyHTML(x){
  const d=x.record;
- return '<h1>CLHM · Disassembly inspection</h1><p>'+(sampleRecord(d)?'TRAINING SAMPLE · ':'')+'Rev '+x.rev+' · E2 '+esc(d.values.job)+'</p>'+sections.map((s,i)=>'<section><h2>'+esc(s[0])+'</h2><table>'+s[2].map(f=>'<tr><td>'+esc(f.label)+'</td><td>'+esc(d.values[f.id])+'</td></tr>').join('')+(i===3?sealFacts(d.values).map(f=>'<tr><td>'+esc(f.label)+'</td><td>'+esc(f.value)+'</td></tr>').join(''):'')+(i===9?(d.none?'<tr><td>No parts required</td></tr>':Object.entries(d.parts).map(([k,n])=>'<tr><td>'+esc(k==parts.length-1?d.other:parts[k])+'</td><td>'+esc(n)+'</td></tr>').join('')):'')+'</table>'+Object.entries(d.photos).filter(([k])=>k.startsWith(i+'-')||k==='video-'+i).map(([k,n])=>safeImage(d.photoImages?.[k])?'<figure><img src="'+d.photoImages[k]+'" alt="'+esc(n)+'"><figcaption>'+esc(n)+'</figcaption></figure>':'<p><small>'+esc(n)+' · evidence reference</small></p>').join('')+'</section>').join('')+(d.template?.fieldLabel?'<p><b>'+esc(d.template.fieldLabel)+':</b> '+esc(d.values.extra)+'</p>':'')+'<p><b>Revision note:</b> '+esc(x.reason)+'</p>';
+ return '<h1>CLHM · Disassembly inspection</h1><p>'+(sampleRecord(d)?'TRAINING SAMPLE · ':'')+'Rev '+x.rev+' · E2 '+esc(d.values.job)+'</p>'+sections.map((s,i)=>'<section><h2>'+esc(s[0])+'</h2><table>'+s[2].map(f=>'<tr><td>'+esc(f.label)+'</td><td>'+esc(d.values[f.id])+'</td></tr>').join('')+(i===1&&d.values.colour?'<tr><td>Cylinder colour</td><td>'+esc(d.values.colour)+'</td></tr>':'')+(i===3?sealFacts(d.values).map(f=>'<tr><td>'+esc(f.label)+'</td><td>'+esc(f.value)+'</td></tr>').join(''):'')+(i===9?(d.none?'<tr><td>No parts required</td></tr>':Object.entries(d.parts).map(([k,n])=>'<tr><td>'+esc(k==parts.length-1?d.other:parts[k])+'</td><td>'+esc(n)+'</td></tr>').join('')):'')+'</table>'+Object.entries(d.photos).filter(([k])=>k.startsWith(i+'-')||k==='video-'+i).map(([k,n])=>safeImage(d.photoImages?.[k])?'<figure><img src="'+d.photoImages[k]+'" alt="'+esc(n)+'"><figcaption>'+esc(n)+'</figcaption></figure>':'<p><small>'+esc(n)+' · evidence reference</small></p>').join('')+'</section>').join('')+(d.template?.fieldLabel?'<p><b>'+esc(d.template.fieldLabel)+':</b> '+esc(d.values.extra)+'</p>':'')+'<p><b>Revision note:</b> '+esc(x.reason)+'</p>';
 }
 
 const asmStages=['Parts & bores','Assembly checks','Torque record','Pressure test','QC & reports'];
@@ -1114,7 +1126,7 @@ const latestAssembly=()=>data.assemblyReports?.at(-1);
 const snapshot=x=>unpack(pack(x));
 const assemblyMatches=()=>!!data.assembly&&!!currentInspection()&&data.assembly.sourceRev===currentInspection().rev&&!data.editing;
 const isAsmSaveLocked=()=>!!data.assembly?.submitted;
-const asmParts=x=>x.record.none?[]:Object.entries(x.record.parts).map(([k,q])=>({k,q,name:k==parts.length-1?x.record.other:parts[k]}));
+const asmParts=x=>x.record.none?[]:Object.entries(x.record.parts).map(([k,q])=>({k,q,name:k==parts.length-1?x.record.other:partName(k,x.record.values)}));
 function openAssembly(){
  if(shopTest()&&shopMissingReports().length){banner='Finish saving the submitted PDF before opening assembly.';view='form';review=true;return}
  if(shopTest()&&shopRow(data.values.job)?.stage==='parts'){banner='Clear the local parts hold before opening assembly.';view='form';review=true;return}
@@ -1220,7 +1232,7 @@ function renderAssembly(){
  if(stage===4){
  const remaining=asmStages.flatMap((n,j)=>asmIssues(j).map(b=>({j,b})));
  const holds=asmHolds();
- reviewCard='<aside class="card"><h2>Before submitting</h2>'+(!isAsmSaveLocked()?(remaining.length?'<p>'+remaining.length+(remaining.length===1?' thing':' things')+' left to fill in.</p><div class="issues">'+(remaining.length<=6?remaining.map(x=>btn(esc(x.b),'asstep:'+x.j)).join(''):asmStages.map((n,j)=>{const c=remaining.filter(x=>x.j===j).length;return c?btn(esc(n)+' →<span>'+c+' left</span>','asstep:'+j,'group'):''}).join(''))+'</div>':'<p>Required records entered. The app does not validate OEM limits or authorize release.</p>'):'<p>Assembly report recorded in the demo. No real upload or release.</p>')+(holds.length?'<div class="notice"><b>Hold</b><ul>'+holds.map(h=>'<li>'+esc(h)+'</li>').join('')+'</ul></div>':'')+(isAsmSaveLocked()?'':assistantCard(assemblyChecks()))+(isAsmSaveLocked()?(shopTest()?shopReportQueue():insideApp()?'<p>Assembly PDF: <b>'+reportStatus('assembly',x.rev)+'</b></p>':'<p>Monday Files: '+esc(latestAssembly()?.monday??'Pending')+' (demo)</p><p>Internal email on submit: <b>Not connected</b></p>')+(insideApp()?btn('Save assembly PDF to Files','exportAsm','primary'):btn('Print assembly report','printAsm','primary'))+(canShare()?btn('Share assembly PDF','shareAsm','link'):'')+' '+(latestAssembly()?.outcome==='Meets recorded QC criteria'?(insideApp()?btn('Save full package to Files','exportPackage','link'):btn('Print full job package','package','link'))+(canShare()?btn('Share full package PDF','sharePackage','link'):''):'<p>Full package waits for a completed QC disposition.</p>'):'')+'</aside>';
+ reviewCard='<aside class="card"><h2>Before submitting</h2>'+(!isAsmSaveLocked()?(remaining.length?'<p>'+remaining.length+(remaining.length===1?' thing':' things')+' left to fill in.</p><div class="issues">'+(remaining.length<=6?remaining.map(x=>btn(esc(x.b),'asstep:'+x.j)).join(''):asmStages.map((n,j)=>{const c=remaining.filter(x=>x.j===j).length;return c?btn(esc(n)+' →<span>'+c+' left</span>','asstep:'+j,'group'):''}).join(''))+'</div>':'<p>Required records entered. The app does not validate OEM limits or authorize release.</p>'):'<p>Assembly report recorded in the demo. No real upload or release.</p>')+(holds.length?'<div class="notice"><b>Hold</b><ul>'+holds.map(h=>'<li>'+esc(h)+'</li>').join('')+'</ul></div>':'')+(isAsmSaveLocked()?finishUI():assistantCard(assemblyChecks()))+(isAsmSaveLocked()?(shopTest()?shopReportQueue():insideApp()?'<p>Assembly PDF: <b>'+reportStatus('assembly',x.rev)+'</b></p>':'<p>Monday Files: '+esc(latestAssembly()?.monday??'Pending')+' (demo)</p><p>Internal email on submit: <b>Not connected</b></p>')+(insideApp()?btn('Save assembly PDF to Files','exportAsm','primary'):btn('Print assembly report','printAsm','primary'))+(canShare()?btn('Share assembly PDF','shareAsm','link'):'')+' '+(latestAssembly()?.outcome==='Meets recorded QC criteria'?(insideApp()?btn('Save full package to Files',data.finish?'exportFinal':'exportPackage','link'):btn('Print full job package','package','link'))+(canShare()?btn('Share full package PDF','sharePackage','link'):''):'<p>Full package waits for a completed QC disposition.</p>'):'')+'</aside>';
  }
  $('main').innerHTML='<div class="heading"><div><div class="overline">Hydraulic cylinder · Assembly</div><h1>'+asmStages[stage]+'</h1><p>'+esc(x.record.values.customer)+' · '+esc(x.record.values.unit)+' · E2 '+esc(x.record.values.job)+'</p></div><span class="tag">'+(isAsmSaveLocked()?'Assembly recorded':shopTest()?(shopId(x.record.values.job)?'Practice':'In progress'):sampleRecord(x.record)?'Sample data only':'Local assembly draft')+'</span></div><div class="asmTrack" aria-hidden="true">'+asmStages.map((_,j)=>'<i class="'+(j===stage?'here':!asmIssues(j).length?'done':'')+'"></i>').join('')+'</div>'+(banner?'<div class="notice" role="status">'+esc(banner)+'</div>':'')+'<div class="workspace stacked"><section class="card">'+list+'<div class="pair">'+asmFields[stage].filter(([id])=>!asmPhotos[id]).map(asmField).join('')+'</div>'+(isAsmSaveLocked()?'':'<div id="checks">'+checkNotes(checksHere())+'</div>')+'</section>'+asmEvidence(stage)+ (reviewCard||'<aside class="card"><h2>Same job, separate report</h2><p>Disassembly revision '+x.rev+' remains unchanged. No finding, measurement, torque or test result has been copied into assembly.</p><p>Use approved job-specific procedures. This app does not supply torque or pressure settings.</p>'+(isAsmSaveLocked()||(insideApp()&&!sampleRecord(x.record))?'':btn('Load sample assembly entries','sampleAsm','link'))+'</aside>')+'</div><div class="actions">'+btn('Back to disassembly','review','link')+(shopTest()&&isAsmSaveLocked()?btn('Return to queue','shopReturn','link'):'')+(stage<4?btn('Next stage','asstep:'+(stage+1),'primary'):(isAsmSaveLocked()?'':btn(insideApp()?'Submit Assembly & Save PDF':'Submit assembly report','submitAsm','primary')) ) +(!isAsmSaveLocked()&&canPauseAssembly()?btn('Pause & Save Draft','pauseAsm','link',!!pendingAssemblyDraft):'')+(!isAsmSaveLocked()?btn('Discard assembly draft','discardAsm','link',!!pendingAssemblyDraft):'')+'</div>';
 }
@@ -1368,7 +1380,7 @@ const ASM_UNIT={glandSpec:'glandUnit',glandActual:'glandUnit',pistonSpec:'piston
 const reportPhotoKeys=(d,i)=>{const own=photoSlots(i).map(x=>x.key),all=Object.keys(d.photos??{});return all.filter(k=>k.startsWith(i+'-')&&!(i===8&&slotName(k))).concat(all.filter(k=>own.includes(k)&&!k.startsWith(i+'-')))};
 function sectionFacts(i,v){
  const unit=SECTION_UNIT[i];
- return steps[i][2].filter(f=>f.id!==unit).flatMap((f,n,all)=>{
+ return steps[i][2].filter(f=>f.id!==unit&&!(RETIRED.has(f.id)&&!v[f.id])).flatMap((f,n,all)=>{
   // An X and a Y reading of the same bore read as one measurement.
   const other=/ Y$/.test(f.label)?all[n-1]:all[n+1];
   if(/ [XY]$/.test(f.label)&&other?.label.slice(0,-2)===f.label.slice(0,-2)){
@@ -1465,7 +1477,7 @@ function styledDisassembly(x,record=true){
   const name=slotName(k),note=d.photoNotes?.[k],url=d.photoImages?.[k];
   const damage=d.photoDamage?.[k];return name?{label:name,note,url,damage}:{label:note||'Extra photo '+(++extra),url,damage}}),seq)+reportVideos(d.videos?.[i],seq,steps[i][0])};
  const partRows=d.none?[]:Object.entries(d.parts??{}).flatMap(([k,q])=>{
-  const i=Number(k),name=i===parts.length-1?String(d.other??'').trim():parts[i];
+  const i=Number(k),name=i===parts.length-1?String(d.other??'').trim():parts[i]&&partName(i,d.values);
   return name&&Number.isInteger(Number(q))&&Number(q)>0?[[name,String(q)]]:[];
  });
  const partsBody=partRows.length?reportTable(['Selected part or service','Quantity'],partRows):
@@ -1477,7 +1489,7 @@ function styledDisassembly(x,record=true){
  const heroHTML=hero&&!opening?reportCard('As received',reportEvidence([hero],seq,true),'',true):'';
  const closing=sectionFacts(10,v),symptomFact=closing.filter(r=>r.label==='Reported symptom / failure'),signoff=closing.filter(r=>!['Findings and recommendation','Reported symptom / failure'].includes(r.label)).concat(d.template?.fieldLabel?[{label:d.template.fieldLabel,value:reportValue(v.extra)}]:[]).concat(qcFacts(d.work));
  // Drawn in the order of the sections, so photo and video numbers match the files.
- const sectionsHTML=steps.slice(0,9).map((s,i)=>reportCard(s[0],reportFacts(sectionFacts(i,v).filter(f=>!f.ndt).concat(i===3?sealFacts(v):[],boreFacts(d.work,i)))+(NDT[i]?'<h3>NDT results</h3>'+reportFacts(sectionFacts(i,v).filter(f=>f.ndt)):'')+media(i),reportNumber(i+1))).join('');
+ const sectionsHTML=steps.slice(0,9).map((s,i)=>reportCard(s[0],reportFacts(sectionFacts(i,v).filter(f=>!f.ndt).concat(i===3?sealFacts(v):i===1?[...(plugged(v)?[{label:'Plugged by us with',value:(qty(v.plugQty)?v.plugQty+' × ':'')+v.plugWith}]:[]),...(v.colour?[{label:'Cylinder colour',value:v.colour}]:[])]:[],boreFacts(d.work,i)))+(NDT[i]?'<h3>NDT results</h3>'+reportFacts(sectionFacts(i,v).filter(f=>f.ndt)):'')+media(i),reportNumber(i+1))).join('');
  // The report ends with what was found, the one parts list, and the sign-off, so nobody has to look back for them.
  const partsHTML=reportCard(sections[9][0],partsBody+media(9),reportNumber(11));
  const findingsHTML=reportCard('Findings',reportFacts(symptomFact)+(findings?'<div class="rFinding"><b>Findings and recommendation</b><p>'+esc(findings)+'</p></div>':'')+media(10),reportNumber(10));
@@ -1499,17 +1511,18 @@ function styledAssembly(r,record=true){
   stagesHTML+
   (record?evidenceRecord(assemblyRecord(r)):'');
 }
-function styledReport(mode,x,a,brand='clhm'){
+function styledReport(mode,x,a,brand='clhm',finish=null){
+ const last=mode==='final'&&finish;
  let result;
  if(mode==='disassembly')result=styledDisassembly(x);
  if(mode==='assembly')result=styledAssembly(a);
- if(mode==='package'){
+ if(mode==='package'||last){
   const j=a.identity;
-  result=reportLead('Complete cylinder job package','Complete job package',j,sampleRecord(x.record),'Teardown to reassembly')+
+  result=reportLead('Complete cylinder job package','Complete job package',j,sampleRecord(x.record),last?'Teardown to shipping':'Teardown to reassembly')+
    reportCard('What is in this package',reportTable(['Contents','Signed by','Recorded result'],[['Disassembly inspection',reportValue(x.record.values.tech),'Submitted'],
-    ['Assembly, pressure test and QC',[a.entry.values.tech,a.entry.values.qcBy].filter(Boolean).join(', ')||'—',reportValue(a.outcome)]]),'',true)+
+    ['Assembly, pressure test and QC',[a.entry.values.tech,a.entry.values.qcBy].filter(Boolean).join(', ')||'—',reportValue(a.outcome)],...(last?finishRows(finish):[])]),'',true)+
    evidenceRecord([...disassemblyRecord(x),...assemblyRecord(a)])+
-   '<div class="rNext">'+styledDisassembly(x,false)+'</div><div class="rNext">'+styledAssembly(a,false)+'</div>';
+   '<div class="rNext">'+styledDisassembly(x,false)+'</div><div class="rNext">'+styledAssembly(a,false)+'</div>'+(last?'<div class="rNext">'+finishCards(finish)+'</div>':'');
  }
  return result?reportStyles(REPORT_BRANDS[brand])+'<article class="clhmReport">'+result+'</article>':'';
 }
@@ -1521,16 +1534,16 @@ function printDocuments(mode,purpose="print",fromShopQueue=false){
  let visualSource=x;
  if(mode==='disassembly'&&x)$('print').innerHTML=disassemblyHTML(x);
  else if(mode==='assembly'&&a)$('print').innerHTML=assemblyHTML(a);
- else if(mode==='package'&&a&&a.outcome==='Meets recorded QC criteria'){
+ else if((mode==='package'||mode==='final'&&data.finish)&&a&&a.outcome==='Meets recorded QC criteria'){
  const src=data.revisions.find(i=>i.rev===a.sourceRev);
  if(!src)return;
  visualSource=src;
- $('print').innerHTML='<h1>CLHM · Complete cylinder job package</h1><p>'+(sampleRecord(src.record)?'TRAINING SAMPLE · ':'')+'E2 '+esc(a.identity.job)+'</p><ol><li>Disassembly inspection, revision '+src.rev+'</li><li>Assembly report and QC disposition</li></ol><div class="reportBreak">'+disassemblyHTML(src)+'</div><div class="reportBreak">'+assemblyHTML(a)+'</div>';
+ $('print').innerHTML='<h1>CLHM · Complete cylinder job package</h1><p>'+(sampleRecord(src.record)?'TRAINING SAMPLE · ':'')+'E2 '+esc(a.identity.job)+'</p><ol><li>Disassembly inspection, revision '+src.rev+'</li><li>Assembly report and QC disposition</li></ol><div class="reportBreak">'+disassemblyHTML(src)+'</div><div class="reportBreak">'+assemblyHTML(a)+'</div>'+(mode==='final'?'<div class="reportBreak">'+finishCards(data.finish)+'</div>':'');
  }else return;
  // Capture normalized legacy markup before replacing its presentation. The existing
  // key/hash must continue to identify Build 26 PDFs after an update or interrupted save.
  const archivalIdentityHTML=$('print').innerHTML;
- $('print').innerHTML=styledReport(mode,visualSource,a);
+ $('print').innerHTML=styledReport(mode,visualSource,a,'clhm',data.finish);
  const printSource=mode==='assembly'?data.revisions.find(i=>i.rev===a.sourceRev):visualSource;
  const printValues=printSource?.record?.values;
  window.clhmPrintIdentity={kind:mode,job:String(printValues?.job??'').trim(),
@@ -1564,8 +1577,9 @@ window.archiveCylinderIQResult=(key,ok)=>{
   // The snapshot was persisted before requesting the PDF. On relaunch a missing
   // acknowledgement is safe to replay with the same revision ID in native storage.
   if(ok&&!save()){delete data.archived[key];shopArchiveError=mode;banner='Archive receipt could not be saved locally. Retry report saving.';render();return}
-  if(ok){shopArchiveError='';if(shopEmailMode===mode)shopEmailMode='';syncShopStage();shopArchiveDrain();if(!shopArchiveError)banner='Saved '+shopReportNames[mode]+' to Reports on this device.';}
-  else{shopArchiveError=mode;banner='Could not save '+shopReportNames[mode]+'. Your submission is kept on this device. Tap Retry report saving.';}
+  if(ok){shopArchiveError='';if(shopEmailMode===mode)shopEmailMode='';syncShopStage();shopArchiveDrain();if(!shopArchiveError)banner='Saved '+shopReportNames[mode]+' to Reports on this device.';
+   if(autoFinish&&autoFinish===data.values.job&&!shopMissingReports().length){const job=autoFinish;autoFinish='';if(view==='home'&&exitLocalShop())banner='Job '+job+' is finished. The final package has the paint and shipping checks in it.';backupSoon(1500)}}
+  else{autoFinish='';shopArchiveError=mode;banner='Could not save '+shopReportNames[mode]+'. Your submission is kept on this device. Tap Retry report saving.';}
   render();return;
  }
  banner=ok?'Saved '+(mode==='package'?'complete package':mode+' PDF')+' to Reports on this device.':'Report could not be archived. Your inspection is still here; try Save PDF to Files again.';
@@ -1583,6 +1597,7 @@ window.assemblyCheckpointResult=(key,ok)=>{
  view='home';review=false;index=0;assemblyStep=0;banner='Assembly draft saved. Reopen it from Reports when you are ready.';scrollTop();if(next&&shopTest()){banner='';openShop(next);save()}render();showBanner();
 };
 window.reopenCylinderInspection=(encoded,assembly=false)=>{
+ const auto=finishing;finishing='';
  if(typeof encoded!=='string'||encoded.length>24*1024*1024)return;
  let restored;try{restored=decodeSnapshot(encoded)}catch{return}
  if(!restored?.localID||!Array.isArray(restored.revisions)||!restored.revisions.length||!restored.values||!restored.photos||!restored.parts)return;
@@ -1602,7 +1617,9 @@ window.reopenCylinderInspection=(encoded,assembly=false)=>{
  data=restored;data.editing=false;delete data.beforeEdit;view='form';review=true;index=0;pendingArchive={};
  banner='Latest saved revision reopened. Edit & resubmit creates a new revision; older PDFs stay in Reports.';
  if(assembly)openAssembly();
- save();render();void adoptPhotos();
+ save();
+ if(shopTest()&&joinFinish()&&auto===data.values.job){autoFinish=auto;view='home';banner='Finishing job '+auto+'…'}
+ render();void adoptPhotos();
 };
 window.startCylinderFromMonday=(fields)=>{
  if(shopTest()||!fields||typeof fields.job!=='string'||!/^[0-9]{5}(-[0-9]{2})?$/.test(fields.job))return;
@@ -1877,9 +1894,9 @@ const boresIn=i=>Object.keys(BORES).filter(k=>BORES[k].i===i);
 /* The list row remembers what is out, so the answer finds its job even when that job is closed. */
 function keepWaits(d=data){
  const waits={};const bore=boreList(d).filter(b=>!b.back).map(b=>b.id);if(bore.length)waits.bore=bore;if(d.work?.qc?.state==='out')waits.qc=d.work.qc.id;
- updateRow(d.values.job,row=>{if(Object.keys(waits).length)row.waits=waits;else delete row.waits});
+ updateRow(d.values.job,row=>{for(const k of ['paint','ship'])if(row.waits?.[k])waits[k]=row.waits[k];if(Object.keys(waits).length)row.waits=waits;else delete row.waits});
 }
-const waitText=row=>row.waits?[row.waits.bore&&'bore inspection',row.waits.qc&&'QC check'].filter(Boolean).join(' and '):'';
+const waitText=row=>row.waits?[row.waits.bore&&'bore inspection',row.waits.qc&&'QC check',row.waits.paint&&'paint',row.waits.ship&&'shipping check'].filter(Boolean).join(' and '):'';
 /* Words, marks and readings that usually mean a bore should be measured. It is only a suggestion. */
 const TUBE_BAD=/\b(scor|gall|goug|groov|scratch|pit(s|t|\b)|bulg|balloon|corro|rust|worn|wear)|\b(egg|oval|out[- ]of[- ]round|washed|oversize)/i;
 const EYE_BAD=/\b(spun|spinning|loose|slop|egg|oval|elongat|out[- ]of[- ]round|oversize|walked|walking|fell out|fall(s|ing) out)|\bbore\b.*\b(worn|wear|scor|gall|damag|pit|rust)|\b(worn|scored|galled|damaged|pitted|rusted)\b.*\bbore\b/i;
@@ -1988,10 +2005,11 @@ function jobSend(){
 const awayText=a=>a.by?'With '+a.by:a.got?'With someone else':'Waiting for a tech to pick it up';
 
 /* Picking up what someone sent. */
-const KIND_WORDS={job:['Disassembly','Start'],bore:['Bore inspection','Start'],qc:['QC check','Look it over']};
+const KIND_WORDS={job:['Disassembly','Start'],bore:['Bore inspection','Start'],qc:['QC check','Look it over'],paint:['Paint QC','Start'],ship:['Shipping check','Start']};
 async function takeWork(id){
  const item=work()?.todo.find(x=>x.id===id);if(!item||bringing)return;
  if(item.kind==='bore'){openBore(item);return}
+ if(LABOUR[item.kind]){openLabour(item);return}
  if(!closeOpenJob('home'))return;
  await busyWith(item.kind==='qc'?'Opening…':'Getting job '+item.job+'…',async()=>{
   const {state}=await askBackup('work/open',{id});
@@ -2039,22 +2057,132 @@ function boreForm(){
 const boreLeft=()=>{const g=boreGaps();return g.length?'Still needed: '+esc(g.join(', ')):'✓ Ready to send'};
 function boreDone(){
  const gaps=boreGaps();if(gaps.length){banner='Still needed: '+gaps.join(', ')+'.';return}
- const b=boring;
+ const b=boring;sendAnswer(b.item,b.photos,{units:b.units,values:b.values,note:b.note.trim()},()=>{boring=null},'Sent back to '+b.item.from+'.');
+}
+async function addBorePhotos(key,files){
+ const b=view==='labour'?labour:boring,open=()=>b===(view==='labour'?labour:boring),keep=()=>b===labour?keepLabour():keepBore();
+ try{for(const f of files){const url=await localEvidenceJPEG(f);await keepPhoto(url);b.photos.push({key,url})}if(open())keep()}catch{banner='Could not read this photo. Try a JPEG or PNG image.'}
+ if(open())render();
+}
+/* Paint and shipping. A job that passes its assembly QC goes to paint on its own, then to the shipping check. Both come
+   back to the iPad that has the job, and the complete package goes out again with them in it. */
+const FINISH='shop-finish:',BLACK='Gloss black',PAINTS=[{brand:'Komatsu',colour:'Komatsu yellow'},{brand:'Cat',colour:'New Safety Equipment Yellow'}];
+const LABOUR={paint:{name:'Paint QC',ticks:{prep:'Clean, dry and masked before painting',finish:'No runs, bare spots or overspray'}},
+ ship:{name:'Shipping check',ticks:{label:'Sticker is on it with the job #, PO # and customer #',ready:'Paint is dry, ports are plugged and nothing is damaged'}}};
+let labour=null,finishing='',autoFinish='';const finishTried=new Set();
+/* A black cylinder is always gloss black. Otherwise the colour in the report wins over the brand's usual one. */
+function paintFor(brand,colour){
+ const seen=String(colour??'').trim(),make=String(brand??'').trim(),words=x=>/^cat(erpillar)?$/i.test(x)?'cat|caterpillar':x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+ const hit=(shopAccess?.settings.paint??PAINTS).find(p=>new RegExp('(^|[^a-z])('+words(p.brand.trim())+')($|[^a-z])','i').test(make));
+ if(/\bblack\b/i.test(seen))return {name:BLACK,why:'The cylinder is black.'};
+ if(hit&&(!seen||hit.colour.toLowerCase().includes(seen.toLowerCase())))return {name:hit.colour,why:make+(seen?'.':'. If the cylinder came in black, use '+BLACK+'.')};
+ if(seen&&!/^yellow$/i.test(seen))return {name:seen,why:'From the report.'};
+ return {name:'',why:(seen?'The report says yellow, but no':'No')+' colour is set for '+(make||'this brand')+'. Match what was on it, or ask.'};
+}
+const anyone=k=>!!work()&&(others(k).length>0||duties().includes(k));
+const readFinish=job=>{try{return unpack(localStorage.getItem(FINISH+job))}catch{return null}};
+const passedQC=()=>locked()&&latestAssembly()?.sourceRev===currentInspection().rev&&latestAssembly().outcome==='Meets recorded QC criteria';
+function startFinish(){
+ const job=data.values.job,row=shopRow(job);if(!workOn()||!row||!passedQC()||data.finish||row.waits?.paint||row.waits?.ship||readFinish(job))return;
+ const kind=anyone('paint')?'paint':anyone('shipping')?'ship':'';if(!kind)return;
+ const v=currentInspection().record.values,id=newLocalID(),before=savedWork(WORK_OUT);
+ try{storeWork(WORK_OUT,[...before,{id,kind,job,about:aboutOf(row,{values:v}),ask:{colour:String(v.colour??'').slice(0,60)}}])}catch{return}
+ if(!updateRow(job,r=>{r.waits={...r.waits,[kind]:id}})){storeWork(WORK_OUT,before);return}
+ void askWork();
+}
+/* Shown with the finished assembly. */
+function finishUI(){
+ const f=data.finish,row=shopRow(data.values.job);if(!shopTest()||!passedQC())return '';
+ if(f)return '<p class="branchDone"><b>✓ '+[f.paint&&'Painted',f.ship&&'Ready to ship'].filter(Boolean).join(' · ')+'</b><span>'+[f.paint&&esc(f.paint.colour)+', '+esc(f.paint.by),f.ship&&'Checked by '+esc(f.ship.by)].filter(Boolean).join('<br>')+'</span></p>';
+ if(row?.waits?.paint||row?.waits?.ship)return '<p class="branchOut"><b>'+(row.waits.paint?'Sent for paint':'Sent for the shipping check')+'</b><span>Nothing more to do here. The final package goes out when it’s ready to ship.</span></p>';
+ return anyone('paint')||anyone('shipping')?btn(anyone('paint')?'Send for paint':'Send for the shipping check','finishSend'):'';
+}
+async function hearLabour(row,kind,x){
+ if(!x.result&&x.state!=='gone'&&x.state!=='closed')return '';
+ if(!x.result){updateRow(row.job,r=>{delete r.waits[kind];if(!Object.keys(r.waits).length)delete r.waits});return ''}
+ const {photos=[],next,...told}=x.result,had=readFinish(row.job)??{},urls=[];for(const p of photos)urls.push(await getPhoto(p.hash));
+ localStorage.setItem(FINISH+row.job,pack({...had,[kind]:{...told,photos:urls},ready:!next}));
+ if(!updateRow(row.job,r=>{const {[kind]:_,...rest}=r.waits;if(next)rest.ship=next;if(Object.keys(rest).length)r.waits=rest;else delete r.waits}))throw Error('full');
+ keepBacked();if(x.state==='done')await askBackup('work/close',{id:x.id}).catch(()=>{});
+ return 'Job '+row.job+': '+told.by+(kind==='paint'?' finished the paint'+(next?', so it’s on to shipping.':'.'):' says it’s ready to ship.');
+}
+/* The job that belongs to these checks is opened for a moment while nothing else is, so the package can be made again. */
+function finishDrain(){
+ if(bringing||finishing)return;
+ if(hasDraft()){if(passedQC()&&!shopMissingReports().length)joinFinish();return}
+ if(view!=='home'||!window.webkit?.messageHandlers?.openShopReport)return;
+ const row=readShop().find(r=>r.stage==='complete'&&r.sourceID&&!finishTried.has(r.job)&&readFinish(r.job)?.ready&&!correcting(r.job));if(!row)return;
+ finishing=row.job;finishTried.add(row.job);window.webkit.messageHandlers.openShopReport.postMessage({job:row.job,sourceID:row.sourceID,assembly:false});
+}
+function joinFinish(){
+ const job=data.values.job,f=passedQC()?readFinish(job):null;if(!f?.ready)return false;
+ const {ready,...rest}=f;data.finish=rest;if(!save()){delete data.finish;return false}
+ localStorage.removeItem(FINISH+job);shopArchiveDrain('final');return true;
+}
+function finishCards(f){
+ const seq={prefix:'F',n:0,v:0,damage:[]},done=x=>x.by+', '+dateOf(x.at),pics=(x,label)=>reportEvidence((x.photos??[]).map((url,n)=>({label:label+' '+(n+1),url})),seq),note=x=>x.note?[{label:'Notes',value:x.note,remark:true}]:[];
+ return (f.paint?reportCard('Paint QC',reportFacts([{label:'Colour',value:f.paint.colour},{label:LABOUR.paint.ticks.prep,value:'Yes'},{label:LABOUR.paint.ticks.finish,value:'Yes'},{label:'Checked by',value:done(f.paint)},...note(f.paint)])+pics(f.paint,'Painted')):'')+
+  (f.ship?reportCard('Shipping check',reportFacts([{label:'Blue wrapped',value:f.ship.wrapped==='Yes'?'Yes':'No. '+f.ship.why},{label:LABOUR.ship.ticks.label,value:'Yes'},{label:LABOUR.ship.ticks.ready,value:'Yes'},{label:'Checked by',value:done(f.ship)},...note(f.ship)])+pics(f.ship,'Ready to ship')):'');
+}
+const finishRows=f=>[...(f?.paint?[['Paint QC',f.paint.by,f.paint.colour]]:[]),...(f?.ship?[['Shipping check',f.ship.by,'Ready to ship']]:[])];
+
+/* The page for paint and for shipping: a few taps and a photo. */
+const keepLabour=()=>{try{localStorage.setItem(BORE_DRAFT+labour.item.id,pack(labour));return true}catch{banner='Could not save this on the device. Free up storage and try again.';return false}};
+function openLabour(item){
+ const had=boreDraft(item.id);if(had?.kind){labour=had;view='labour';banner='';scrollTop();render();return}
+ void busyWith('Opening…',async()=>{
+  await askBackup('work/open',{id:item.id});labour={item,kind:item.kind,ticks:{},used:'',other:false,wrapped:'',why:'',note:'',photos:[]};
+  if(keepLabour()){view='labour';banner='';scrollTop()}
+ });
+}
+const labourPaint=()=>paintFor(labour.item.about.brand,labour.item.ask.colour);
+function labourGaps(){
+ const l=labour,out=[];
+ if(l.kind==='paint'&&(l.other||!labourPaint().name)&&!l.used.trim())out.push('the colour you used');
+ if(l.kind==='ship'){if(!l.wrapped)out.push('if it’s blue wrapped');else if(l.wrapped==='No'&&!l.why.trim())out.push('why it isn’t wrapped')}
+ const open=Object.keys(LABOUR[l.kind].ticks).filter(k=>!l.ticks[k]).length;if(open)out.push(open===1?'one tick':open+' ticks');
+ if(!l.photos.length)out.push('a photo');return out;
+}
+const labourLeft=()=>{const g=labourGaps();return g.length?'Still needed: '+esc(g.join(', ')):'✓ Ready to send'};
+function labourForm(){
+ const {item,kind}=labour,L=LABOUR[kind],p=kind==='paint'?labourPaint():null,shade=p&&(/black/i.test(p.name)?'dark':/yellow/i.test(p.name)?'yellow':'');
+ return '<div class="overline">'+L.name+'</div><h1>Job '+esc(item.job)+'</h1><p>'+jobLine(item)+'</p>'+
+ (p?'<section class="card"><div class="paintColour '+shade+'"><small>'+(p.name?'Paint it':'Colour not set')+'</small><b>'+esc(p.name||'Ask first')+'</b><span>'+esc(p.why)+'</span></div>'+
+  (labour.other||!p.name?'<div class="field"><label for="lab-used">What colour did you use?</label><input id="lab-used" data-labour="used" maxlength="60" autocomplete="off" value="'+esc(labour.used)+'"></div>':'')+(p.name?btn(labour.other?'I used '+esc(p.name):'I used a different colour','labOther','link'):'')+'</section>':
+  '<section class="card"><h2>Is it blue wrapped?</h2><div class="choice" role="group" aria-label="Is it blue wrapped?">'+['Yes','No'].map(x=>'<button type="button" data-act="labWrap:'+x+'" aria-pressed="'+(labour.wrapped===x)+'">'+x+'</button>').join('')+'</div>'+
+  (labour.wrapped==='No'?'<div class="field"><label for="lab-why">Why not?</label><input id="lab-why" data-labour="why" maxlength="200" autocomplete="off" value="'+esc(labour.why)+'"></div>':'')+'</section>')+
+ '<section class="card">'+Object.entries(L.ticks).map(([k,t])=>'<label class="branchTick'+(labour.ticks[k]?' on':'')+'"><input type="checkbox" data-labtick="'+k+'"'+(labour.ticks[k]?' checked':'')+'><span><b>'+t+'</b></span></label>').join('')+
+ '<div class="gallery">'+labour.photos.map((x,n)=>'<div class="media"><img src="'+esc(x.url)+'" alt="Photo '+(n+1)+'">'+btn('Remove','labPhotoOff:'+n,'link')+'</div>').join('')+addButton(labour.photos.length?'+ Add photos':'+ Add a photo','multiple data-borephoto="'+kind+'"')+'</div>'+
+ '<div class="field"><label for="lab-note">Notes <small>(optional)</small></label><input id="lab-note" data-labour="note" maxlength="500" autocomplete="off" value="'+esc(labour.note)+'"></div></section>'+
+ '<p class="left" id="lab-left" role="status">'+labourLeft()+'</p><div class="actions">'+btn('Close for now','home','link')+btn('Put it back for someone else','labLeave','link')+btn('Done','labDone','primary')+'</div>';
+}
+function labourAct(cmd,arg){
+ if(!labour||view!=='labour')return false;const l=labour;
+ if(cmd==='labOther'){l.other=!l.other;if(!l.other)l.used=''}
+ else if(cmd==='labWrap'){l.wrapped=arg==='No'?'No':'Yes';if(l.wrapped==='Yes')l.why=''}
+ else if(cmd==='labPhotoOff'){if(window.confirm('Remove this photo?'))l.photos.splice(+arg,1)}
+ else if(cmd==='labLeave'){
+  if((l.photos.length||l.note||l.wrapped||Object.keys(l.ticks).length)&&!window.confirm('Put this back? What you filled in here is deleted.'))return true;
+  void busyWith('Putting it back…',async()=>{try{await askBackup('work/leave',{id:l.item.id})}catch(e){if(e.code!=='gone')throw e}localStorage.removeItem(BORE_DRAFT+l.item.id);labour=null;view='home';bringing=false;await askWork()});return true}
+ else if(cmd==='labDone'){
+  const gaps=labourGaps();if(gaps.length){banner='Still needed: '+gaps.join(', ')+'.';render();showBanner();return true}
+  const note=l.note.trim();
+  sendAnswer(l.item,l.photos,l.kind==='paint'?{colour:l.other||!labourPaint().name?l.used.trim():labourPaint().name,note}:{wrapped:l.wrapped,why:l.why.trim(),note},()=>{labour=null},'Done. Thanks!');return true}
+ else return false;
+ keepLabour();render();return true;
+}
+/* Sends the photos, then the answer. What was filled in stays on this device until the site has it. */
+function sendAnswer(item,pictures,result,clear,text){
+ const away=()=>{localStorage.removeItem(BORE_DRAFT+item.id);dropTodo(item.id);clear();view='home'};
  void busyWith('Sending…',async()=>{
   for(let attempt=0;attempt<3;attempt++){
-   const photos=[];for(const p of b.photos)photos.push({key:p.key,hash:await sendPhoto(p.url)});keepBacked();
-   let r;try{r=await askBackup('work/done',{id:b.item.id,result:{units:b.units,values:b.values,note:b.note.trim(),photos},files:[...new Set(photos.map(p=>p.hash))]})}
-   catch(e){if(e.code==='gone'){localStorage.removeItem(BORE_DRAFT+b.item.id);dropTodo(b.item.id);boring=null;view='home'}throw e}
+   const photos=[];for(const p of pictures)photos.push({key:p.key,hash:await sendPhoto(p.url)});keepBacked();
+   let r;try{r=await askBackup('work/done',{id:item.id,result:{...result,photos},files:[...new Set(photos.map(p=>p.hash))]})}catch(e){if(e.code==='gone')away();throw e}
    if(r.missing){forget(r.missing);continue}
-   localStorage.removeItem(BORE_DRAFT+b.item.id);dropTodo(b.item.id);boring=null;view='home';scrollTop();banner='Sent back to '+b.item.from+'.';return;
+   away();scrollTop();banner=text;setTimeout(askWork,0);return;
   }
   throw Error('That could not be sent. Try again.');
  });
-}
-async function addBorePhotos(key,files){
- const b=boring;
- try{for(const f of files){const url=await localEvidenceJPEG(f);await keepPhoto(url);b.photos.push({key,url})}if(boring===b)keepBore()}catch{banner='Could not read this photo. Try a JPEG or PNG image.'}
- if(boring===b)render();
 }
 
 /* The QC page shows the report as it would go out, and what the app itself would point out. */
@@ -2073,7 +2201,7 @@ function qcAnswer(ok){
 }
 
 /* Asking the site what is new. */
-const trackedIDs=rows=>[...new Set(rows.flatMap(r=>[...(r.waits?.bore??[]),r.waits?.qc,r.away&&!r.away.got?r.away.id:null]).filter(Boolean))];
+const trackedIDs=rows=>[...new Set(rows.flatMap(r=>[...(r.waits?.bore??[]),r.waits?.qc,r.waits?.paint,r.waits?.ship,r.away&&!r.away.got?r.away.id:null]).filter(Boolean))];
 async function askWork(){
  if(!workOn()||bringing)return;if(workAsking){workAgain=true;return}workAsking=true;workAgain=false;
  try{
@@ -2089,15 +2217,17 @@ async function askWork(){
   const news=await hearBack(r.watch);
   if(news||seen()!==had)showWork(news);
  }catch{}finally{workAsking=false}
+ if(workOn())finishDrain();
  if(workAgain)void askWork();
 }
 /* Ticks made without a connection go out as soon as there is one. The site takes each only once. */
 async function sendOut(){
  for(const x of savedWork(WORK_OUT)){
   let refused='';
-  try{await askBackup('work/send',{...x,kind:'bore',state:[],files:[]})}catch(e){if(e.code==='offline')throw e;refused=e.message}
+  try{await askBackup('work/send',{...x,kind:x.kind??'bore',state:[],files:[]})}catch(e){if(e.code==='offline')throw e;refused=e.message}
   if(!savedWork(WORK_OUT).some(y=>y.id===x.id))continue;
-  if(refused){const at=jobData(x.job);if(at?.data.work){at.data.work.bore=boreList(at.data).filter(b=>b.id!==x.id);at.keep();keepWaits(at.data)}banner='Job '+x.job+': the bore inspection was not sent. '+refused}
+  if(refused&&LABOUR[x.kind]){updateRow(x.job,r=>{if(r.waits)delete r.waits[x.kind]});banner='Job '+x.job+' was not sent to '+(x.kind==='paint'?'paint':'shipping')+'. '+refused}
+  else if(refused){const at=jobData(x.job);if(at?.data.work){at.data.work.bore=boreList(at.data).filter(b=>b.id!==x.id);at.keep();keepWaits(at.data)}banner='Job '+x.job+': the bore inspection was not sent. '+refused}
   keepList(WORK_OUT,savedWork(WORK_OUT).filter(y=>y.id!==x.id));refreshBore();if(refused)showWork(banner);
  }
 }
@@ -2111,13 +2241,14 @@ function jobData(job){
 function showWork(news){
  if(news)banner=news;if(bringing)return;
  const at=document.activeElement,typing=at&&/^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName);
- if(!typing&&!['bore','qc','shopIntake','shopFix','shopSend'].includes(view)){render();return}
+ if(!typing&&!['bore','qc','labour','shopIntake','shopFix','shopSend'].includes(view)){render();return}
  const box=$('work');if(box)box.innerHTML=workBox();refreshBore();
 }
 async function hearBack(list){
  const said=[];
  for(const x of list){
-  const row=readShop().find(r=>r.away?.id===x.id||r.waits?.qc===x.id||r.waits?.bore?.includes(x.id));if(!row)continue;
+  const row=readShop().find(r=>r.away?.id===x.id||r.waits?.qc===x.id||r.waits?.bore?.includes(x.id)||r.waits?.paint===x.id||r.waits?.ship===x.id);if(!row)continue;
+  const kind=['paint','ship'].find(k=>row.waits?.[k]===x.id);if(kind){const text=await hearLabour(row,kind,x);if(text)said.push(text);continue}
   if(row.away?.id===x.id){
    const got=x.state==='taken'||x.state==='closed'&&!!x.by;if(got&&row.away.by!==x.by||x.state==='closed'&&!row.away.got)updateRow(row.job,r=>{r.away.by=x.by;if(x.state==='closed')r.away.got=true});continue;
   }
@@ -2159,6 +2290,8 @@ function workBox(){
 }
 function workAct(cmd,arg){
  if(cmd==='take'){void takeWork(arg);return true}
+ if(cmd==='finishSend'){startFinish();render();return true}
+ if(labourAct(cmd,arg))return true;
   if(cmd==='qcSend'){qcSend();return true}
  if(cmd==='qcBack'){const d=data;if(d.work?.qc)takeBack(d.work.qc.id,()=>{delete d.work.qc});return true}
  if(cmd==='jobSend'){jobSend();if(!bringing)render();return true}
@@ -2178,7 +2311,7 @@ function renderWork(){
  const note=banner?'<div class="notice" role="status">'+esc(banner)+'</div>':'';
  $('rail').innerHTML='<div class="intro"><div class="overline">Carol Lake Inspects</div><small>Hydraulics &amp; Machining</small></div>'+btn('Shop overview',view==='qc'?'qcLeave':'home','');
  $('compact').innerHTML='<div class="overline">Carol Lake Inspects · CLHM</div>';
- $('main').innerHTML=note+(view==='bore'?boreForm():view==='qc'?qcPage():sendPage());
+ $('main').innerHTML=note+(view==='labour'?labourForm():view==='bore'?boreForm():view==='qc'?qcPage():sendPage());
 }
 /* People type both "Bucket" and "Bucket cylinder". */
 const cylType=x=>String(x??'').replace(/\s*\bcyl(inder)?s?\.?\s*$/i,'').trim();
@@ -2203,17 +2336,17 @@ function shopStage(stage) {
  Object.assign(item,meta,{stage,sourceID:data.localID,changedAt:new Date().toISOString()});
  return saveShop(rows);
 }
-const shopReportNames={disassembly:'disassembly PDF',assembly:'assembly PDF',package:'full package'};
+const shopReportNames={disassembly:'disassembly PDF',assembly:'assembly PDF',package:'full package',final:'final package'};
 function shopReportModes(){
  if(!shopTest()||!locked())return [];
  const a=latestAssembly();
- return ['disassembly',...(a?.sourceRev===currentInspection().rev?(a.outcome==='Meets recorded QC criteria'?['assembly','package']:['assembly']):[])];
+ return ['disassembly',...(a?.sourceRev===currentInspection().rev?(a.outcome==='Meets recorded QC criteria'?['assembly','package',...(data.finish?['final']:[])]:['assembly']):[])];
 }
 const shopReportKey=mode=>data.localID+':'+mode+':'+currentInspection()?.rev;
 const shopMissingReports=()=>shopReportModes().filter(mode=>!data.archived?.[shopReportKey(mode)]);
 let shopEmailMode='';
 /* A finished assembly goes out as the complete package. A QC hold goes out as the assembly report. */
-const assemblyEmailMode=()=>latestAssembly()?.outcome==='Meets recorded QC criteria'?'package':'assembly';
+const assemblyEmailMode=()=>latestAssembly()?.outcome==='Meets recorded QC criteria'?data.finish?'final':'package':'assembly';
 function shopArchiveDrain(emailMode){
  if(emailMode)shopEmailMode=emailMode;
  const next=shopMissingReports()[0];
@@ -2398,7 +2531,7 @@ function openShop(job){
  if(shopId(job))data.sampleData=true;
  if(!shopStage('disassembly'))banner='Job open; the local queue could not be updated.';
 }
-window.shopReportUnavailable=()=>{banner='That test report could not be opened. Check the Reports toolbar.';render()};
+window.shopReportUnavailable=()=>{if(finishing){finishing='';return}banner='That test report could not be opened. Check the Reports toolbar.';render()};
 const shopCategories=[
  ['all','All jobs'],['inspect','Intake & inspection'],['handoff','Parts & assembly'],['hold','QC hold'],['filed','Completed reports']
 ];
@@ -2568,12 +2701,13 @@ function act(a){
   if(insideApp()&&latestAssembly()&&latestAssembly()!==before){
    if(shopTest()){
     if(!save()){data=previous;banner='Could not save the submission on this device. Your assembly draft is still open. Free storage and try again.';}
-    else shopArchiveDrain(assemblyEmailMode());
+    else{shopArchiveDrain(assemblyEmailMode());startFinish()}
    }else{const mode=assemblyEmailMode();printDocuments('assembly',mode==='assembly'?'submit':'archive');if(mode==='package')printDocuments('package','submit')}
   }
  }
  else if(cmd==='exportDis'){printDocuments('disassembly','export')}
  else if(cmd==='exportAsm'){printDocuments('assembly','export')}
+ else if(cmd==='exportFinal'){printDocuments('final','export')}
  else if(cmd==='exportPackage'){printDocuments('package','export')}
  else if(cmd==='archiveDis'){printDocuments('disassembly','archive')}
  else if(cmd==='archiveAsm'){printDocuments('assembly','archive')}
@@ -2779,7 +2913,8 @@ document.addEventListener('click',e=>{const b=e.target.closest('button[data-act]
 document.addEventListener('change',e=>{
  const t=e.target,d=t.dataset;if(view==='assembly'&&pendingAssemblyDraft)return;if(t.id==='asmPicker'){act('asstep:'+t.value);return}
  if(view==='assembly'&&!isAsmSaveLocked()&&assemblyMatches()){if(d.asmphoto!==undefined){const fs=Array.from(t.files||[]).filter(f=>f.type.startsWith('image/')).slice(0,8);if(!fs.length)return;if(insideApp()||d.asmphoto.startsWith('extra-')){void storeEvidence(data.assembly,d.asmphoto,fs,true);return}const k=data.assembly.sourceRev+':'+d.asmphoto;(asmMedia[k]||[]).forEach(a=>URL.revokeObjectURL(a.url));asmMedia[k]=fs.map(f=>({name:f.name,url:URL.createObjectURL(f)}));data.assembly.values[d.asmphoto]=String(fs.length);save();render();return}if(d.asnone!==undefined){data.assembly.parts.none=t.checked;save();return}}
- if(d.borephoto!==undefined&&boring){void addBorePhotos(d.borephoto,Array.from(t.files||[]).filter(f=>f.type.startsWith('image/')).slice(0,8));return}
+ if(d.borephoto!==undefined&&(boring||labour)){void addBorePhotos(d.borephoto,Array.from(t.files||[]).filter(f=>f.type.startsWith('image/')).slice(0,8));return}
+ if(d.labtick!==undefined&&labour){if(t.checked)labour.ticks[d.labtick]=true;else delete labour.ticks[d.labtick];keepLabour();render();return}
  if(d.borepick!==undefined&&!locked()){boreTick(d.borepick,t.checked);return}
  if(d.intake==='unit'){fillIntake();return}
  if(d.intake==='job'){void findOnMonday(t.value);return}
@@ -2797,6 +2932,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden){askWriter
 if(canBackup())setInterval(()=>{if(!document.hidden)void askWork()},30000);
 document.addEventListener('input',e=>{const t=e.target,d=t.dataset;if(view==='assembly'&&pendingAssemblyDraft)return;if(d.photonote!==undefined){const slot=photoSlot(d.photonote);if(slot?.open()){slot.setNote(t.value.slice(0,140));save()}return}if(view==='assembly'&&!isAsmSaveLocked()&&assemblyMatches()){if(d.asmvalue!==undefined){data.assembly.values[d.asmvalue]=t.value;save();refreshChecks();return}if(d.asnote!==undefined){data.assembly.notes[d.asnote]=t.value;save();return}}
  if(d.bore!==undefined&&boring){const [k,a]=d.bore.split('~');boring.values[k][a]=t.value;keepBore();$('bore-left').innerHTML=boreLeft();return}
+ if(d.labour!==undefined&&labour){labour[d.labour]=t.value;keepLabour();$('lab-left').innerHTML=labourLeft();return}
  if(d.borenote!==undefined&&boring){boring.note=t.value.slice(0,2000);keepBore();return}
  if(d.intake!==undefined){intakeDraft[d.intake]=t.value;if(d.intake==='job'){clearTimeout(findOnMonday.t);findOnMonday.t=setTimeout(()=>findOnMonday(t.value),900)}return}
  if(t.id==='past-query'){pastQuery=t.value.slice(0,80);pastShown=30;findPast();return}
