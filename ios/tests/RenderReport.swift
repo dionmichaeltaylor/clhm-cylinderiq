@@ -78,6 +78,10 @@ final class RenderReport: UIResponder, UIApplicationDelegate {
         guard let pictures = await ReportPDF.pictures(old, under: 6_000_000), pictures.count <= 6_000_000,
               let sheets = PDFDocument(data: pictures), sheets.pageCount == before.pageCount else { print("FAIL: page pictures"); exit(1) }
         print(String(format: "PASS: older report as page pictures, %d KB, %.1f s", pictures.count / 1024, Date().timeIntervalSince(started)))
+        // On a real iPad the photos can stay uncompressed, so a new report must also come out under its limit.
+        guard let fresh = await ReportPDF.render(canvas, job: "91001-01", kind: "package", revision: 1, sample: true, limit: 6_000_000),
+              fresh.count <= 6_000_000, PDFDocument(data: fresh)?.pageCount == before.pageCount else { print("FAIL: new report over its limit"); exit(1) }
+        print("PASS: older and new reports both stay under the limit, \(fresh.count / 1024) KB")
         let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         for index in [0, 4] {
             try! sheets.page(at: index)!.thumbnail(of: CGSize(width: 1224, height: 1584), for: .mediaBox).jpegData(compressionQuality: 0.85)!

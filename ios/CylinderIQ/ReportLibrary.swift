@@ -253,9 +253,9 @@ final class ReportArchiveStore: ObservableObject {
 
     /// Export only the exact revision visible in this scoped archive. Never re-render
     /// from an editable snapshot or substitute a new revision. The copy that leaves the
-    /// app has compressed photos; the archived file itself never changes.
+    /// app is made small enough to email; the archived file itself never changes.
     func pdfDataForExport(of report: ArchivedReport) async throws -> Data {
-        await ReportPDF.compact(try verifiedPDF(of: report))
+        await ReportPDF.fitted(try verifiedPDF(of: report))
     }
 
     private func verifiedPDF(of report: ArchivedReport) throws -> Data {

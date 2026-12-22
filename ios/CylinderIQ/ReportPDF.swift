@@ -36,7 +36,7 @@ final class ReportPDF: NSObject, WKNavigationDelegate {
     private static let longest: UInt64 = 60_000_000_000
 
     static func render(_ markup: String, job: String, kind: String, revision: Int, sample: Bool,
-                       brand: ReportBrand = .clhm, compressed: Bool = true) async -> Data? {
+                       brand: ReportBrand = .clhm, compressed: Bool = true, limit: Int = ReportPDF.largestReport) async -> Data? {
         let title: String
         switch kind {
         case "disassembly": title = "Disassembly inspection"
@@ -63,7 +63,7 @@ final class ReportPDF: NSObject, WKNavigationDelegate {
                 context.restoreGState()
             }
         }
-        return compressed ? await compact(drawn) : drawn
+        return compressed ? await fitted(drawn, under: limit) : drawn
     }
 
     /// The system can store photos uncompressed, several megabytes each. This stores them as JPEG, so a full report can be emailed.
@@ -76,6 +76,16 @@ final class ReportPDF: NSObject, WKNavigationDelegate {
                   smaller.count < data.count / 10 * 7, PDFDocument(data: smaller)?.pageCount == document.pageCount else { return data }
             return smaller
         }.value
+    }
+
+    /// Leaves room for videos in an email, and is well under what the report archive will store.
+    static let largestReport = 15 * 1024 * 1024
+
+    /// The smallest faithful copy: compressed photos when the system manages that, otherwise pages as pictures.
+    static func fitted(_ data: Data, under limit: Int = ReportPDF.largestReport) async -> Data {
+        let smaller = await compact(data)
+        guard smaller.count > limit else { return smaller }
+        return await pictures(smaller, under: limit) ?? smaller
     }
 
     /// Last resort for a report that is still too large to email: each page becomes one sharp picture.

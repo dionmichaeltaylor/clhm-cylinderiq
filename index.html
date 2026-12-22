@@ -328,7 +328,7 @@ function comparison(i){
 function scope(x){
  const {values:v,parts:ps,none,other}=x.record;
  const list=none?['No parts or repairs selected.']:Object.entries(ps).map(([k,q])=>q+' × '+(k==parts.length-1?other:parts[k]));
- return ['CLHM INSPECT · DEMO REPAIR SCOPE','For estimator review. Not a JobBOSS quote or repair authorization.','E2 '+v.job+' · Rev '+x.rev,v.customer+' · Unit '+v.unit+' · '+v.cyl+' cylinder','Reported symptom: '+v.symptom,'Findings / recommendation: '+v.findings,'Requested parts / repairs:',...list,'Revision note: '+x.reason].join('\n');
+ return ['CLHM INSPECT · DEMO REPAIR SCOPE','For estimator review. Not a JobBOSS quote or repair authorization.','E2 '+v.job+' · Rev '+x.rev,v.customer+' · Unit '+v.unit+' · '+cylType(v.cyl)+' cylinder','Reported symptom: '+v.symptom,'Findings / recommendation: '+v.findings,'Requested parts / repairs:',...list,'Revision note: '+x.reason].join('\n');
 }
 function scopeView(x){return '<h2 style="margin-top:1.2rem">Repair scope for quoting</h2><div class="scope">'+esc(scope(x))+'</div>'+btn('Download repair scope','scope','link')}
 
@@ -945,7 +945,7 @@ function styledDisassembly(x,record=true){
  // Drawn in the order of the sections, so photo and video numbers match the files. Parts are then shown first.
  const sectionsHTML=steps.slice(0,9).map((s,i)=>reportCard(s[0],reportFacts(sectionFacts(i,v).filter(f=>!f.ndt))+(NDT[i]?'<h3>NDT RESULTS</h3>'+reportFacts(sectionFacts(i,v).filter(f=>f.ndt)):'')+media(i),reportNumber(i+1))).join('');
  const partsHTML=reportCard(sections[9][0],partsBody+media(9),reportNumber(10)),signMedia=media(10);
- return reportLead(v.cyl?v.cyl+' cylinder inspection':'Hydraulic cylinder inspection','DISASSEMBLY / INSPECTION SUMMARY',v,x.rev,sampleRecord(d),'')+
+ return reportLead(cylType(v.cyl)?cylType(v.cyl)+' cylinder inspection':'Hydraulic cylinder inspection','DISASSEMBLY / INSPECTION SUMMARY',v,x.rev,sampleRecord(d),'')+
   (findings?'<div class="rFinding"><b>Findings and recommendation</b><p>'+esc(findings)+'</p></div>':'')+
   damageCard(seq.damage)+partsHTML+attentionCard(flagged)+heroHTML+sectionsHTML+
   reportCard(sections[10][0],reportFacts(signoff)+signMedia+'<p class="rNote">Recorded measurements and findings are not a repair authorization or equipment release.</p>',reportNumber(11))+(record?evidenceRecord(disassemblyRecord(x)):'');

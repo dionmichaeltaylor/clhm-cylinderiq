@@ -563,3 +563,5 @@ assert.match(nativeApp,/0x25,0xd6,0x83,0x8c,0x81,0x11,0x46,0x36,0xb0,0x35,0x44,0
 assert.match(fs.readFileSync('ios/CylinderIQ.xcodeproj/project.pbxproj','utf8'),/PRODUCT_BUNDLE_IDENTIFIER = "?ca\.clmw\.cylinderiq"?;/);
 assert.match(html,/clhm-inspect-photos-v1/);
 console.log('PASS: jobs saved by earlier builds open, edit and resubmit; storage locations are unchanged.');
+/* Typing "Bucket cylinder" as the type must not print "Bucket cylinder cylinder" anywhere. */
+assert.equal(/v\.cyl\+' cylinder/.test(html),false);
