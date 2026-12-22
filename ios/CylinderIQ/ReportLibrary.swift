@@ -497,6 +497,8 @@ struct ReportLibraryView: View {
                                     if let email = EmailRecord.load(report.id) {
                                         Text(email.state == .sent ? "Emailed" : "Email not confirmed").font(.caption)
                                             .foregroundStyle(email.state == .sent ? Color.green : Color.orange)
+                                    } else if WaitingReports.ids.contains(report.id) {
+                                        Text("Waiting to send").font(.caption).foregroundStyle(.orange)
                                     } else if report.metadata.kind == .assembly, group.reports.contains(where: {
                                         $0.metadata.kind == .package && $0.metadata.revision == report.metadata.revision
                                     }) {

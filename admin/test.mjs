@@ -6,7 +6,8 @@ import {createShop} from './shop.mjs';
 const origin='https://shop.example.test',rpId='shop.example.test',b64=b=>Buffer.from(b).toString('base64url'),sha=b=>createHash('sha256').update(b).digest();
 const sqlite=new DatabaseSync(':memory:');let clock=Date.UTC(2026,11,22);
 const db={all:(q,...v)=>sqlite.prepare(q).all(...v),tx(fn){sqlite.exec('BEGIN');try{const r=fn();sqlite.exec('COMMIT');return r}catch(e){sqlite.exec('ROLLBACK');throw e}}};
-const handle=createShop({db,setupCode:'a long setup code',now:()=>clock});
+let mailProblem='';const mailed=[];
+const handle=createShop({db,setupCode:'a long setup code',now:()=>clock,mail:async(a,m)=>{if(mailProblem)throw Object.assign(Error(),{code:mailProblem});mailed.push([a,m])}});
 const client=()=>{let cookie='';return async(name,body={},{bearer,from=origin,ok=true}={})=>{
  const r=await handle(new Request(origin+'/v1/'+name,{method:'POST',headers:{'content-type':'application/json',...(from?{origin:from}:{}),...(cookie?{cookie}:{}),...(bearer?{authorization:'Bearer '+bearer}:{})},body:JSON.stringify(body)}));
  const set=r.headers.get('set-cookie');if(set){assert.match(set,/^__Host-shop=.*; Path=\/; Secure; HttpOnly; SameSite=Strict/);cookie=set.split(';')[0]}
@@ -72,6 +73,28 @@ await rayC('settings',{key:'limits',value:{tubeOval:'0.2',rodRa:'',other:4},vers
 const s=(await app('app/check',{},pad.token)).settings;assert.deepEqual([s.recipients,s.limits,s.watch[0].text,s.offlineDays],[['a@b.ca'],{tubeOval:'0.2'},'Check the rod.',3]);
 for(const [key,value] of [['recipients',['not an email']],['limits',{rodRa:-1}],['watch',[{i:99,text:'x'}]],['offlineDays',90],['constructor',1]])assert.equal((await dion('settings',{key,value,version:1},{ok:false})).status,400,key);
 
+/* One email sender for every iPad. Only owners change it, it is saved after a test works, and its password never goes back to the site. */
+const box={address:'shop.reports@gmail.com',name:'Carol "Lake" <Inspects>',password:'abcd efgh ijkl mnop',version:0},sent=async()=>(await app('app/check',{},pad.token)).sender;
+assert.equal(await sent(),null);assert.equal((await rayC('sender/save',box,{ok:false})).status,403);
+for(const bad of [{password:'My normal pass1'},{password:''},{address:'x@y z.ca'},{host:'localhost'},{host:'10.0.0.1'},{version:4}])assert.ok([400,409].includes((await dion('sender/save',{...box,...bad},{ok:false})).status),JSON.stringify(bad));
+mailProblem='refused';assert.equal((await dion('sender/save',box,{ok:false})).code,'refused');mailProblem='unreachable';assert.equal((await dion('sender/save',box,{ok:false})).code,'untested');assert.equal(await sent(),null,'a sender that fails its test is not saved');mailProblem='';
+await dion('sender/save',box);assert.deepEqual(await sent(),{address:box.address,name:'Carol Lake Inspects',password:'abcdefghijklmnop',host:'smtp.gmail.com'});assert.equal(mailed.at(-1)[1].to,box.address);
+await dion('sender/save',{...box,name:'CLHM Reports',password:'',version:1});assert.deepEqual([(await sent()).name,(await sent()).password],['CLHM Reports','abcdefghijklmnop']);
+assert.equal((await dion('sender/save',{...box,address:'other@gmail.com',password:'',version:2},{ok:false})).status,400,'a new mailbox needs its own password');
+await dion('sender/test');for(const c of [dion,rayC]){const page=await c('all');assert.equal(page.sender.address,box.address);assert.ok(!JSON.stringify(page).includes('abcdefghijklmnop'),'the site never shows the password')}
+await dion('devices/set',{id:d.id,state:'off'});assert.equal(await sent(),undefined,'a locked iPad gets no sender');await dion('devices/set',{id:d.id,state:'on'});
+assert.equal((await rayC('sender/remove',{},{ok:false})).status,403);await dion('sender/remove');assert.equal(await sent(),null);
+mailProblem='unreachable';await dion('sender/save',{...box,untested:true});assert.equal((await dion('all')).sender.tested,null);mailProblem='';
+
+/* The test email itself, against a pretend mail server. */
+{const {sendMail}=await import('./mail.mjs'),{Readable,Writable}=await import('node:stream'),net=await import('node:net');let got='';
+ const server=net.createServer(s=>{let buf='',data=false;s.on('error',()=>{});s.write('220 hi\r\n');s.on('data',c=>{buf+=c;for(let i;(i=buf.indexOf(data?'\r\n.\r\n':'\r\n'))>=0;){const x=buf.slice(0,i);buf=buf.slice(i+(data?5:2));if(data){got=x;data=false;s.write('250 ok\r\n')}else if(x.startsWith('EHLO'))s.write('250-a\r\n250 AUTH PLAIN\r\n');else if(x.startsWith('AUTH'))s.write(Buffer.from(x.slice(11),'base64').toString()==='\0a@b.ca\0right'?'235 ok\r\n':'535 no\r\n');else if(x==='DATA'){data=true;s.write('354 go\r\n')}else if(x==='QUIT')s.end();else s.write('250 ok\r\n')}})});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));const port=server.address().port,open=async()=>{const s=net.connect(port,'127.0.0.1');return {readable:Readable.toWeb(s),writable:Writable.toWeb(s),close:()=>s.destroy()}};
+ const a={address:'a@b.ca',password:'right',host:'x',name:'Carol Lake Inspects'},m={to:'a@b.ca',subject:'Test',text:'It works. É'};
+ await sendMail(a,m,open);assert.match(got,/^From: "Carol Lake Inspects" <a@b\.ca>\r\nTo: a@b\.ca\r\nSubject: Test\r\n/);assert.equal(Buffer.from(got.split('\r\n\r\n')[1],'base64').toString(),m.text);
+ await assert.rejects(sendMail({...a,password:'wrong'},m,open),{code:'refused'});await assert.rejects(sendMail(a,m,async()=>{throw Error('down')}),{code:'unreachable'});
+ await assert.rejects(sendMail(a,m,async()=>({readable:new ReadableStream(),writable:new WritableStream(),close(){}}),{wait:50}),{code:'unreachable'});server.close()}
+
 /* Losing a role or being turned off ends the admin session at once. */
 await dion('people/update',{id:ray,role:'technician'});assert.equal((await rayC('all',{},{ok:false})).status,401);assert.equal((await signin(client(),k2,{},false)).status,401);
 await dion('devices/set',{id:d.id,state:'released'});assert.equal(await check(),'released');assert.equal((await dion('devices/set',{id:d.id,state:'on'},{ok:false})).status,400);
@@ -82,4 +105,4 @@ const fresh=await lost('recovery/new');assert.equal((await client()('recover',{c
 assert.equal((await lost('passkeys/remove',{id:k1.id},{ok:false})).status,409);
 clock+=13*3600000;assert.equal((await dion('all',{},{ok:false})).status,401,'sessions end after 12 hours');
 const dump=JSON.stringify(['people','devices','invites','recovery','sessions','log'].map(t=>db.all('SELECT * FROM '+t)));for(const x of [pad.token,fresh.codes[1].replaceAll('-','')])assert.ok(!dump.includes(x),'secrets are stored only as fingerprints');
-console.log('PASS: admin sign-in, roles, iPads, settings and recovery follow the rules.');
+console.log('PASS: admin sign-in, roles, iPads, settings, email sender and recovery follow the rules.');

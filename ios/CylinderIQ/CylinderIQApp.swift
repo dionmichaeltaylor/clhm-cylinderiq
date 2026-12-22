@@ -472,6 +472,17 @@ private struct DivisionWorkspace: View {
         .onAppear { emailsOnSubmit = ReportSender.emailsOnSubmit }
         .onChange(of: sheet) { _, _ in emailsOnSubmit = ReportSender.emailsOnSubmit }
         .onChange(of: emailing) { _, _ in emailsOnSubmit = ReportSender.emailsOnSubmit }
+        .onChange(of: shop.pass) { _, _ in
+            emailsOnSubmit = ReportSender.emailsOnSubmit
+            Task { await submitSender.sendWaiting(reportStore) }
+        }
+        .task {
+            // Runs again each time the app comes back to the front.
+            while !Task.isCancelled {
+                await submitSender.sendWaiting(reportStore)
+                try? await Task.sleep(for: .seconds(120))
+            }
+        }
         .sheet(item: $emailing) { report in
             NavigationStack {
                 ReportEmailView(report: report, store: reportStore)
@@ -533,8 +544,8 @@ private struct DivisionWorkspace: View {
                     .font(.caption).foregroundStyle(.white.opacity(0.78)).padding(.bottom, 8)
             }
             if let report = submittedReport {
-                SubmittedEmailBanner(report: report, sender: submitSender,
-                                     onOpen: { submittedReport = nil; emailing = report },
+                SubmittedEmailBanner(report: submitSender.current ?? report, sender: submitSender,
+                                     onOpen: { submittedReport = nil; emailing = submitSender.current ?? report },
                                      onClose: { submittedReport = nil })
             }
             if let report = readyToEmail, !exportingPDF {

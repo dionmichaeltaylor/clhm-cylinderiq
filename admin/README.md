@@ -1,6 +1,6 @@
 # Carol Lake Inspects admin site
 
-A private site for deciding who can use the app. It holds names, roles, connected iPads, report emails, shop limits and watch-for notes. It holds **no jobs, photos or reports**.
+A private site for deciding who can use the app. It holds names, roles, connected iPads, the email sender, report emails, shop limits and watch-for notes. It holds **no jobs, photos or reports**.
 
 ## Put it online (about 15 minutes, no commands)
 
@@ -38,6 +38,10 @@ Changing the site's address later means every person sets up their sign-in again
 - Turning someone off locks their iPad at its next check: on opening the app, on returning to it, or within about 15 minutes. Offline, it locks after the number of days set on the site (7 to start). Jobs saved on it are kept.
 - Five wrong codes in a row pause that sign-in for 15 minutes.
 - The app's rules stop ordinary misuse. They are not protection against someone who takes an iPad apart.
+
+## Email sender
+
+An owner sets it under **Shop settings**. Use a mailbox kept only for the app, with an app password. It is stored in this site's private database, sent only to connected iPads that are turned on, and never shown on the site again. If an iPad is lost, turn it off, delete the app password at Google, and save a new one here.
 
 ## Work on it
 

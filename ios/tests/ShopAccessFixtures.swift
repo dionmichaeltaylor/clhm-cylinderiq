@@ -15,7 +15,7 @@ import Foundation
         check(ShopInvite("https://evil.test/join#" + code, only: own) == nil, "another site")
 
         // Exactly what the admin server sends (see admin/test.mjs), including fields this app does not know yet.
-        let json = #"{"state":"on","token":"t","person":{"id":"1","name":"Sam","role":"technician","roleName":"Technician"},"settings":{"recipients":null,"limits":{"tubeOval":"0.2"},"watch":[{"id":"n","cyl":"","brand":"","i":4,"text":"Check"}],"offlineDays":7},"later":true}"#
+        let json = #"{"state":"on","token":"t","person":{"id":"1","name":"Sam","role":"technician","roleName":"Technician"},"settings":{"recipients":null,"limits":{"tubeOval":"0.2"},"watch":[{"id":"n","cyl":"","brand":"","i":4,"text":"Check"}],"offlineDays":7},"sender":{"address":"a@b.ca","name":"Reports","password":"not-for-the-page","host":"smtp.gmail.com"},"later":true}"#
         let view = try JSONDecoder().decode(ShopPass.View.self, from: Data(json.utf8)), now = Date()
         var pass = ShopPass(site: own, token: "t", view: view, checked: now.addingTimeInterval(-6 * 86_400))
         check(!pass.needsInternet(now: now), "six days offline is fine")
@@ -23,6 +23,13 @@ import Foundation
         pass.checked = now.addingTimeInterval(3 * 86_400); check(pass.needsInternet(now: now), "clock turned back")
         let again = try JSONDecoder().decode(ShopPass.self, from: JSONEncoder().encode(pass))
         check(again == pass && !again.off, "saved and read back")
+        check(again.view.sender?.password == "not-for-the-page", "sender kept")
+        check(!String(decoding: try JSONEncoder().encode(again.pageView), as: UTF8.self).contains("not-for-the-page"), "the page never gets the sender")
+        for older in [json.replacingOccurrences(of: #""sender":{"address":"a@b.ca","name":"Reports","password":"not-for-the-page","host":"smtp.gmail.com"},"#, with: ""),
+                      json.replacingOccurrences(of: #"{"address":"a@b.ca","name":"Reports","password":"not-for-the-page","host":"smtp.gmail.com"}"#, with: "null")] {
+            let plain = try JSONDecoder().decode(ShopPass.View.self, from: Data(older.utf8))
+            check(plain.sender == nil && plain.person.name == "Sam", "no sender set")
+        }
         print("PASS: shop codes, offline limit and saved sign-in.")
     }
 }

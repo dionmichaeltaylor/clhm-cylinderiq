@@ -33,12 +33,18 @@ struct ReportMailFixtures {
         let google = MailAccount(address: "x@gmail.com", password: "abcd efgh", host: "smtp.gmail.com")
         check(google.loginPassword == "abcdefgh", "app password spaces")
 
+        check(MailText.fromName(nil) == "\"Carol Lake Inspects\"" && MailText.fromName("A\"\r\nBcc: <x>") == "\"A  Bcc: x\""
+              || MailText.fromName("A\"\r\nBcc: <x>") == "\"A Bcc: x\"", "sender name")
+        check(!MailText.fromName("A\r\nBcc: x").contains("\n") && MailText.fromName("Vérin").hasPrefix("=?utf-8?B?"), "sender name is one line")
+        let older = try? JSONDecoder().decode(MailAccount.self, from: Data(#"{"address":"a@b.ca","password":"p","host":"h.ca","port":465}"#.utf8))
+        check(older?.address == "a@b.ca" && older?.name == nil, "a sender saved by an older build still opens")
+
         let team = ["a@example.com", "b@example.org"]
         let sent = await outcome(team)
         check(sent == nil, "exact PDF to two recipients: \(String(describing: sent))")
-        check(isNotSent(await outcome(team, password: "wrong"), "app password"), "wrong password")
+        check(await outcome(team, password: "wrong") == .refused, "wrong password")
         check(isNotSent(await outcome(["reject@example.com"]), "reject@example.com"), "refused recipient")
-        check(isNotSent(await outcome(team, port: 2526), "internet connection"), "server unreachable")
+        check(await outcome(team, port: 2526) == .unreachable, "server unreachable")
         check(await outcome(["drop@example.com"]) == .uncertain, "lost confirmation must be uncertain")
         print("PASS: direct email sends the exact PDF, explains failures, and never reports an unconfirmed send as sent or failed.")
     }

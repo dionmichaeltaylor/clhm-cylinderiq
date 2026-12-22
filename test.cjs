@@ -131,7 +131,7 @@ nodes.designerLabel.value='New label';
 run("act('publishForm');act('go:10')");
 assert.match(nodes.main.innerHTML,/Coordinator check/);
 assert.doesNotMatch(nodes.main.innerHTML,/New label/);
-run("delete data.parts[6];act('review')");
+run("delete data.parts[6];partPicked('6',false);act('review')");
 assert.match(nodes.main.innerHTML,/rechrome is in the notes/);
 run("act('queue')");
 assert.match(nodes.main.innerHTML,/Disassembly is still a draft/);
@@ -682,6 +682,32 @@ const close=JSON.parse(run(`(()=>{const keep=[data,limits];limits={};const c=v=>
 assert.equal(close.near,'');assert.match(close.thou,/within a few thou/);assert.match(close.fit,/not smaller/);assert.doesNotMatch(close.fit,/few thou/);assert.match(close.xy,/apart/);assert.match(close.len,/but the stroke/);assert.match(close.bent,/bent rod/);
 console.log('PASS: small measuring differences are allowed for, and real mismatches still show.');
 
+/* Smart parts list: clear statements add parts, damage that needs a decision only suggests, and the technician has the last word. */
+const smart=JSON.parse(run(`(()=>{const keep=data,out={};const names=o=>Object.keys(o).map(k=>parts[k]);
+ const ideas=(values,more={})=>{const r=partIdeas({...blank(),values,...more});return [names(r.add),names(r.maybe)]};
+ out.cases=[
+  [{rodNote:'Rod bearing needs replacement.'},'Spherical bearing',''],[{rodNote:'Needs a rechrome'},'Rod rechrome',''],[{rodNote:'Rod needs to be rechromed'},'Rod rechrome',''],
+  [{rodNote:'Bearing worn, threads good, chrome good.'},'Spherical bearing',''],[{rodNote:'Bearing good and chrome scored.'},'','Rod rechrome'],[{rodNote:'Replace rod-eye bushing and spherical bearing.'},'Rod-eye bushing|Spherical bearing',''],
+  [{headNote:'Bushing worn. Threads good.'},'Gland bushing',''],[{headNote:'Replace bushing, wear rings and bolts'},'Gland bushing|Gland wear rings / guide bands',''],[{headNote:'Light wear on bushing.'},'','Gland bushing'],[{headNote:'Bushing may need replacing'},'','Gland bushing'],
+  [{headNote:'Wear rings good.'},'',''],[{headNote:'Wear rings'},'',''],[{headNote:'No wear on bushing.'},'',''],[{headNote:'Bushing doesn’t need replacing.'},'',''],[{headNote:'Bushing was replaced last year.'},'',''],
+  [{tubeNote:'Bearing seized, grease zerk missing.'},'Spherical bearing|Grease fittings',''],[{tubeNote:'Bushing worn'},'Tube-eye bushing',''],[{tubeNote:'Bore scored, hone.'},'',''],[{tubeNote:'Tube is bulged near the port.'},'','Cylinder tube / barrel'],
+  [{findings:'Recommend new rod and new gland bushing.'},'Gland bushing|New rod',''],[{findings:'Replace the rod.'},'New rod',''],[{findings:'Replace rod seals.'},'',''],[{findings:'New bushing in rod eye.'},'',''],[{findings:'New piston, reuse gland.'},'Piston',''],[{findings:'Replace piston seals.'},'',''],[{findings:'Tube must be replaced'},'Cylinder tube / barrel',''],
+  [{pistonNote:'Lock nut damaged.'},'Piston locknut / retaining bolt',''],[{pistonNote:'Grooves good.'},'',''],[{rodUnit:'in',runout:'0.02'},'','New rod'],[{rodUnit:'in',runout:'0.01'},'',''],[{findings:'No parts needed.'},'',''],[{rodNote:'Rod is 0.015 out, bearing is shot'},'Spherical bearing',''],[{rodNote:'Rod bent. Recommend new rod'},'New rod','']
+ ].map(([v,add,maybe])=>{const r=ideas(v),want=x=>x?x.split('|'):[];return [JSON.stringify(v),r[0].sort().join('|'),want(add).sort().join('|'),r[1].filter(x=>x!=='Seal kit').sort().join('|'),want(maybe).sort().join('|')]});
+ out.kit=ideas({headNote:'Bushing worn'})[1];out.mark=ideas({},{photoMarks:{'6-0':JSON.stringify([{type:'Bushing wear',note:''}])},photoDamage:{'6-0':[{type:'Bushing wear'}]}})[0];
+ data=blank();data.values.rodNote='Bearing worn.';syncParts();out.added={...data.parts};data.values.headNote='Bushing worn.';syncParts();out.one=data.parts[1];
+ data.values.headNote='Bushing good.';syncParts();out.gone=Object.hasOwn(data.parts,1);data.parts[14]='2';data.values.rodNote='Bearing good.';syncParts();out.kept=data.parts[14];
+ data=blank();data.values.rodNote='Bearing worn.';syncParts();delete data.parts[14];partPicked('14',false);syncParts();out.removed=Object.hasOwn(data.parts,14);
+ data=blank();data.parts={0:'1'};data.values.rodNote='Bearing worn.';syncParts();out.old=Object.keys(data.parts);
+ data=blank();data.values.findings='Recommend new rod.';syncParts();const says=()=>shopChecks().filter(c=>/added to the parts list/.test(c.text)).map(c=>c.text);out.tell=says();Object.values(data.smart.why).forEach(w=>w.seen=1);out.told=says();
+ data=blank();data.none=true;data.values.rodNote='Bearing worn.';syncParts();out.none=Object.keys(data.parts);
+ data=blank();data.values={job:'91001-01',cyl:'Bucket',rodNote:'Bearing worn.'};syncParts();out.view=partsView();data.parts[14]='2';const html=styledDisassembly({rev:1,record:{...blank(),values:data.values,parts:data.parts}});out.order=[html.indexOf('Parts needed'),html.indexOf('Critical dimensions'),html.lastIndexOf('Spherical bearing'),html.indexOf('Failure &amp; sign-off')];
+ data=keep;return JSON.stringify(out)})()`));
+for(const [v,add,wantAdd,maybe,wantMaybe] of smart.cases){assert.equal(add,wantAdd,'adds for '+v);assert.equal(maybe,wantMaybe,'suggests for '+v)}
+assert.deepEqual([smart.kit,smart.mark],[['Seal kit'],['Gland bushing']]);assert.deepEqual([smart.added,smart.one,smart.gone,smart.kept,smart.removed,smart.old,smart.none],[{14:''},'1',false,'2',false,['0'],[]]);
+assert.deepEqual([smart.tell,smart.told],[['New rod was added to the parts list from your notes. Check the list before you submit.'],[]]);
+assert.match(smart.view,/1 part was added from your notes/);assert.match(smart.view,/Rod note: “Bearing worn”/);assert.ok(smart.order[0]>0&&smart.order[0]<smart.order[1]&&smart.order[1]<smart.order[2]&&smart.order[2]<smart.order[3],'parts are on page 1 and again just before the sign-off '+smart.order);
+console.log('PASS: smart parts list adds, suggests and removes parts from the notes, and leaves the technician’s choices alone.');
 /* Connected to the admin site: shop settings win, and the person's own name is one tap. */
 const joined=JSON.parse(run(`(()=>{const keep=[data,index,view,assemblyStep,shopAccess,limits,watchNotes],out={};limits={tubeOval:'9'};watchNotes=[{id:'own',cyl:'',brand:'',i:4,text:'Own note'}];
  data=blank();data.values={cyl:'Bucket',job:'91001-01',tubeUnit:'mm',tubeX:'100',tubeY:'100.5'};const over=()=>shopChecks().some(c=>/out of round/.test(c.text));out.before=over();

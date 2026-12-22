@@ -34,6 +34,37 @@ enum MailAccountStore {
     static func remove() { SecItemDelete(query as CFDictionary) }
 }
 
+extension MailAccountStore {
+    /// The admin site's sender, when it has one. The device's own sender is kept for later.
+    @MainActor static var managed: MailAccount? {
+        guard let pass = ShopAccess.shared.pass, !pass.off, let sender = pass.view.sender else { return nil }
+        return MailAccount(address: sender.address, password: sender.password, host: sender.host, name: sender.name)
+    }
+
+    @MainActor static var inUse: MailAccount? {
+        ShopAccess.shared.pass?.off == true ? nil : managed ?? load()
+    }
+}
+
+/// Submitted reports that still have to go out, oldest first. Only a report that certainly was not sent stays here.
+@MainActor
+enum WaitingReports {
+    private struct Entry: Codable { let id: String, date: Date }
+    private static let key = "report-email-waiting:v1"
+
+    private static var entries: [Entry] {
+        get {
+            let saved = UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode([Entry].self, from: $0) } ?? []
+            return saved.filter { Date().timeIntervalSince($0.date) < 30 * 86_400 }
+        }
+        set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: key) }
+    }
+
+    static var ids: [String] { entries.map(\.id) }
+    static func add(_ id: String) { if !ids.contains(id) { entries.append(Entry(id: id, date: Date())) } }
+    static func remove(_ id: String) { entries.removeAll { $0.id == id } }
+}
+
 /// The last send of each report, so a repeat is always a deliberate choice.
 struct EmailRecord: Codable {
     enum State: String, Codable { case sending, sent }
@@ -58,18 +89,53 @@ final class ReportSender: ObservableObject {
     static let maximumBytes = 18 * 1024 * 1024
 
     /// Submitting emails the defaults only when a sender is set up on this device.
-    static var emailsOnSubmit: Bool { MailAccountStore.load() != nil && !DefaultRecipients.current.isEmpty }
+    static var emailsOnSubmit: Bool { MailAccountStore.inUse != nil && !DefaultRecipients.current.isEmpty }
 
     /// Starts the automatic email for a new submission. Returns false when it cannot,
     /// including when this exact revision was already sent or may have been.
     func sendSubmitted(_ report: ArchivedReport, store: ReportArchiveStore) -> Bool {
-        let recipients = DefaultRecipients.current
-        guard !busy, let account = MailAccountStore.load(), !recipients.isEmpty,
-              EmailRecord.load(report.id) == nil else { return false }
-        load(report)
-        Task { await send(report, store: store, account: account, recipients: recipients) }
+        guard Self.emailsOnSubmit, EmailRecord.load(report.id) == nil else { return false }
+        WaitingReports.add(report.id)
+        Self.refusedAccount = nil
+        Task { await sendWaiting(store) }
         return true
     }
+
+    /// Sends what is still waiting. Reports submitted without a connection go out here later.
+    func sendWaiting(_ store: ReportArchiveStore) async {
+        guard !busy else { return }
+        var tried = Set<String>()
+        while true {
+            let next = WaitingReports.ids.filter { !tried.contains($0) && !Self.active.contains($0) }
+                .compactMap { id in store.reports.first { $0.id == id } }.first
+            guard let report = next else { return }
+            tried.insert(report.id)
+            // Already sent, or possibly sent, by hand.
+            if EmailRecord.load(report.id) != nil { WaitingReports.remove(report.id); continue }
+            let recipients = DefaultRecipients.current
+            guard let account = MailAccountStore.inUse, account != Self.refusedAccount, !recipients.isEmpty else { return }
+            load(report)
+            current = report
+            let failure = await send(report, store: store, account: account, recipients: recipients) as? MailFailure
+            if failure == .unreachable {
+                problem = "No connection. This report sends by itself once this device is online with the app open."
+                return
+            }
+            if failure == .refused {
+                // Wait for a corrected sender instead of trying a wrong password again and again.
+                Self.refusedAccount = MailAccountStore.inUse
+                problem = MailAccountStore.managed == nil ? "The sender’s app password was not accepted. This report sends by itself once the sender is fixed."
+                    : "The email sender was not accepted. Ask your admin to check it on the admin site. This report sends by itself once it’s fixed."
+                return
+            }
+            WaitingReports.remove(report.id)
+        }
+    }
+
+    /// The report the automatic email is about.
+    @Published private(set) var current: ArchivedReport?
+    private static var active = Set<String>()
+    private static var refusedAccount: MailAccount?
 
     @Published private(set) var busy = false
     @Published private(set) var problem: String?
@@ -79,11 +145,12 @@ final class ReportSender: ObservableObject {
         if !busy { record = EmailRecord.load(report.id) }
     }
 
-    func send(_ report: ArchivedReport, store: ReportArchiveStore, account: MailAccount, recipients: [String]) async {
-        guard !busy else { return }
+    @discardableResult
+    func send(_ report: ArchivedReport, store: ReportArchiveStore, account: MailAccount, recipients: [String]) async -> Error? {
+        guard !busy, Self.active.insert(report.id).inserted else { return nil }
         busy = true
         problem = nil
-        defer { busy = false }
+        defer { busy = false; Self.active.remove(report.id) }
         let previous = record
         do {
             let pdf = try await store.pdfDataForExport(of: report)
@@ -101,14 +168,26 @@ final class ReportSender: ObservableObject {
             }
             // Written first: if the app is closed mid-send, reopening shows it as unconfirmed.
             set(EmailRecord(state: .sending, date: Date(), recipients: recipients), report)
-            try await DirectMailer.send(OutgoingMail(recipients: recipients, subject: report.emailSubject,
+            try await deliver(OutgoingMail(recipients: recipients, subject: report.emailSubject,
                                                      body: report.emailText(attached: attached, left: left),
                                                      html: report.emailHTML(attached: attached, left: left),
                                                      attachments: attachments), from: account)
             set(EmailRecord(state: .sent, date: Date(), recipients: recipients), report)
+            return nil
         } catch {
             problem = error.localizedDescription
             if error as? MailFailure != .uncertain { set(previous, report) }
+            return error
+        }
+    }
+
+    /// The admin may have just changed the sender. A refused sign-in never sent anything, so one more try is safe.
+    private func deliver(_ mail: OutgoingMail, from account: MailAccount) async throws {
+        do { try await DirectMailer.send(mail, from: account) }
+        catch let failure as MailFailure where failure == .refused {
+            await ShopAccess.shared.check(force: true)
+            guard let newer = MailAccountStore.managed, newer != account else { throw failure }
+            try await DirectMailer.send(mail, from: newer)
         }
     }
 
@@ -215,6 +294,7 @@ struct ReportEmailView: View {
     @State private var account: MailAccount?
     @State private var confirmRepeat = false
     @StateObject private var sender = ReportSender()
+    @ObservedObject private var shop = ShopAccess.shared
 
     var body: some View {
         let parsed = MailText.addresses(in: recipients)
@@ -260,9 +340,13 @@ struct ReportEmailView: View {
                     .disabled(sender.busy || parsed.valid.isEmpty || !parsed.invalid.isEmpty)
                 }
                 status
-                NavigationLink(account == nil ? "Set up sender" : "Sender: \(account?.address ?? "")") {
-                    MailSenderSetupView { account = MailAccountStore.load() }
-                }.disabled(sender.busy)
+                if let managed = MailAccountStore.managed {
+                    Text("Sent from \(managed.address). Set on the admin site.").font(.footnote).foregroundStyle(.secondary)
+                } else {
+                    NavigationLink(account == nil ? "Set up sender" : "Sender: \(account?.address ?? "")") {
+                        MailSenderSetupView { account = MailAccountStore.inUse }
+                    }.disabled(sender.busy)
+                }
             } footer: {
                 if account == nil { Text("One-time setup on this device, like adding email to a scanner.") }
             }
@@ -273,9 +357,10 @@ struct ReportEmailView: View {
         .interactiveDismissDisabled(sender.busy)
         .onAppear {
             if recipients.isEmpty { recipients = DefaultRecipients.managed.isEmpty ? defaults : DefaultRecipients.current.joined(separator: ", ") }
-            account = MailAccountStore.load()
+            account = MailAccountStore.inUse
             sender.load(report)
         }
+        .onChange(of: shop.pass) { _, _ in account = MailAccountStore.inUse }
         .onChange(of: defaults) { _, list in recipients = list }
         .confirmationDialog(sender.record?.state == .sent ? "This report was already sent. Send it again?"
                             : "An earlier send was not confirmed. Check the Sent folder first. Send again?",

@@ -56,3 +56,11 @@ Online: `admin/` is a private site for people, roles, iPads and shop settings, w
 ## Next: machine list and autofill by unit number
 
 Waiting on the spreadsheet column headings. The admin site gets a Machines tab: upload the sheets, see new, changed, duplicate and missing-serial rows, then save. In the app, a unit number brings up matching machines; one tap fills in customer, serial and brand/model, all still editable. If two customers share a unit number, both are shown and the tech chooses. Connected iPads keep a copy for offline use. If the sheets list cylinders per machine, part numbers, seal kits and original sizes can follow.
+
+## Built: one email sender for every iPad
+
+An owner sets the sender on the admin site under Shop settings. It is saved after a test email works, and every connected iPad picks it up. A report submitted without a connection sends itself once the app is open and online.
+
+## Built: smart parts list
+
+Notes and photo marks fill in the parts list, with the reason beside each part. Damage that needs a decision is only suggested. Parts removed by hand stay removed. The disassembly report shows the parts on page 1 and the full list again just before the sign-off.

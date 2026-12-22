@@ -5,7 +5,7 @@ const MIN=60_000,HOUR=60*MIN,DAY=24*HOUR;
 export const ROLES={technician:'Technician',admin:'Admin',owner:'Owner'};
 export const LIMITS=['eyeOval','bearingOval','tubeOval','headOval','pistonOval','rodGap','pistonGap','rodRa','tubeRa','torque'];
 const SECTIONS=11,SITE=['admin','owner'];
-const fail=(status,message)=>Object.assign(new Error(message),{status});
+const fail=(status,message,code)=>Object.assign(new Error(message),{status,code});
 const need=(ok,status,message)=>{if(!ok)throw fail(status,message)};
 
 const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
@@ -25,7 +25,16 @@ const plainCode=s=>typeof s==='string'?s.toUpperCase().replace(/[^A-Z0-9]/g,'').
 const cleanName=v=>{const s=typeof v==='string'?v.normalize('NFC').replace(/[\p{C}]/gu,'').replace(/\s+/g,' ').trim():'';need(s&&s.length<=60,400,'Enter a name of up to 60 letters.');return s};
 const short=(v,n=60)=>typeof v==='string'?v.replace(/[\p{C}]/gu,'').trim().slice(0,n):'';
 
+const EMAIL=/^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/,HOST=/^(?=.{4,200}$)([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/;
+const usualHost=address=>/@yahoo\.(com|ca)$/i.test(address)?'smtp.mail.yahoo.com':'smtp.gmail.com';
+const MAIL_PROBLEMS={
+ refused:[400,'That email or app password was not accepted. Check both. Your normal password won’t work here.'],
+ rejected:[400,'The mail server signed in but would not send the test. Check that mailbox, then try again.'],
+ unreachable:[502,'The mail server could not be reached from here, so the test was not sent.']
+};
+
 const SCHEMA=[
+ `CREATE TABLE IF NOT EXISTS sender(id INTEGER PRIMARY KEY CHECK(id=1),address TEXT NOT NULL,name TEXT NOT NULL,password TEXT NOT NULL,host TEXT NOT NULL,version INTEGER NOT NULL,tested INTEGER)`,
  `CREATE TABLE IF NOT EXISTS people(id TEXT PRIMARY KEY,name TEXT NOT NULL,role TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 1,created INTEGER NOT NULL)`,
  `CREATE TABLE IF NOT EXISTS passkeys(id TEXT PRIMARY KEY,person TEXT NOT NULL,spki TEXT NOT NULL,alg INTEGER NOT NULL,counter INTEGER NOT NULL,label TEXT NOT NULL,created INTEGER NOT NULL,used INTEGER)`,
  `CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY,person TEXT NOT NULL,expires INTEGER NOT NULL)`,
@@ -76,7 +85,7 @@ export function rawSignature(der){
  const r=part(),s=part();if(p!==der.length)throw bad();const out=new Uint8Array(64);out.set(r);out.set(s,32);return out;
 }
 
-export function createShop({db,setupCode='',now=Date.now}){
+export function createShop({db,setupCode='',now=Date.now,mail=null}){
  for(const q of SCHEMA)db.all(q);
  const one=(q,...v)=>db.all(q,...v)[0]??null;
  const note=(who,what)=>{db.all('INSERT INTO log(at,who,what) VALUES(?,?,?)',now(),who,what);db.all('DELETE FROM log WHERE id<=(SELECT MAX(id) FROM log)-2000')};
@@ -90,6 +99,14 @@ export function createShop({db,setupCode='',now=Date.now}){
  const cleared=key=>db.all('DELETE FROM tries WHERE key=?',key);
 
  const settings=()=>{const out={recipients:null,limits:null,watch:null,offlineDays:7},versions={};for(const k of Object.keys(SETTINGS))versions[k]=0;for(const r of db.all('SELECT * FROM settings')){out[r.key]=JSON.parse(r.value);versions[r.key]=r.version}return {values:out,versions}};
+
+ /* The mailbox every connected iPad sends from. Its password goes only to connected iPads, never back to this site's pages. */
+ const sender=()=>one('SELECT * FROM sender WHERE id=1');
+ async function testSender(s){
+  need(mail,503,'Email tests are not available here.');
+  try{await mail(s,{to:s.address,subject:'Carol Lake Inspects sender test',text:'It works. Connected iPads will send reports from this address.'})}
+  catch(e){const [status,message]=MAIL_PROBLEMS[e?.code]??MAIL_PROBLEMS.unreachable;throw fail(status,message,e?.code==='refused'?'refused':'untested')}
+ }
 
  async function session(p){const token=secret(),h=await hash(token);sweep();db.all('INSERT INTO sessions VALUES(?,?,?)',h,p.id,now()+12*HOUR);return token}
  async function who(token){
@@ -179,7 +196,8 @@ export function createShop({db,setupCode='',now=Date.now}){
  const device=async token=>token?one('SELECT * FROM devices WHERE hash=?',await hash(token)):null;
  function appView(p){
   const {values}=settings();
-  return {state:'on',person:{id:p.id,name:p.name,role:p.role,roleName:ROLES[p.role]},
+  const s=sender();
+  return {state:'on',sender:s&&{address:s.address,name:s.name,password:s.password,host:s.host},person:{id:p.id,name:p.name,role:p.role,roleName:ROLES[p.role]},
    settings:{recipients:values.recipients?.length?values.recipients:null,limits:values.limits&&Object.keys(values.limits).length?values.limits:null,watch:values.watch??[],offlineDays:values.offlineDays}};
  }
 
@@ -187,7 +205,8 @@ export function createShop({db,setupCode='',now=Date.now}){
  const site={
   async all(me){
    const {values,versions}=settings(),keys=db.all('SELECT person,COUNT(*) AS n FROM passkeys GROUP BY person');
-   return {me:{id:me.id,name:me.name,role:me.role},settings:values,versions,
+   const s=sender();
+   return {me:{id:me.id,name:me.name,role:me.role},settings:values,versions,sender:s&&{address:s.address,name:s.name,host:s.host,version:s.version,tested:s.tested},
     people:db.all('SELECT * FROM people ORDER BY active DESC,name COLLATE NOCASE').map(p=>({id:p.id,name:p.name,role:p.role,active:!!p.active,canSignIn:keys.some(k=>k.person===p.id),editable:mayManage(me,p.role),devices:db.all("SELECT id,name,build,state,created,seen FROM devices WHERE person=? AND state<>'released' ORDER BY seen DESC",p.id)})),
     passkeys:db.all('SELECT id,label,created,used FROM passkeys WHERE person=? ORDER BY created',me.id),recoveryLeft:one('SELECT COUNT(*) AS n FROM recovery WHERE person=?',me.id).n,owners:owners().length,
     log:db.all('SELECT at,who,what FROM log ORDER BY id DESC LIMIT 200')};
@@ -232,6 +251,30 @@ export function createShop({db,setupCode='',now=Date.now}){
     db.all('INSERT INTO settings VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,version=excluded.version',key,JSON.stringify(value),old+1);note(me.name,'changed '+SETTING_NAMES[key]);return {saved:true};
    });
   },
+  /* Only owners look after the sender. It is saved after a test email works, unless the mail server could not be tested from here. */
+  async 'sender/save'(me,b){
+   need(me.role==='owner',403,'Only an owner can change the email sender.');
+   const old=sender(),address=short(b.address,254),host=(short(b.host,200)||usualHost(address)).toLowerCase(),typed=short(b.password,200);
+   need(EMAIL.test(address),400,'Check the sender’s email address.');need(HOST.test(host),400,'Check the mail server name.');
+   need(Number(b.version)===(old?.version??0),409,'Someone else changed this while you had it open. Refresh the page and try again.');
+   const kept=old&&old.address.toLowerCase()===address.toLowerCase()&&old.host===host;need(typed||kept,400,'Enter the app password.');
+   const google=host==='smtp.gmail.com',password=!typed?old.password:google?typed.replace(/\s/g,''):typed;
+   need(!google||/^[a-z]{16}$/i.test(password),400,'A Google app password is 16 letters. Your normal password won’t work here.');
+   const next={address,host,password,name:cleanName(short(b.name)||'Carol Lake Inspects').replace(/["\\<>]/g,'')||'Carol Lake Inspects'};
+   if(b.untested!==true)await testSender(next);
+   return db.tx(()=>{
+    need((sender()?.version??0)===Number(b.version),409,'Someone else changed this while you had it open. Refresh the page and try again.');
+    db.all('INSERT INTO sender VALUES(1,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET address=excluded.address,name=excluded.name,password=excluded.password,host=excluded.host,version=excluded.version,tested=excluded.tested',next.address,next.name,next.password,next.host,(old?.version??0)+1,b.untested===true?null:now());
+    note(me.name,'set the email sender to '+next.address);return {saved:true};
+   });
+  },
+  async 'sender/test'(me){
+   need(me.role==='owner',403,'Only an owner can change the email sender.');const s=sender();need(s,404,'Set up the email sender first.');
+   await testSender(s);db.all('UPDATE sender SET tested=? WHERE id=1 AND version=?',now(),s.version);return {sent:true};
+  },
+  async 'sender/remove'(me){
+   need(me.role==='owner',403,'Only an owner can change the email sender.');need(db.all('DELETE FROM sender WHERE id=1 RETURNING id').length,404,'There is no email sender to remove.');note(me.name,'removed the email sender');return {saved:true};
+  },
   async 'passkeys/remove'(me,b){
    return db.tx(()=>{need(db.all('SELECT id FROM passkeys WHERE person=?',me.id).length>1,409,'Add another sign-in before removing this one.');
     need(db.all('DELETE FROM passkeys WHERE id=? AND person=? RETURNING id',String(b.id??''),me.id).length,404,'That sign-in is already gone.');note(me.name,'removed one of their sign-ins');return {saved:true}});
@@ -256,6 +299,6 @@ export function createShop({db,setupCode='',now=Date.now}){
    const extra={};if(result.session){extra['set-cookie']=`${COOKIE}=${result.session}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=43200`;delete result.session}
    if(result.signedOut)extra['set-cookie']=`${COOKIE}=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0`;
    return reply(200,result,extra);
-  }catch(e){if(!e.status)console.error('shop',name,e?.name??'error');return reply(e.status??500,{error:e.status?e.message:'Something went wrong. Try again.'})}
+  }catch(e){if(!e.status)console.error('shop',name,e?.name??'error');return reply(e.status??500,{error:e.status?e.message:'Something went wrong. Try again.',...(e.status&&e.code&&{code:e.code})})}
  };
 }

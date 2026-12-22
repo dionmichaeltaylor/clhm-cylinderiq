@@ -16,13 +16,18 @@ struct ShopPass: Codable, Equatable {
         let watch: [Note]
         let offlineDays: Int
     }
-    struct View: Codable, Equatable { let person: Person, settings: Settings }
+    /// The mailbox set on the admin site. It stays in the Keychain with the rest of this pass.
+    struct Sender: Codable, Equatable { let address: String, name: String, password: String, host: String }
+    struct View: Codable, Equatable { let person: Person, settings: Settings; var sender: Sender? }
 
     let site: URL
     let token: String
     var view: View
     var checked: Date
     var off = false
+
+    /// The inspection page never gets the sender.
+    var pageView: View { var page = view; page.sender = nil; return page }
 
     /// Someone who was turned off cannot avoid it by staying offline, or by turning the clock back.
     func needsInternet(now: Date = Date()) -> Bool {
@@ -110,7 +115,7 @@ final class ShopAccess: ObservableObject {
         var next = current
         switch reply.state {
         case "released": try? keep(nil)
-        case "off": next.off = true; try? keep(next)
+        case "off": next.off = true; next.view.sender = nil; try? keep(next)
         case "on":
             guard let view = try? JSONDecoder().decode(ShopPass.View.self, from: data) else { return }
             next.off = false
@@ -133,7 +138,7 @@ final class ShopAccess: ObservableObject {
 
     /// What the inspection page needs, without the device token.
     var pageJSON: String {
-        guard let pass, let data = try? JSONEncoder().encode(pass.view) else { return "null" }
+        guard let pass, let data = try? JSONEncoder().encode(pass.pageView) else { return "null" }
         return String(decoding: data, as: UTF8.self)
     }
 

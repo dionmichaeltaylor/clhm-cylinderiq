@@ -10,7 +10,7 @@ let invite=/^\/join/.test(location.pathname)?'':location.hash.slice(1);
 async function call(name,body={}){
  let r;try{r=await fetch('/v1/'+name,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)})}catch{throw Error('No connection. Check your internet and try again.')}
  const out=await r.json().catch(()=>({error:'Something went wrong. Try again.'}));
- if(!r.ok){if(r.status===401&&all){all=null;closeBox();entry(out.error)}throw Error(out.error)}
+ if(!r.ok){if(r.status===401&&all){all=null;closeBox();entry(out.error)}throw Object.assign(Error(out.error),{code:out.code})}
  return out;
 }
 const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),3200)};
@@ -70,8 +70,8 @@ const pages={
  },
  settings(){
   const s=all.settings,l=s.limits??{};
-  return '<div class="head"><div><h1>Shop settings</h1><p>Connected iPads pick these up the next time they’re online.</p></div></div>'+
-  '<form class="card" data-form="recipients"><h2>Report emails</h2><p class="muted">Each submitted report goes to these people. Leave it empty to let each iPad use its own list.</p><div class="field"><label for="rcp">One email per line</label><textarea id="rcp" spellcheck="false">'+esc((s.recipients??[]).join('\n'))+'</textarea></div><button class="primary">Save emails</button></form>'+
+  return '<div class="head"><div><h1>Shop settings</h1><p>Connected iPads pick these up the next time they’re online.</p></div></div>'+senderCard()+
+  '<form class="card" data-form="recipients"><h2>Who gets the reports</h2><p class="muted">Each submitted report goes to these people. Leave it empty to let each iPad use its own list.</p><div class="field"><label for="rcp">One email per line</label><textarea id="rcp" spellcheck="false">'+esc((s.recipients??[]).join('\n'))+'</textarea></div><button class="primary">Save emails</button></form>'+
   '<form class="card" data-form="limits"><h2>Shop limits</h2><p class="muted">The app points out anything over these. Leave a box empty to skip that check. The 15 thou bent-rod rule is always on.</p><div class="grid">'+LIMITS.map(([k,t,u])=>'<div class="field"><label for="l-'+k+'">'+t+' ('+u+')</label><input id="l-'+k+'" data-limit="'+k+'" data-unit="'+u+'" type="number" min="0" step="any" value="'+esc(l[k])+'"><small id="in-'+k+'">'+inches(l[k],u)+'</small></div>').join('')+'</div><button class="primary">Save limits</button></form>'+
   '<section class="card"><h2>Watch-for notes</h2><p class="muted">Techs see these when the cylinder type and brand match.</p>'+(s.watch??[]).map(n=>'<div class="watch"><span>'+esc(n.text)+'<br><small>'+esc([n.brand,n.cyl].filter(Boolean).join(' · ')||'Every cylinder')+' · '+esc(SECTIONS[n.i])+'</small></span>'+btn('Remove','unwatch','link danger',n.id)+'</div>').join('')+
   '<form data-form="watch"><p></p><div class="grid"><div class="field"><label for="w-cyl">Cylinder type</label><input id="w-cyl" maxlength="60" placeholder="Leave empty for all"></div><div class="field"><label for="w-brand">Brand / model</label><input id="w-brand" maxlength="60" placeholder="Leave empty for all"></div><div class="field"><label for="w-i">Show it on</label><select id="w-i">'+SECTIONS.map((x,i)=>'<option value="'+i+'">'+esc(x)+'</option>').join('')+'</select></div></div><div class="field"><label for="w-text">What to watch for</label><input id="w-text" maxlength="300" required></div><button>Add note</button></form></section>'+
@@ -82,6 +82,21 @@ const pages={
   return '<div class="head"><div><h1>My sign-in</h1><p>The devices that can open this site as you.</p></div>'+btn('Add this device','addkey','primary')+'</div><section class="card">'+all.passkeys.map(k=>'<div class="watch"><span>'+esc(k.label)+'<br><small>Added '+when(k.created)+(k.used?' · last used '+ago(k.used):'')+'</small></span>'+(all.passkeys.length>1?btn('Remove','dropkey','link danger',k.id):'')+'</div>').join('')+'</section><section class="card"><h2>Recovery codes</h2><p>'+all.recoveryLeft+' of 8 left. Making new ones cancels the old ones.</p>'+btn('Make new codes','newcodes')+'</section>'+
   '<section class="card"><h2>Another device</h2><p>To sign in on your phone or another laptop, make a one-time link and open it there.</p>'+btn('Make a link','sitelink','',all.me.id)+'</section>';
  }
+};
+function senderCard(){
+ const s=all.sender,owner=all.me.role==='owner',state=s?'<p>Every connected iPad sends reports from <b>'+esc(s.address)+'</b>. '+(s.tested?'Last tested '+when(s.tested)+'.':'<b>Not tested yet.</b>')+'</p>':'<p>Not set up yet. Until it is, each iPad uses its own sender.</p>';
+ if(!owner)return '<section class="card"><h2>Email sender</h2>'+state+'<p class="muted">Only an owner can change this.</p></section>';
+ return '<form class="card" data-form="sender"><h2>Email sender</h2>'+state+'<p class="error" role="alert"></p>'+
+  '<details'+(s?'':' open')+'><summary>'+(s?'Change the sender':'Set it up once for every iPad')+'</summary><ol class="how"><li>Use a Gmail account kept only for this app.</li><li>In that account, turn on <a href="https://myaccount.google.com/signinoptions/twosv" target="_blank" rel="noopener">2-Step Verification</a>.</li><li>Make an <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">app password</a> and enter it here.</li></ol>'+
+  '<div class="grid"><div class="field"><label for="s-address">Sender email</label><input id="s-address" type="email" required maxlength="254" autocomplete="off" value="'+esc(s?.address)+'"></div><div class="field"><label for="s-name">Name people see</label><input id="s-name" maxlength="60" autocomplete="off" value="'+esc(s?.name??'Carol Lake Inspects')+'"></div><div class="field"><label for="s-password">App password</label><input id="s-password" type="password" maxlength="200" autocomplete="new-password"'+(s?' placeholder="Saved. Leave empty to keep it."':' required')+'><small>16 letters from Google. It’s never shown again after you save.</small></div><div class="field"><label for="s-host">Mail server</label><input id="s-host" maxlength="200" autocomplete="off" spellcheck="false" placeholder="Leave empty for Gmail" value="'+esc(s&&s.host!=='smtp.gmail.com'?s.host:'')+'"></div></div>'+
+  '<div class="row"><button class="primary">Save and send a test</button><button type="button" id="s-anyway" data-do="senderanyway" hidden>Save without a test</button></div></details>'+
+  (s?'<p></p><div class="row"><button type="button" data-do="sendertest">Send a test email</button><button type="button" class="link danger" data-do="senderremove">Remove</button></div>':'')+'</form>';
+}
+const saveSender=async untested=>{
+ const v=id=>$('#s-'+id).value,to=v('address').trim();
+ try{await call('sender/save',{address:to,name:v('name'),password:v('password'),host:v('host'),version:all.sender?.version??0,...(untested&&{untested:true})})}
+ catch(e){const b=$('#s-anyway');if(b)b.hidden=e.code!=='untested';throw e}
+ await refresh();toast(untested?'Saved. Send a report from an iPad to check it.':'Test sent to '+to);
 };
 const inches=(v,u)=>u==='mm'&&Number(v)>0?'= '+Number((v/25.4).toFixed(4))+' in':'';
 const personOf=id=>all.people.find(p=>p.id===id);
@@ -117,11 +132,16 @@ const doing={
  async devon(id){await call('devices/set',{id,state:'on'});closeBox();await refresh();toast('iPad turned on')},
  async devgone(id){await call('devices/set',{id,state:'released'});closeBox();await refresh();toast('iPad removed')},
  async unwatch(id){await saveSetting('watch',all.settings.watch.filter(n=>n.id!==id))},
+ async senderanyway(){await saveSender(true)},
+ async sendertest(){await call('sender/test');const to=all.sender.address;await refresh();toast('Test sent to '+to)},
+ senderremove(){openBox('<h2>Remove the email sender?</h2><p>Connected iPads stop sending from it at their next check. Reports are still saved on each iPad.</p><p class="error" role="alert"></p><div class="row"><button class="primary" data-do="senderremovenow">Remove</button>'+btn('Cancel','closebox','link')+'</div>')},
+ async senderremovenow(){await call('sender/remove');closeBox();await refresh();toast('Sender removed')},
  async addkey(){await register({via:'self'});await refresh();toast('This device can sign in now')},
  async dropkey(id){await call('passkeys/remove',{id});await refresh();toast('Removed')},
  async newcodes(){const r=await call('recovery/new');showCodes(r.codes,()=>refresh())}
 };
 const forms={
+ async sender(){await saveSender(false)},
  async setup(){const r=await register({via:'setup',code:$('#su-code').value,name:$('#su-name').value});await refresh();if(r.codes)showCodes(r.codes)},
  async recover(){await call('recover',{code:$('#rec').value});tab='mine';await refresh();toast('Signed in. Add this device so you don’t need a code next time.')},
  async add(){const role=roleChosen(),r=await call('people/add',{name:$('#p-name').value,role});closeBox();await refresh();await doing.qr(r.id)},
@@ -132,8 +152,8 @@ const forms={
  async offlineDays(){await saveSetting('offlineDays',Number($('#off-days').value))}
 };
 async function run(fn,near){
- if(busy)return;busy=true;const old=near?.disabled;if(near)near.disabled=true;
- try{await fn()}catch(e){const text=friendly(e),spot=(box.open?box:$('#app')).querySelector('.error');if(spot)spot.textContent=text;else toast(text)}
+ if(busy)return;busy=true;const shown=near?.closest('.card')?.querySelector('.error');if(shown)shown.textContent='';const old=near?.disabled;if(near)near.disabled=true;
+ try{await fn()}catch(e){const text=friendly(e),spot=(box.open?box:near?.closest('.card')??$('#app')).querySelector('.error');if(spot)spot.textContent=text;else toast(text)}
  finally{busy=false;if(near?.isConnected)near.disabled=old}
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-do]');if(b)run(()=>doing[b.dataset.do](b.dataset.id,b),b)});

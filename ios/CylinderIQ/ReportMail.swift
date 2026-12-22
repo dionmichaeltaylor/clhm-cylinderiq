@@ -9,6 +9,8 @@ struct MailAccount: Codable, Equatable {
     var password: String
     var host: String
     var port: UInt16 = 465
+    /// What people see as the sender. Older saved senders have none.
+    var name: String? = nil
 
     /// Google displays app passwords in groups of four; the spaces are not part of the password.
     var loginPassword: String {
@@ -43,6 +45,9 @@ enum MailFailure: LocalizedError, Equatable {
     case notSent(String)
     /// The whole message was handed over but the reply was lost. It may have been delivered.
     case uncertain
+
+    static let unreachable = MailFailure.notSent("Could not reach the mail server. Check the internet connection and try again.")
+    static let refused = MailFailure.notSent("The sender address or app password was not accepted. Check the sender setup.")
 
     var errorDescription: String? {
         switch self {
@@ -83,7 +88,7 @@ enum MailText {
                 + (disposition.map { ["Content-Disposition: " + $0] } ?? []) + ["", wrapped(data)]
         }
         var lines = [
-            "From: Carol Lake Inspects <\(account.address)>",
+            "From: \(fromName(account.name)) <\(account.address)>",
             "To: " + mail.recipients.joined(separator: ",\r\n "),
             "Subject: " + header(mail.subject),
             "Date: " + formatter.string(from: date),
@@ -109,6 +114,12 @@ enum MailText {
         }
         lines += ["--" + boundary + "--", ""]
         return Data(lines.joined(separator: "\r\n").utf8)
+    }
+
+    static func fromName(_ value: String?) -> String {
+        let clean = (value ?? "").filter { !"\"\\<>".contains($0) }.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = header(clean.isEmpty ? "Carol Lake Inspects" : String(clean.prefix(60)))
+        return name.hasPrefix("=?") ? name : "\"" + name + "\""
     }
 
     static func htmlSafe(_ value: String) -> String {
@@ -163,8 +174,8 @@ enum DirectMailer {
             try await expect(220, from: wire, "The mail server is not available right now.")
             try await command("EHLO [127.0.0.1]", 250, wire, "The mail server refused the connection.")
             let login = Data("\0\(account.address)\0\(account.loginPassword)".utf8).base64EncodedString()
-            try await command("AUTH PLAIN " + login, 235, wire,
-                              "The sender address or app password was not accepted. Check the sender setup.")
+            try await wire.write(Data(("AUTH PLAIN " + login + "\r\n").utf8))
+            guard try await reply(from: wire, seconds: 30) == 235 else { throw MailFailure.refused }
             try await command("MAIL FROM:<\(account.address)>", 250, wire, "The mail server refused this sender.")
             for recipient in mail.recipients {
                 try await command("RCPT TO:<\(recipient)>", 250, wire, "The mail server refused \(recipient).")
@@ -175,7 +186,7 @@ enum DirectMailer {
         } catch let failure as MailFailure {
             throw failure
         } catch {
-            throw MailFailure.notSent("Could not reach the mail server. Check the internet connection and try again.")
+            throw MailFailure.unreachable
         }
         // The final dot commits the message. From here a lost connection is not proof of failure.
         let code: Int
