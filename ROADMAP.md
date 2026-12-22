@@ -51,4 +51,8 @@ Rules it must follow:
 
 ## Admin site and staff access
 
-Built, not yet online: `admin/` is a private site for people, roles, iPads and shop settings, with its own sign-in. The app connects by QR code. See `admin/README.md`. It replaces the unused Microsoft sign-in plan in `backend/staff-access.mjs` unless the company asks for that later.
+Online: `admin/` is a private site for people, roles, iPads and shop settings, with its own sign-in. The app connects by QR code. See `admin/README.md`. It replaces the unused Microsoft sign-in plan in `backend/staff-access.mjs` unless the company asks for that later.
+
+## Next: machine list and autofill by unit number
+
+Waiting on the spreadsheet column headings. The admin site gets a Machines tab: upload the sheets, see new, changed, duplicate and missing-serial rows, then save. In the app, a unit number brings up matching machines; one tap fills in customer, serial and brand/model, all still editable. If two customers share a unit number, both are shown and the tech chooses. Connected iPads keep a copy for offline use. If the sheets list cylinders per machine, part numbers, seal kits and original sizes can follow.
