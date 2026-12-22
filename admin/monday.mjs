@@ -25,7 +25,7 @@ export function readBoard(b){
  const columns=Array.isArray(b?.columns)?b.columns:[],jobs=columns.filter(c=>JOB_TITLE.test(plain(c.title))&&JOB_TYPES.includes(c.type)),files=columns.filter(c=>c.type==='file');
  const job=jobs.find(c=>/^e2order/.test(plain(c.title)))??jobs[0],docs=files.find(c=>plain(c.title)==='documents')??files.find(c=>/^(files?|docs?|reports?)$/.test(plain(c.title)))??(files.length===1?files[0]:null);
  const got=columns.find(c=>c.type==='date'&&/^(date)?received(date)?$/.test(plain(c.title)));
- return b?.type&&b.type!=='board'||!job||!docs||!/^\d+$/.test(String(b.id))?null:{id:String(b.id),name:String(b.name??'').slice(0,120),space:String(b.workspace?.name??'').slice(0,80),job:job.id,number:job.type==='numbers',files:docs.id,...(got&&{received:got.id})};
+ return b?.type&&b.type!=='board'||!job||!docs||!/^\d+$/.test(String(b.id))?null:{id:String(b.id),name:String(b.name??'').slice(0,120),space:String(b.workspace?.name??'').slice(0,80),job:job.id,number:job.type==='numbers',files:docs.id,quote:columns.find(c=>/^e2quote/.test(plain(c.title))&&JOB_TYPES.includes(c.type))?.id??'',...(got&&{received:got.id})};
 }
 export async function readAccount(web,token){const {me}=await ask(web,token,'query{me{name account{name}}}');if(!me)throw problem('refused');return {name:String(me.name??'').slice(0,80),account:String(me.account?.name??'').slice(0,80)}}
 export async function readBoards(web,token){
@@ -80,11 +80,18 @@ export async function findUnit(web,token,boards,units){
  return hits;
 }
 export async function readItem(web,token,id){const {items}=await ask(web,token,'query{items(ids:['+id+']){id name board{id}}}'),x=items?.[0];return x&&{id:String(x.id),name:String(x.name??'').slice(0,200),board:String(x.board?.id??'')}}
+// Monday adds "(copy)" each time an item is duplicated.
+export const tidyName=name=>String(name??'').replace(/\s*\((copy|copie)[^)]*\)/gi,' ').replace(/\s+/g,' ').trim();
+/* A quote says so in its name, or carries the quote number the board has for that job. An inspection report is never taken for one. */
+export function isQuote(name,numbers=''){
+ if(/inspection|disassembly|assembly|job package/i.test(name))return false;
+ return /quot(e|ation)|(?<!\p{L})(estimate|soumission|devis|pric(e|es|ing))(?!\p{L})/iu.test(name)||[...String(numbers).matchAll(/\d{4,}/g)].some(([n])=>new RegExp('(?<!\\d)'+n+'(?!\\d)').test(name));
+}
 export async function readFiles(web,token,items){
  if(!items.length)return [];
- const columns=[...new Set(items.map(x=>x.files))];
- const {items:rows}=await ask(web,token,'query{items(ids:['+items.map(x=>x.id).join(',')+'],limit:100){id column_values(ids:['+columns.map(x=>q(x)).join(',')+']){id ... on FileValue{files{... on FileAssetValue{asset_id name created_at}}}}}}');
- return items.map(x=>{const row=(rows??[]).find(r=>String(r.id)===x.id);if(!row)throw problem('changed');return {item:x.id,files:(row.column_values?.find(c=>c.id===x.files)?.files??[]).filter(f=>f?.asset_id).map(f=>({id:String(f.asset_id),name:String(f.name??'').slice(0,200),at:String(f.created_at??'').slice(0,10)}))}});
+ const columns=[...new Set(items.flatMap(x=>[x.files,x.quote]).filter(Boolean))];
+ const {items:rows}=await ask(web,token,'query{items(ids:['+items.map(x=>x.id).join(',')+'],limit:100){id column_values(ids:['+columns.map(x=>q(x)).join(',')+']){id text ... on FileValue{files{... on FileAssetValue{asset_id name created_at}}}}}}');
+ return items.map(x=>{const row=(rows??[]).find(r=>String(r.id)===x.id);if(!row)throw problem('changed');const numbers=x.quote?row.column_values?.find(c=>c.id===x.quote)?.text??'':'';return {item:x.id,files:(row.column_values?.find(c=>c.id===x.files)?.files??[]).filter(f=>f?.asset_id).map(f=>({id:String(f.asset_id),name:String(f.name??'').slice(0,200),at:String(f.created_at??'').slice(0,10),quote:isQuote(String(f.name??''),numbers)}))}});
 }
 // Good for an hour, without a Monday sign-in.
 export async function fileLink(web,token,id){const {assets}=await ask(web,token,'query{assets(ids:['+id+']){public_url}}'),url=assets?.[0]?.public_url;if(!/^https:\/\//.test(url??''))throw problem('changed');return url}
@@ -99,11 +106,11 @@ export async function addFile(web,token,{item,column,name,bytes}){
 
 /* "NPC - 3M9917 395 bucket cylinder (copy)" says who, which unit, what model and which cylinder. */
 export function readName(name,board,isUnit=()=>false){
- const parts=String(name??'').replace(/\((copy|copie)[^)]*\)/gi,' ').split(/\s+[-–—]\s+/).map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean),customer=parts.length>1?parts[0]:String(board??'');
+ const parts=tidyName(name).split(/\s+[-–—]\s+/).map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean),customer=parts.length>1?parts[0]:String(board??'');
  const words=(parts.length>1?parts.slice(1).join(' '):parts[0]??'').split(' ').filter(Boolean),out={customer};
  const code=w=>/\d/.test(w??'')&&/^[\w./-]+$/.test(w);
  let unit=words.findIndex(w=>/^\d+M\d{2,}$/i.test(w)||isUnit(customer,w));if(unit<0&&code(words[0])&&code(words[1]))unit=0;if(unit>=0)out.unit=words.splice(unit,1)[0].toUpperCase();
  const model=words.findIndex(code);if(model>=0){const made=model>0&&/^(cat|caterpillar|komatsu|liebherr|hitachi|volvo|deere|terex|sandvik|epiroc|letourneau|bucyrus|case|jcb)$/i.test(words[model-1])?1:0;out.model=words.splice(model-made,1+made).join(' ').toUpperCase()}
- const cyl=words.join(' ').replace(/\bcyl(inder|inders|\.)?(?=\s|$)/gi,'').replace(/\s+/g,' ').trim();if(cyl)out.cyl=cyl[0].toUpperCase()+cyl.slice(1);
+ const cyl=words.join(' ').replace(/\bcyl(inder|inders|\.)?(?=\s|$)/gi,'').replace(/\s+/g,' ').trim();if(cyl)out.cyl=cyl[0].toUpperCase()+(cyl===cyl.toUpperCase()?cyl.slice(1).toLowerCase():cyl.slice(1));if(/\bcyl/i.test(tidyName(name)))out.isCylinder=true;
  return out;
 }

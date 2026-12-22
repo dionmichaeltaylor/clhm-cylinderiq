@@ -34,7 +34,7 @@ export function pretendMonday({token='pretend-monday-token-0001',boards=[],name=
    return json({data});
   }
   const single=/^query\{items\(ids:\[(\d+)\]\)\{id name board\{id\}\}\}$/.exec(q);if(single)return json({data:{items:itemsOf().filter(x=>x.id===single[1]).map(x=>({id:x.id,name:x.name,board:{id:x.board.id}}))}});
-  const ids=/^query\{items\(ids:\[([\d,]+)\],limit:100\)/.exec(q);if(ids)return json({data:{items:itemsOf().filter(x=>ids[1].split(',').includes(x.id)).map(x=>({id:x.id,column_values:[{id:x.board.columns.find(c=>c.type==='file').id,files:[...x.files.map(({bytes,...f})=>f),{}]}]}))}});
+  const ids=/^query\{items\(ids:\[([\d,]+)\],limit:100\)/.exec(q);if(ids)return json({data:{items:itemsOf().filter(x=>ids[1].split(',').includes(x.id)).map(x=>({id:x.id,column_values:[{id:x.board.columns.find(c=>c.type==='file').id,files:[...x.files.map(({bytes,...f})=>f),{}]},{id:'quote',text:x.quote??''}]}))}});
   const asset=/^query\{assets\(ids:\[(\d+)\]\)/.exec(q);if(asset)return json({data:{assets:[{public_url:'https://files.example.test/'+asset[1]+'.pdf'}]}});
   return error('InvalidArgumentException');
  };

@@ -3,7 +3,7 @@
 // and a short history of every past job.
 // An admin's own Monday connection finds the shop's jobs there and adds reports to them.
 // `db` is synchronous SQL: all(query, ...values) and tx(fn).
-import {addFile,fileLink,findItems,findUnit,jobParts,readAccount,readBoards,readFiles,readItem,readName} from './monday.mjs';
+import {addFile,fileLink,findItems,findUnit,jobParts,readAccount,readBoards,readFiles,readItem,readName,tidyName} from './monday.mjs';
 const enc=new TextEncoder(),dec=new TextDecoder();
 const MIN=60_000,HOUR=60*MIN,DAY=24*HOUR;
 export const ROLES={technician:'Technician',admin:'Admin',owner:'Owner'};
@@ -229,16 +229,23 @@ export function createShop({db,setupCode='',now=Date.now,mail=null,web=null,room
   });
  }
  async function search(m,find){
-  const look=async()=>{const on=m.boards.filter(b=>b.on);return (await find(on)).map(x=>({...x,files:on.find(b=>b.id===x.board).files,place:on.find(b=>b.id===x.board).name}))};
+  const look=async()=>{const on=m.boards.filter(b=>b.on);return (await find(on)).map(x=>({...x,files:on.find(b=>b.id===x.board).files,quote:on.find(b=>b.id===x.board).quote,place:on.find(b=>b.id===x.board).name}))};
   let found;try{found=await look()}catch(e){if(e?.code!=='changed')throw e;await refreshBoards(m);return look()}
   if(!found.length&&now()-m.checked>10*MIN){const had=JSON.stringify(m.boards.filter(b=>b.on));await refreshBoards(m);if(JSON.stringify(m.boards.filter(b=>b.on))!==had)found=await look()}
   return found;
  }
  const unitOf=(customer,word)=>!!one('SELECT id FROM machines WHERE key=?',plainKey(customer)+'|'+plainKey(word));
- const itemView=x=>({id:x.id,name:x.name,place:x.place,e2:x.e2,received:x.received,...readName(x.name,x.place,unitOf)});
+ const itemView=x=>({id:x.id,name:tidyName(x.name),place:x.place,e2:x.e2,received:x.received,...readName(x.name,x.place,unitOf)});
  const ONMONDAY=/^\d{4,6}(-\d{1,2})?$/,mondayJob=v=>{const job=String(v??'').trim();need(ONMONDAY.test(job)&&jobParts(job),400,'Check the job number.');return job};
  // One item, picked from a search. It has to be on a board that is in use.
- async function pickedItem(m,id){need(/^\d{1,24}$/.test(id),400,'Choose a job.');const x=await readItem(web,m.token,id),b=x&&m.boards.find(b=>b.on&&b.id===x.board);need(b,404,'That job is no longer on Monday.');return [{...x,files:b.files}]}
+ async function pickedItem(m,id){need(/^\d{1,24}$/.test(id),400,'Choose a job.');const x=await readItem(web,m.token,id),b=x&&m.boards.find(b=>b.on&&b.id===x.board);need(b,404,'That job is no longer on Monday.');return [{...x,files:b.files,quote:b.quote}]}
+ // Prices are for the office. A technician never gets a quote, not in the list and not by asking for it.
+ async function filesFor(p,m,items){
+  const all=await readFiles(web,m.token,items);if(SITE.includes(p.role))return all.map(x=>({...x,hidden:0}));
+  return all.map(x=>({...x,files:x.files.filter(f=>!f.quote),hidden:x.files.filter(f=>f.quote).length}));
+ }
+ // Boards saved before quote numbers were read are read once more.
+ const upToDate=async m=>{if(m.boards.some(b=>b.quote===undefined))await refreshBoards(m)};
  const reportItems=async(m,b)=>b.item===undefined?(await lookUp(m,mondayJob(b.job))).slice(0,20):pickedItem(m,String(b.item));
  const connected=p=>{const m=mondayFor(p);need(usable(m),409,'Monday is not connected for you yet. Ask your admin.');return m};
  const filing=new Map();
@@ -253,8 +260,8 @@ export function createShop({db,setupCode='',now=Date.now,mail=null,web=null,room
    if(item)db.all('INSERT INTO mondayjobs VALUES(?,?,?) ON CONFLICT(job,admin) DO UPDATE SET item=excluded.item',job,m.person,item);
    const [there]=await readFiles(web,m.token,[to]);
    if(!there.files.some(f=>f.name===name))await addFile(web,m.token,{item:to.id,column:to.files,name,bytes});
-   db.all('INSERT INTO filed VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',id,job,to.id,name,to.name,now());note(p.name,'filed '+name+' on Monday, on '+to.name);
-   return {state:'filed',place:to.name,at:now()};
+   db.all('INSERT INTO filed VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',id,job,to.id,name,tidyName(to.name),now());note(p.name,'filed '+name+' on Monday, on '+to.name);
+   return {state:'filed',place:tidyName(to.name),at:now()};
   });
  }
 
@@ -385,12 +392,12 @@ export function createShop({db,setupCode='',now=Date.now,mail=null,web=null,room
   // The old reports are in the same files column.
   async 'app/monday/files'(b,{bearer}){
    const {p}=await onShift(bearer),m=connected(p);
-   return monday(m,async()=>{const found=await reportItems(m,b),files=await readFiles(web,m.token,found);return {items:found.map((x,i)=>({name:x.name,files:files[i].files.slice(0,60)}))}});
+   return monday(m,async()=>{await upToDate(m);const found=await reportItems(m,b),files=await filesFor(p,m,found);return {items:found.map((x,i)=>({name:tidyName(x.name),hidden:files[i].hidden,files:files[i].files.slice(0,60).map(({quote,...f})=>f)}))}});
   },
   // The link opens without a Monday sign-in, so it is given only for a file that really is on that job.
   async 'app/monday/open'(b,{bearer}){
    const {p}=await onShift(bearer),id=String(b.file??''),m=connected(p);
-   return monday(m,async()=>{const files=(await readFiles(web,m.token,await reportItems(m,b))).flatMap(x=>x.files);need(files.some(f=>f.id===id),404,'That file is no longer on Monday.');return {url:await fileLink(web,m.token,id)}});
+   return monday(m,async()=>{await upToDate(m);const files=(await filesFor(p,m,await reportItems(m,b))).flatMap(x=>x.files);need(files.some(f=>f.id===id),404,'That file is no longer on Monday.');return {url:await fileLink(web,m.token,id)}});
   }
  };
  const REPORT='app/monday/file',REPORT_ROOM=60_000_000;

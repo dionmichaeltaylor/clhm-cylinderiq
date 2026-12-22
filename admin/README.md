@@ -49,6 +49,8 @@ Each admin pastes their own Monday API token on the **Monday** page. It is tried
 
 A board is used when it has an **E2 Order#** column (text or numbers) and a **Documents** files column. New ones join by themselves. People without their own connection use the admin they are set to, or the only one there is.
 
+Technicians do not get quotes. A file counts as a quote when its name says so, or carries the number in the item's **E2 Quote#** column.
+
 ## Work on it
 
 `npm test` runs the rules. `npm run dev` starts a local copy; put `SETUP_CODE=...` in `.dev.vars`, which is never committed.
