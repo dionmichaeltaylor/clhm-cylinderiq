@@ -66,7 +66,7 @@ const steps=sections.map(([name,about,fields],i)=>i===8?['Critical dimensions','
  [name,about,fields.concat((NDT[i]?.fields??[]).map(id=>sections[8][2].find(f=>f.id===id)))]);
 /* What the old seals looked like. Optional, and kept out of `sections`, so jobs and reports made before this stay as they were. */
 const SEALS=[['sealRod','Rod seal'],['sealPiston','Piston seal']];
-const SEAL_SIGNS=['Normal wear','Worn on one side','Squeezed out all around','Scratched or grooved','Black, burnt spots','Hard or dark all over','Swollen or soft','Cut or nicked'];
+const SEAL_SIGNS=['Normal wear','Worn or squeezed on one side','Squeezed out all around','Scratched or grooved','Black, burnt spots','Hard or dark all over','Swollen or soft','Cut or nicked','Rolled or twisted'];
 const sealSigns=(v,id)=>{const list=String(v?.[id]??'').split('; ');return SEAL_SIGNS.filter(x=>list.includes(x))};
 const sealFacts=v=>SEALS.map(([id,label])=>({label:label+', as removed',value:sealSigns(v,id).join('; ')})).filter(x=>x.value);
 function sealsView(){
@@ -503,18 +503,34 @@ function shopChecks(d=data){
   'Contamination was found during teardown. Inspect the tube bore for scoring and note its condition.');
  // The old seals point to a cause. These say what to look at; the technician decides what goes in the findings.
  const rodSeal=sealSigns(v,'sealRod'),pistonSeal=sealSigns(v,'sealPiston'),either=x=>rodSeal.includes(x)||pistonSeal.includes(x),told=(id,test)=>test.test(v[id]??'');
- follow(either('Worn on one side'),3,4,num(v.runout),'A seal was worn on one side, which can mean side loading. Check the rod for runout.');
- follow(rodSeal.includes('Worn on one side'),3,6,bushingSeen,'The rod seal was worn on one side. Inspect the gland bushing for wear on the same side and note its condition.');
- follow(pistonSeal.includes('Worn on one side'),3,7,told('pistonNote',/\b(wear|worn|scor|polish)/i),'The piston seal was worn on one side. Inspect the wear bands and note their condition.');
+ follow(either('Worn or squeezed on one side'),3,4,num(v.runout),'A seal was worn or squeezed on one side, which can mean side loading. Check the rod for runout.');
+ follow(rodSeal.includes('Worn or squeezed on one side')&&!bent,3,6,bushingSeen,'The rod seal was worn or squeezed on one side. Inspect the gland bushing for wear on the same side and note its condition.');
+ follow(pistonSeal.includes('Worn or squeezed on one side')&&!bent,3,7,told('pistonNote',/\b(wear|worn|scor|polish)/i),'The piston seal was worn or squeezed on one side. Inspect the wear bands and note their condition.');
  follow(rodSeal.includes('Squeezed out all around'),3,6,num(v.rodOD)&&num(v.headX)&&num(v.headY),'The rod seal was squeezed out, which can mean too much clearance. Measure the gland bore against the rod.');
  follow(pistonSeal.includes('Squeezed out all around'),3,5,told('tubeNote',/\b(bulg|balloon|swell|swollen|expanded)/i),'The piston seal was squeezed out, which can mean a worn piston or a bulged tube. Measure the bore in several places and note whether it is bulged.');
- follow(rodSeal.includes('Scratched or grooved'),3,4,told('rodNote',/\b(chrom|surface|scor|scratch)/i),'The rod seal was scratched, which can mean dirty oil or rough chrome. Inspect the rod chrome and note its condition.');
+ follow(rodSeal.includes('Scratched or grooved'),3,4,told('rodNote',/\b(chrom|rechrom|surface)/i),'The rod seal was scratched, which can mean dirty oil or rough chrome. Inspect the rod chrome and note its condition.');
  follow(pistonSeal.includes('Scratched or grooved'),3,5,told('tubeNote',/\bbore\b/i),'The piston seal was scratched, which can mean dirty oil or a rough bore. Inspect the tube bore and note its condition.');
  follow(rodSeal.includes('Cut or nicked'),3,6,told('headNote',/\b(groove|edge|burr|nick)/i),'The rod seal was cut. Check the gland grooves for nicks and sharp edges and note what you find.');
  follow(pistonSeal.includes('Cut or nicked'),3,5,told('tubeNote',/\b(port|edge|burr|nick)/i),'The piston seal was cut. Check the tube ports for sharp edges and note what you find.');
  follow(either('Black, burnt spots'),3,10,told('findings',/\b(air|bleed|bled)\b/i),'Burnt spots on a seal can mean air in the oil. Consider asking the customer to bleed the system.');
  follow(either('Hard or dark all over'),3,10,told('findings',/\b(heat|hot|temperature|overheat)/i),'Hard or dark seals can mean the oil ran too hot. Consider asking the customer to check the oil temperature.');
- follow(either('Swollen or soft'),3,10,told('findings',/\b(oil|fluid|seal material)\b/i),'Swollen or soft seals can mean the oil and seal material do not suit each other. Consider asking the customer what oil they use.');
+ follow(either('Swollen or soft'),3,10,told('findings',/\b((oil|fluid) (type|grade|brand)|(wrong|type of|incompatible|what) (oil|fluid)|(oil|fluid)s? (is |was |are )?(not |in)?compatib|seal material)/i),'Swollen or soft seals can mean the oil and seal material do not suit each other. Consider asking the customer what oil they use.');
+ follow(rodSeal.includes('Rolled or twisted'),3,6,told('headNote',/\bgroove/i),'The rod seal was rolled or twisted, which can mean a wrong size. Check the gland groove and seal size and note what you find.');
+ follow(pistonSeal.includes('Rolled or twisted'),3,7,told('pistonNote',/\bgroove/i),'The piston seal was rolled or twisted, which can mean a wrong size. Check the piston groove and seal size and note what you find.');
+ // General repair guidance. The shop's own limits and the manufacturer's specification come first.
+ const tip=(when,i,seen,text)=>{if(when&&!seen)out.push({i,from:i,text,to:'go:'+i})};
+ for(const [i,id,name] of [[4,'rodRa','Rod surface roughness'],[5,'tubeRa1','Tube surface roughness 1'],[5,'tubeRa2','Tube surface roughness 2']]){
+  const ra=plain(id),own=limitFor(i===4?'rodRa':'tubeRa');if(ra===null)continue;
+  tip(ra>0&&ra<.05,i,false,name+' is '+shown(ra)+' µm, which is smoother than seals usually need. Check that the gauge is set to µm, not micro-inches.');
+  tip(own===null&&ra>.4,i,false,name+' is '+shown(ra)+' µm. Seal makers commonly suggest 0.4 µm or less. Check the gauge units and the seal specification.');
+ }
+ const bulged=x=>/\b(bulg|balloon)/i.test(x);
+ tip(found('tubeNote',bulged),5,[11].some(k=>Object.hasOwn(d.parts??{},k))||/\b(re-?tube|replac|new (tube|barrel))/i.test(all),'A bulged tube is recorded. Honing does not fix a bulge. Consider a new tube.');
+ tip(found('tubeNote',x=>/\b(scor|pit(s|t|\b)|corro|rust)/i.test(x)&&!/\b(eye|bush|bearing|thread)/i.test(x)),5,/\b(hon(e|ed|ing)|re-?tube|replac|new (tube|barrel))\b/i.test(all)||Object.hasOwn(d.parts??{},11),'Bore damage is recorded. After honing, measure the bore again. Standard seals usually allow up to about 0.010 in (0.25 mm) over the original size.');
+ tip(found('tearNote',x=>/\b(stuck|seized|frozen|(won.?t|will not|would not) (move|come|budge))/i.test(x)&&/\b(gland|head|rod|piston)\b/i.test(x)),3,/\b(hydraulic|hand pump|oil pressure)/i.test(v.tearNote??''),'Do not push a stuck gland or rod out with shop air, and do not heat the tube. Follow the approved removal procedure.');
+ follow(found('tearNote',x=>/\b(contamina|dirty|metal|shaving|debris|water|milky)/i.test(x)),3,10,/\b(flush|filter|clean the system|system clean|contamina|oil sample)/i.test(v.findings??''),'Contamination was found during teardown. Consider asking the customer to flush the system and check the filters before refitting.');
+ tip(/\b(drift|creep|settl|sink|won.?t hold)/i.test(v.symptom??''),10,/\bvalve/i.test(v.findings??''),'Drift is not always the piston seal. Consider asking the customer to check the holding and control valves too.');
+ follow(damageMarks(d).some(([i,,m])=>i===4&&m.some(x=>x.type==='Crack')),4,10,/\bmag|\bparticle|\bmpi\b/i.test([v.findings,v.ndtThread,v.ndtRod].join(' ')),'A crack is marked on the rod. Dye can miss a crack that is full of oil, so consider a magnetic particle check to find its full length.');
  if(v.symptom&&/\bleak/i.test(v.symptom)&&!v.headNote?.trim())hint(6,'Reported leakage has no head/gland observation yet.');
  if(priorMatches(v))hint(0,'Review the documented prior watch points. The historical result is not a current finding.');
  return out;
@@ -1423,7 +1439,9 @@ function act(a){
  else if(cmd==='shopClearParts'&&shopTest()&&locked()&&shopRow(data.values.job)?.stage==='parts'){if(!shopStage('ready'))banner='Could not clear the parts hold locally.'}
  else if(cmd==='shopReturn'&&shopTest()&&locked()){if(assemblyDraftOpen()||pendingFor(data.localID+':')||shopMissingReports().length)banner='Finish saving submitted reports or pause assembly before switching jobs.';else if(!exitLocalShop())banner='Could not return to the queue. The current job is still open.';}
  else if(cmd==='markup'){openMarkup(arg);return}
- else if(cmd==='seal'){const [id,n]=arg.split('~');pickSeal(id,+n)}
+ else if(cmd==='seal'){const [id,n]=arg.split('~');pickSeal(id,+n);
+  // Only the list and its reminders are redrawn, so photos and anything being typed are left alone.
+  const box=document.querySelector('.seals');if(box){save();box.outerHTML=sealsView();refreshChecks();document.querySelector('[data-act="'+a+'"]')?.focus({preventScroll:true});return}}
  else if(cmd==='addWatch'){
   const get=id=>String($(id)?.value??'').trim(),text=get('watch-text').slice(0,200);
   if(!text)banner='Write what to watch for first.';

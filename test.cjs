@@ -442,7 +442,7 @@ bentIn:checks({rodUnit:'in',runout:'0.015',pistonNote:'Wear on one side.'}),
   bore:checks({tubeNote:'Scored along bore.'}),
   piston:checks({pistonNote:'Scoring on OD.'}),
   dirt:checks({tearNote:'Metal shavings in oil.'}),
-  linksDone:checks({tubeNote:'Bore scored.',pistonNote:'Wear rings scored.',tearNote:'Metal in oil.',headNote:'Bushing worn.',rodNote:'Chrome clean. Not bent.'}),
+  linksDone:checks({tubeNote:'Bore scored.',pistonNote:'Wear rings scored.',tearNote:'Metal in oil.',headNote:'Bushing worn.',rodNote:'Chrome clean. Not bent.',findings:'Hone bore. Flush system.'}),
   linksNone:checks({tubeNote:'No scoring in bore.',pistonNote:'Not scored.',tearNote:'No debris.',rodNote:'Threads scored.'}),
   crack:checks({ndtRod:'Crack at toe of weld',ndtHead:'No reportable indications recorded',findings:'Reseal.'})
  };
@@ -479,7 +479,8 @@ assert.deepEqual(helper.chromeDone,[]);assert.deepEqual(helper.chromeNone,[]);
 assert.equal(helper.bent.length,2);assert.match(helper.bent.join(),/gland bushing.*piston/);assert.match(helper.bentIn.join('|'),/Runout is 0.015 in\. .*bent rod\.\|The rod looks bent. Inspect the gland bushing/);
 assert.equal(helper.bentMm.length,1);assert.match(helper.bentMm[0],/0.381 mm/);assert.deepEqual(helper.straight,[]);
 assert.match(helper.bushing.join(),/Inspect the rod chrome/);assert.match(helper.bore.join(),/wear rings/);assert.match(helper.piston.join(),/Inspect the tube bore/);assert.match(helper.dirt.join(),/Contamination was found/);
-for(const x of [helper.bushing,helper.bore,helper.piston,helper.dirt])assert.equal(x.length,1);
+for(const x of [helper.bushing,helper.piston])assert.equal(x.length,1);
+assert.equal(helper.bore.length,2);assert.match(helper.bore[1],/After honing/);assert.equal(helper.dirt.length,2);assert.match(helper.dirt[1],/flush the system/);
 assert.deepEqual(helper.linksDone,[]);assert.deepEqual(helper.linksNone,[]);
 assert.equal(helper.crack.length,1);assert.match(helper.crack[0],/Rod-eye weld has an NDT result/);
 assert.match(helper.limit.join(),/out of round by 0.1 mm. Your limit is 0.05 mm/);assert.match(helper.limitInch.join(),/out of round by 0.003 in. Your limit is 0.002 in/);
@@ -620,13 +621,31 @@ const seals=JSON.parse(run(`(()=>{const keep=data,out={};data=blank();data.sampl
  pickSeal('sealRod',0);pickSeal('sealRod',1);pickSeal('sealRod',5);out.rod=data.values.sealRod;
  pickSeal('sealPiston',2);out.same=missing(3).length===need;
  const seen=()=>shopChecks().filter(c=>c.from===3);out.checks=seen().map(c=>c.i+c.text);out.entry=seen().some(c=>c.entry);
- out.report=styledDisassembly({rev:1,reason:'',record:data});out.legacyHas=disassemblyHTML({rev:1,record:data}).includes('Worn on one side');
+ out.report=styledDisassembly({rev:1,reason:'',record:data});out.legacyHas=disassemblyHTML({rev:1,record:data}).includes('Worn or squeezed on one side');
  Object.assign(data.values,{runout:'0',headNote:'Bushing worn.',tubeNote:'Bore not bulged.',findings:'Oil ran hot.'});out.done=seen().length;
  pickSeal('sealRod',0);out.normal=data.values.sealRod;pickSeal('sealRod',0);out.cleared='sealRod' in data.values;
+ const texts=(values)=>{data={...blank(),values};return shopChecks().filter(c=>c.from===3).map(c=>c.i)};
+ out.stay=[texts({sealRod:'Swollen or soft',findings:'Rod seal leaking oil.'}),texts({sealRod:'Scratched or grooved',rodNote:'Threads scored.'}),texts({sealRod:'Rolled or twisted'}),texts({sealPiston:'Rolled or twisted'})];
+ out.bent=texts({sealRod:'Worn or squeezed on one side',sealPiston:'Worn or squeezed on one side',rodUnit:'in',runout:'0.02'});out.told=texts({sealRod:'Swollen or soft',findings:'Wrong oil used.'});data=blank();data.sampleData=true;
  pickSeal('sealPiston',2);out.back=(()=>{data.values={};return disassemblyHTML({rev:1,record:data})===legacy})();
  pickSeal('job',1);pickSeal('sealRod',99);data.values.sealRod='<b>x</b>; Cut or nicked';out.odd=sealFacts(data.values);data=keep;return JSON.stringify(out)})()`));
-assert.equal(seals.rod,'Worn on one side; Hard or dark all over');assert.equal(seals.same,true);assert.equal(seals.view.match(/data-act="seal:/g).length,16);
+assert.equal(seals.rod,'Worn or squeezed on one side; Hard or dark all over');assert.equal(seals.same,true);assert.equal(seals.view.match(/data-act="seal:/g).length,18);
 assert.deepEqual(seals.checks.map(x=>parseInt(x)),[4,6,5,10]);assert.equal(seals.entry,false);assert.equal(seals.done,0);
-assert.match(seals.report,/Rod seal, as removed<\/small><b>Worn on one side; Hard or dark all over/);assert.doesNotMatch(seals.report,/side loading|too much clearance|ran too hot|can mean/);
+assert.match(seals.report,/Rod seal, as removed<\/small><b>Worn or squeezed on one side; Hard or dark all over/);assert.doesNotMatch(seals.report,/side loading|too much clearance|ran too hot|can mean/);
+assert.deepEqual(seals.stay,[[10],[4],[6],[7]]);assert.deepEqual(seals.bent,[]);assert.deepEqual(seals.told,[]);
 assert.equal(seals.legacyHas,true);assert.equal(seals.back,true);assert.equal(seals.normal,'Normal wear');assert.equal(seals.cleared,false);assert.equal(seals.odd.length,1);assert.equal(seals.odd[0].value,'Cut or nicked');
 console.log('PASS: old seals are optional, remind the technician what to check, and show the customer only what was seen.');
+
+/* Repair guidance: reminders only, cleared once dealt with, quiet on a healthy cylinder, and never in a report. */
+const guide=JSON.parse(run(`(()=>{const keep=[data,limits];limits={};const c=(values,parts={},more={})=>{data={...blank(),values,parts,...more};return shopChecks().map(x=>x.text).join('|')};
+ const out={smooth:c({rodRa:'0.02'}),rough:c({tubeRa1:'0.9'}),fine:c({rodRa:'0.2',tubeRa1:'0.05',tubeRa2:'0.4',tubeNote:'No scoring in bore. Not bulged.',tearNote:'Gland not stuck. No contamination.',symptom:'Slow.',rodNote:'Chrome good.'}),
+ bulge:c({tubeNote:'Tube is bulged near port.'}),bulgeDone:c({tubeNote:'Tube is bulged.'},{11:'1'}),bore:c({tubeNote:'Bore pitted.'}),eye:c({tubeNote:'Eye bushing scored.'}),bored:c({tubeNote:'Bore pitted, needs honing.'}),
+ stuck:c({tearNote:'Gland seized in tube.'}),dirty:c({tearNote:'Oil was contaminated.'}),dirtyDone:c({tearNote:'Oil was contaminated.',findings:'Flush system.'}),drift:c({symptom:'Boom drifts down.'}),driftDone:c({symptom:'Boom drifts down.',findings:'Check holding valve.'}),
+ crack:c({},{},{photoMarks:{'4-0':{marks:[{tool:'damage',type:'Crack'}]}}})};
+ data={...blank(),values:{rodRa:'0.02',tubeNote:'Bulged.',tearNote:'Gland seized. Oil contaminated.',symptom:'Drifts.'}};data.sampleData=true;out.report=styledDisassembly({rev:1,reason:'',record:data});
+ limits={rodRa:'0.6'};out.own=c({rodRa:'0.5'});[data,limits]=keep;return JSON.stringify(out)})()`));
+assert.match(guide.smooth,/micro-inches/);assert.match(guide.rough,/0\.4 µm or less/);assert.equal(guide.fine,'');assert.equal(guide.own,'');
+assert.match(guide.bulge,/does not fix a bulge/);assert.doesNotMatch(guide.bulgeDone,/bulge\./);assert.match(guide.bore,/0\.010 in/);assert.doesNotMatch(guide.eye+guide.bored,/0\.010 in/);
+assert.match(guide.stuck,/shop air/);assert.match(guide.dirty,/flush the system/);assert.doesNotMatch(guide.dirtyDone,/flush the system/);assert.match(guide.drift,/valves/);assert.equal(guide.driftDone,'');assert.match(guide.crack,/magnetic particle/);
+assert.doesNotMatch(guide.report,/micro-inches|does not fix|shop air|flush the system|control valves/);
+console.log('PASS: repair guidance reminds the technician, clears when dealt with, and stays out of reports.');
