@@ -6,7 +6,7 @@ const ctx=vm.createContext({document:doc,localStorage:{getItem:k=>disk[k],setIte
 vm.runInContext(html.match(/<script>([\s\S]+)<\/script>/)[1],ctx);
 const run=(s)=>vm.runInContext(s,ctx);
 run("act('sampleAll')");
-assert.equal(run('allIssues().length'),3);assert.match(nodes.main.innerHTML,/3 required/);
+assert.equal(run('allIssues().length'),3);assert.match(nodes.main.innerHTML,/3 things left/);
 run("act('submit')");assert.equal(run('data.revisions.length'),0);
 run("act('fix:0')");assert.equal(run('index'),4);assert.match(nodes.main.innerHTML,/NDT results[\s\S]*Rod thread-end result[\s\S]*Rod-eye weld result[\s\S]*Rod-eye weld #2 \(NDT\)/);
 run("act('go:8')");assert.doesNotMatch(nodes.main.innerHTML,/weld|NDT results/);
@@ -587,7 +587,7 @@ const flags=JSON.parse(run(`(()=>{
  out.asmReport=styledAssembly({sourceRev:1,identity:job,parts:[],entry:{values:av,parts:{},notes:{},photoImages:{}},sampleData:true,outcome:'Meets recorded QC criteria'});
  out.answers=styledDisassembly({rev:1,reason:'',record:{...blank(),values:{...job,plugs:'No'}}});
  data=keep.data;limits=keep.limits;return JSON.stringify(out)})()`));
-for(const x of [/Chrome not damaged”, but scoring is marked on a photo, a photo note says “Recommend rechrome” and Rod rechrome is selected/,/threads need to be repaired”, but the NDT result for the rod thread end is “Threads are ok”/,/^Eye bore X, Eye bore Y, Bearing ID X and Bearing ID Y are recorded as 0\.$/,/Extended minus retracted is 7 in, but the stroke is 20 in/,/“Damaged threads”, but the piston note does not mention the threads/,/Rod outside diameter .* not smaller/,/Piston .* not smaller/])assert.ok(flags.real.some(t=>x.test(t)),String(x));
+for(const x of [/Chrome not damaged”, but scoring is marked on a photo, a photo note says “Recommend rechrome” and Rod rechrome is selected/,/threads need to be repaired”, but the NDT result for the rod thread end is “Threads are ok”/,/^Eye bore X, Eye bore Y, Bearing ID X and Bearing ID Y are recorded as 0\. If you couldn’t measure, tap Can’t measure instead\.$/,/Extended minus retracted is 7 in, but the stroke is 20 in/,/“Damaged threads”, but the piston note does not mention the threads/,/Rod outside diameter .* not smaller/,/Piston .* not smaller/])assert.ok(flags.real.some(t=>x.test(t)),String(x));
 // The customer sees the entries, never the app's opinion of them. An answer of No is a finding, so it stays.
 for(const text of [flags.report,flags.asmReport]){assert.doesNotMatch(text,/Items to look at|does not mention|not smaller than|recorded as 0|but the|The rod note says|% below|same person/)}
 assert.match(flags.answers,/Items to look at/);assert.match(flags.answers,/Ports plugged as received\?/);assert.doesNotMatch(flags.answers,/The shop treats|stroke is/);
@@ -649,3 +649,35 @@ assert.match(guide.bulge,/does not fix a bulge/);assert.doesNotMatch(guide.bulge
 assert.match(guide.stuck,/shop air/);assert.match(guide.dirty,/flush the system/);assert.doesNotMatch(guide.dirtyDone,/flush the system/);assert.match(guide.drift,/valves/);assert.equal(guide.driftDone,'');assert.match(guide.crack,/magnetic particle/);
 assert.doesNotMatch(guide.report,/micro-inches|does not fix|shop air|flush the system|control valves/);
 console.log('PASS: repair guidance reminds the technician, clears when dealt with, and stays out of reports.');
+
+/* Easier answers: one tap for common ones, the unit asked once, and an honest way to say a size could not be measured. */
+const easy=JSON.parse(run(`(()=>{const keep=[data,index,view,review],out={};data=blank();data.sampleData=true;view='form';review=false;index=4;
+ const left=()=>missing(4).length,start=left();answer('pick','rodUnit~1');out.units=UNITS.map(u=>data.values[u]);
+ data.values.tubeUnit='mm';answer('pick','rodUnit~0');out.kept=[data.values.rodUnit,data.values.tubeUnit,data.values.critUnit];answer('pick','rodUnit~1');
+ out.unitLeft=start-left();answer('measure','rodX');answer('measure','rodY');answer('measure','rodBX');data.values.rodBY='1.5';answer('measure','runout');out.skipped=start-left();
+ out.view=input(steps[4][2].find(f=>f.id==='rodX'));out.yes=input(steps[4][2].find(f=>f.id==='rodGrease'));
+ answer('quick','ndtThread~0');answer('quick','rodNote~0');answer('quick','rodNote~9');answer('pick','rodGrease~7');answer('measure','rodNote');answer('pick','runout~0');out.v={...data.values};
+ out.checks=shopChecks().map(c=>c.text).filter(x=>/NaN|recorded as 0|Runout/.test(x));out.report=styledDisassembly({rev:1,reason:'',record:data});
+ answer('measure','runout');out.undone='runout' in data.values;data=blank();out.groups=reviewGaps(allIssues());out.total=allIssues().length;
+ [data,index,view,review]=keep;return JSON.stringify(out)})()`));
+assert.deepEqual(easy.units,['in','in','in','in','in']);assert.deepEqual(easy.kept,['mm','mm','in']);assert.equal(easy.unitLeft,1);assert.equal(easy.skipped,6);assert.equal(easy.undone,false);
+assert.match(easy.view,/Not measured/);assert.doesNotMatch(easy.view,/<input/);assert.equal(easy.yes.match(/<button/g).length,2);
+assert.equal(easy.v.ndtThread,'No indications found');assert.equal(easy.v.rodNote,'No damage seen.');assert.equal('rodGrease' in easy.v,false);assert.equal(easy.v.runout,'Not measured');
+assert.deepEqual(easy.checks,[]);assert.match(easy.report,/Rod-eye bore, X \/ Y<\/small><b>Not measured<\/b>/);assert.match(easy.report,/Bearing ID, X \/ Y<\/small><b>Not measured \/ 1\.5 in/);assert.match(easy.report,/Runout<\/small><b>Not measured<\/b>/);
+assert.ok(easy.total>70&&easy.groups.match(/data-act="gaps:/g).length===11);
+console.log('PASS: units are asked once, a size can be marked not measured, and the review list is grouped by section.');
+
+/* Assembly answers are taps too. The saved words stay the same, and one torque unit fills the other only when it is empty. */
+const taps=JSON.parse(run(`(()=>{const keep=[data,view,assemblyStep],out={};data=blank();data.revisions=[{rev:1,reason:'',record:blank()}];view='assembly';data.assembly={sourceRev:1,values:{},parts:{},notes:{}};
+ assemblyStep=2;asmAnswer('as','glandUnit~1');out.both=[data.assembly.values.glandUnit,data.assembly.values.pistonUnit];asmAnswer('as','pistonUnit~0');out.own=[data.assembly.values.glandUnit,data.assembly.values.pistonUnit];
+ asmAnswer('as','torqueRef~0');asmAnswer('as','holdResult~0');asmAnswer('as','glandUnit~9');out.values=Object.keys(data.assembly.values);out.html=asmField(asmFields[2].find(f=>f[0]==='glandUnit'));
+ [data,view,assemblyStep]=keep;return JSON.stringify(out)})()`));
+assert.deepEqual(taps.both,['lb-ft','lb-ft']);assert.deepEqual(taps.own,['lb-ft','N·m']);assert.deepEqual(taps.values,['glandUnit','pistonUnit']);assert.equal(taps.html.match(/<button/g).length,3);assert.match(taps.html,/aria-pressed="true" >lb-ft/);
+console.log('PASS: assembly answers are single taps with the same saved words.');
+
+/* Close is good enough: ordinary measuring differences stay quiet, real mismatches and the bent-rod rule do not. */
+const close=JSON.parse(run(`(()=>{const keep=[data,limits];limits={};const c=v=>{data={...blank(),values:{rodUnit:'in',tubeUnit:'in',headUnit:'in',pistonUnit:'in',critUnit:'in',...v}};return shopChecks().map(x=>x.text).join('|')};
+ const out={near:c({rodOD:'2.998',headX:'3',headY:'3.004',tubeX:'5',tubeY:'5.03',pistonX:'4.995',pistonY:'4.99',stroke:'10',retracted:'20',extended:'30.12',runout:'0.014',chromeL:'30.1',rodOAL:'30'}),
+ thou:c({rodOD:'3.002',headX:'3',headY:'3'}),fit:c({rodOD:'3.006',headX:'3',headY:'3'}),xy:c({tubeX:'5',tubeY:'5.2'}),len:c({stroke:'10',retracted:'20',extended:'30.2'}),bent:c({runout:'0.015'})};[data,limits]=keep;return JSON.stringify(out)})()`));
+assert.equal(close.near,'');assert.match(close.thou,/within a few thou/);assert.match(close.fit,/not smaller/);assert.doesNotMatch(close.fit,/few thou/);assert.match(close.xy,/apart/);assert.match(close.len,/but the stroke/);assert.match(close.bent,/bent rod/);
+console.log('PASS: small measuring differences are allowed for, and real mismatches still show.');
