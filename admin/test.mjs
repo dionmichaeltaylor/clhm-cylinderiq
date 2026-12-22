@@ -95,6 +95,22 @@ mailProblem='unreachable';await dion('sender/save',{...box,untested:true});asser
  await assert.rejects(sendMail({...a,password:'wrong'},m,open),{code:'refused'});await assert.rejects(sendMail(a,m,async()=>{throw Error('down')}),{code:'unreachable'});
  await assert.rejects(sendMail(a,m,async()=>({readable:new ReadableStream(),writable:new WritableStream(),close(){}}),{wait:50}),{code:'unreachable'});server.close()}
 
+/* Machines: only signed-in admins change them, units match however they are typed, and iPads get the list once per change. */
+{const app=(have)=>client()('app/check',{build:'70',...(have!==undefined&&{machines:have})},{bearer:pad.token}),M=()=>dion('machines/list');
+ assert.equal((await client()('machines/list',{},{ok:false})).status,401);assert.equal((await client()('machines/save',{customer:'A',unit:'1'},{ok:false})).status,401);
+ assert.equal((await app()).machines,undefined,'an older build gets no list');assert.deepEqual((await app('')).machines,{version:'0',list:[]});assert.equal((await app('0')).machines,undefined);
+ const {id}=await rayC('machines/save',{customer:' North  Pit ',unit:'EX-07',make:'Cat',model:'395',serial:'00123',notes:'Long\nstick',extra:[{name:'Bucket seal kit',text:'KIT-1'},{name:'',text:'x'}]});
+ let list=(await M()).machines;assert.deepEqual(list,[{customer:'North Pit',unit:'EX-07',make:'Cat',model:'395',serial:'00123',notes:'Long stick',extra:[{name:'Bucket seal kit',text:'KIT-1'}],id,version:1}]);
+ for(const bad of [{customer:'',unit:'1'},{customer:'A',unit:' - '},{customer:'A',unit:'1',extra:'x'}])assert.equal((await dion('machines/save',bad,{ok:false})).status,400);
+ assert.equal((await dion('machines/save',{customer:'NORTH PIT',unit:'ex 07'},{ok:false})).status,409);await dion('machines/save',{customer:'South Pit',unit:'EX07',model:'=1+1'});
+ const got=await app('0');assert.equal(got.machines.list.length,2);assert.equal(got.machines.list[0].id,undefined);assert.equal(got.machines.list[1].model,'1+1','never a formula');assert.equal((await app(got.machines.version)).machines,undefined);
+ assert.equal((await dion('machines/save',{id,version:9,model:'x'},{ok:false})).status,409);await dion('machines/save',{id,version:1,model:'395F'});assert.equal((await M()).machines[0].serial,'00123');
+ assert.deepEqual(await dion('machines/import',{rows:[{customer:'north pit',unit:'EX07',serial:'',year:2020,extra:[{name:'Rod',text:'150 mm'}]},{customer:'North Pit',unit:'8',model:'D8T'},{customer:'South Pit',unit:'EX07',model:'1+1'}]}),{added:1,changed:1,same:1});
+ list=(await M()).machines;const one=list.find(m=>m.id===id);assert.equal(one.serial,'00123','a blank cell keeps what is saved');assert.equal(one.year,'2020');assert.equal(one.extra.length,2);assert.equal(one.customer+one.unit,'North PitEX-07','the spelling on the list stays');
+ {const x=await dion('machines/save',{customer:'NORTH pit',unit:'77'});assert.equal((await M()).machines.find(m=>m.id===x.id).customer,'North Pit');await dion('machines/remove',{ids:[x.id]})}
+ const before=(await M()).version;assert.equal((await dion('machines/import',{rows:[{customer:'North Pit',unit:'9'},{customer:'',unit:'1'}]},{ok:false})).status,400);assert.equal((await M()).version,before);assert.equal((await M()).machines.length,3,'a bad list adds nothing');
+ assert.equal((await dion('machines/remove',{ids:['no']},{ok:false})).status,404);assert.deepEqual(await dion('machines/remove',{ids:list.map(m=>m.id)}),{removed:3});assert.deepEqual((await app(before)).machines.list,[])}
+
 /* Losing a role or being turned off ends the admin session at once. */
 await dion('people/update',{id:ray,role:'technician'});assert.equal((await rayC('all',{},{ok:false})).status,401);assert.equal((await signin(client(),k2,{},false)).status,401);
 await dion('devices/set',{id:d.id,state:'released'});assert.equal(await check(),'released');assert.equal((await dion('devices/set',{id:d.id,state:'on'},{ok:false})).status,400);

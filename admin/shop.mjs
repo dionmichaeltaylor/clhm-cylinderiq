@@ -1,5 +1,5 @@
 // People, iPads and shop settings for Carol Lake Inspects.
-// This holds no jobs, photos or reports. `db` is synchronous SQL: all(query, ...values) and tx(fn).
+// Customer machines are kept here too, so a tech can fill in a job from a unit number. This holds no jobs, photos or reports. `db` is synchronous SQL: all(query, ...values) and tx(fn).
 const enc=new TextEncoder(),dec=new TextDecoder();
 const MIN=60_000,HOUR=60*MIN,DAY=24*HOUR;
 export const ROLES={technician:'Technician',admin:'Admin',owner:'Owner'};
@@ -44,6 +44,8 @@ const SCHEMA=[
  `CREATE TABLE IF NOT EXISTS devices(id TEXT PRIMARY KEY,person TEXT NOT NULL,hash TEXT NOT NULL UNIQUE,name TEXT NOT NULL,build TEXT NOT NULL,state TEXT NOT NULL,created INTEGER NOT NULL,seen INTEGER NOT NULL)`,
  `CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL,version INTEGER NOT NULL)`,
  `CREATE TABLE IF NOT EXISTS tries(key TEXT PRIMARY KEY,count INTEGER NOT NULL,until INTEGER NOT NULL)`,
+ `CREATE TABLE IF NOT EXISTS machines(id TEXT PRIMARY KEY,key TEXT NOT NULL UNIQUE,customer TEXT NOT NULL,unit TEXT NOT NULL,data TEXT NOT NULL,version INTEGER NOT NULL)`,
+ `CREATE TABLE IF NOT EXISTS machinelist(id INTEGER PRIMARY KEY CHECK(id=1),version TEXT NOT NULL)`,
  `CREATE TABLE IF NOT EXISTS log(id INTEGER PRIMARY KEY AUTOINCREMENT,at INTEGER NOT NULL,who TEXT NOT NULL,what TEXT NOT NULL)`
 ];
 
@@ -65,6 +67,21 @@ const SETTINGS={
  },
  offlineDays(v){const n=Number(v);need(Number.isInteger(n)&&n>=1&&n<=30,400,'Choose from 1 to 30 days.');return n}
 };
+/* Customer machines. A customer's unit number names one machine, however the dashes and spaces are typed. */
+export const MACHINE_FIELDS={customer:60,unit:40,alt:40,make:40,model:60,serial:60,year:10,type:80,place:60,notes:500};
+const MACHINES=10_000,plainKey=x=>x.normalize('NFD').replace(/[^\p{L}\p{N}]/gu,'').toUpperCase();
+// A cell that starts with = + or @ would run as a formula when the list is opened in Excel.
+const cell=(v,n)=>['string','number'].includes(typeof v)?short(String(v).normalize('NFC').replace(/\s+/g,' '),n).replace(/^[=+@\s]+/,''):'';
+function readMachine(b,old){
+ need(b&&typeof b==='object',400,'Check that machine.');const m={};
+ for(const [k,n] of Object.entries(MACHINE_FIELDS)){const v=b[k]===undefined?old?.[k]??'':cell(b[k],n);if(v)m[k]=v}
+ need(m.customer&&plainKey(m.customer),400,'Enter the customer.');need(m.unit&&plainKey(m.unit),400,'Enter the unit number.');
+ const extra=b.extra===undefined?old?.extra??[]:b.extra;need(Array.isArray(extra)&&extra.length<=30,400,'Use up to 30 extra details.');
+ const kept=new Map();for(const x of extra){const name=cell(x?.name,60),text=cell(x?.text,200);if(name&&text)kept.set(name.toLowerCase(),{name,text})}
+ if(kept.size)m.extra=[...kept.values()];
+ return m;
+}
+const machineKey=m=>plainKey(m.customer)+'|'+plainKey(m.unit);
 const SETTING_NAMES={recipients:'the report emails',limits:'the shop limits',watch:'the watch-for notes',offlineDays:'how long an iPad can stay offline'};
 
 /* One passkey check for both registering and signing in. The person must prove it is them with a fingerprint, face or PIN. */
@@ -107,6 +124,16 @@ export function createShop({db,setupCode='',now=Date.now,mail=null}){
   try{await mail(s,{to:s.address,subject:'Carol Lake Inspects sender test',text:'It works. Connected iPads will send reports from this address.'})}
   catch(e){const [status,message]=MAIL_PROBLEMS[e?.code]??MAIL_PROBLEMS.unreachable;throw fail(status,message,e?.code==='refused'?'refused':'untested')}
  }
+
+ /* The machine list goes to an iPad only when that iPad's copy is out of date. */
+ const listVersion=()=>one('SELECT version FROM machinelist WHERE id=1')?.version??'0';
+ const listChanged=()=>db.all('INSERT INTO machinelist VALUES(1,?) ON CONFLICT(id) DO UPDATE SET version=excluded.version',secret(9));
+ const machine=id=>{const row=one('SELECT * FROM machines WHERE id=?',String(id??''));return row&&{...row,data:JSON.parse(row.data)}};
+ const machines=()=>db.all('SELECT id,data,version FROM machines ORDER BY customer COLLATE NOCASE,unit COLLATE NOCASE');
+ const machineView=have=>{const version=listVersion();return typeof have!=='string'||have===version?{}:{machines:{version,list:machines().map(r=>JSON.parse(r.data))}}};
+ // "north pit" and "North Pit" are one customer. The spelling already on the list is kept.
+ const spellings=()=>new Map(db.all('SELECT DISTINCT customer FROM machines').map(r=>[plainKey(r.customer),r.customer]));
+ const machineSaved=(id,key,m,version)=>db.all('INSERT INTO machines VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET key=excluded.key,customer=excluded.customer,unit=excluded.unit,data=excluded.data,version=excluded.version',id,key,m.customer,m.unit,JSON.stringify(m),version);
 
  async function session(p){const token=secret(),h=await hash(token);sweep();db.all('INSERT INTO sessions VALUES(?,?,?)',h,p.id,now()+12*HOUR);return token}
  async function who(token){
@@ -182,14 +209,14 @@ export function createShop({db,setupCode='',now=Date.now,mail=null}){
     const row=db.all("DELETE FROM invites WHERE hash=? AND kind='device' AND expires>? RETURNING *",h,now())[0],p=row&&person(row.person);
     need(p?.active,403,'That code has been used or has expired. Ask for a new one.');
     db.all("INSERT INTO devices VALUES(?,?,?,?,?,'on',?,?)",id,p.id,th,short(b.device)||'iPad',short(b.build,20),now(),now());
-    note(p.name,'connected '+(short(b.device)||'iPad'));return {token,...appView(p)};
+    note(p.name,'connected '+(short(b.device)||'iPad'));return {token,...appView(p),...machineView(b.machines)};
    });
   },
   async 'app/check'(b,{bearer}){
    const d=await device(bearer),p=d&&person(d.person);
    if(d?.state==='released')return {state:'released'};
    if(!d||d.state!=='on'||!p?.active)return {state:'off'};
-   db.all('UPDATE devices SET seen=?,build=? WHERE id=?',now(),short(b.build,20),d.id);return appView(p);
+   db.all('UPDATE devices SET seen=?,build=? WHERE id=?',now(),short(b.build,20),d.id);return {...appView(p),...machineView(b.machines)};
   },
 
  };
@@ -251,6 +278,45 @@ export function createShop({db,setupCode='',now=Date.now,mail=null}){
     db.all('INSERT INTO settings VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,version=excluded.version',key,JSON.stringify(value),old+1);note(me.name,'changed '+SETTING_NAMES[key]);return {saved:true};
    });
   },
+  async 'machines/list'(){return {version:listVersion(),machines:machines().map(r=>({...JSON.parse(r.data),id:r.id,version:r.version}))}},
+  async 'machines/save'(me,b){
+   return db.tx(()=>{
+    const old=b.id===undefined?null:machine(b.id);need(b.id===undefined||old,404,'That machine is no longer on the list. Refresh the page.');
+    need(!old||Number(b.version)===old.version,409,'Someone else changed this machine while you had it open. Refresh the page and try again.');
+    const m=readMachine(b,old?.data);if(!old||plainKey(old.customer)!==plainKey(m.customer))m.customer=spellings().get(plainKey(m.customer))??m.customer;const key=machineKey(m),twin=one('SELECT id FROM machines WHERE key=?',key);
+    need(!twin||twin.id===old?.id,409,m.customer+' already has a unit '+m.unit+'. Edit that one instead.');
+    need(old||one('SELECT COUNT(*) AS n FROM machines').n<MACHINES,409,'The machine list is full.');
+    const id=old?.id??secret(9);machineSaved(id,key,m,(old?.version??0)+1);listChanged();
+    note(me.name,(old?'changed ':'added ')+m.customer+' unit '+m.unit);return {id};
+   });
+  },
+  async 'machines/remove'(me,b){
+   need(Array.isArray(b.ids)&&b.ids.length&&b.ids.length<=MACHINES,400,'Choose what to remove.');
+   return db.tx(()=>{
+    const gone=b.ids.map(id=>db.all('DELETE FROM machines WHERE id=? RETURNING customer,unit',String(id))[0]).filter(Boolean);
+    need(gone.length,404,'That machine is already gone.');listChanged();
+    note(me.name,'removed '+(gone.length===1?gone[0].customer+' unit '+gone[0].unit:gone.length+' machines from the list'));return {removed:gone.length};
+   });
+  },
+  /* A spreadsheet adds and updates. A blank cell never wipes out what is already saved, and nothing is removed. */
+  async 'machines/import'(me,b){
+   need(Array.isArray(b.rows)&&b.rows.length&&b.rows.length<=MACHINES,400,'There is nothing to add in that list.');
+   return db.tx(()=>{
+    let added=0,changed=0,same=0;const known=spellings();
+    for(const row of b.rows){
+     const given=Object.fromEntries(Object.entries(row??{}).filter(([k,v])=>k==='extra'||cell(v,500)));
+     const found=one('SELECT id FROM machines WHERE key=?',machineKey(readMachine(given))),old=found&&machine(found.id);
+     if(old&&Array.isArray(given.extra))given.extra=[...(old.data.extra??[]),...given.extra];
+     if(old){given.customer=old.customer;given.unit=old.unit}
+     const m=readMachine(given,old?.data),spelled=known.get(plainKey(m.customer));if(spelled)m.customer=spelled;else known.set(plainKey(m.customer),m.customer);
+     if(old&&JSON.stringify(m)===JSON.stringify(old.data)){same++;continue}
+     machineSaved(old?.id??secret(9),machineKey(m),m,(old?.version??0)+1);if(old)changed++;else added++;
+    }
+    need(one('SELECT COUNT(*) AS n FROM machines').n<=MACHINES,409,'The list can hold up to 10,000 machines.');
+    if(added||changed){listChanged();note(me.name,'imported machines: '+added+' added, '+changed+' changed')}
+    return {added,changed,same};
+   });
+  },
   /* Only owners look after the sender. It is saved after a test email works, unless the mail server could not be tested from here. */
   async 'sender/save'(me,b){
    need(me.role==='owner',403,'Only an owner can change the email sender.');
@@ -290,7 +356,7 @@ export function createShop({db,setupCode='',now=Date.now,mail=null}){
   try{
    need(request.method==='POST',405,'Not available.');need(/^application\/json\b/.test(request.headers.get('content-type')??''),415,'Not available.');
    const app=name.startsWith('app/');if(!app)need(request.headers.get('origin')===url.origin,403,'Open the admin site directly and try again.');
-   const text=await request.text();need(text.length<=200_000,413,'That is too much to save at once.');
+   const text=await request.text();need(text.length<=(name==='machines/import'?6_000_000:200_000),413,'That is too much to save at once.');
    let body;try{body=JSON.parse(text||'{}')}catch{throw fail(400,'That could not be read.')}need(body&&typeof body==='object'&&!Array.isArray(body),400,'That could not be read.');
    const token=new RegExp('(?:^|; )'+COOKIE+'=([\\w-]{20,80})').exec(request.headers.get('cookie')??'')?.[1],bearer=/^Bearer ([\w-]{20,80})$/.exec(request.headers.get('authorization')??'')?.[1];
    let result;

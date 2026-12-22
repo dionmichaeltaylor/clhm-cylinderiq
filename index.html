@@ -11,6 +11,7 @@ header{max-width:1420px;margin:auto;color:white;padding:22px 28px;display:flex;j
 .pair .first{grid-column-start:1}.fieldTop{display:flex;align-items:center;justify-content:space-between;gap:8px}.hint{color:#4a6269;font-size:.8rem;line-height:1.3}.cant{min-height:44px;margin:-13px 0;padding:0 4px;background:none;color:var(--accent);font-size:.78rem;font-weight:650;white-space:nowrap}
 .choice{display:flex;flex-wrap:wrap;gap:8px;outline-offset:4px}.choice button{flex:1;min-height:46px;border:1px solid #a4bcc0;background:#f7fbfb}.choice button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}.choice button:disabled{opacity:1}.choice button:disabled[aria-pressed=false]{display:none}
 .choice.skipped button[aria-pressed=true]{background:#e6ebec;border-color:#a4bcc0;color:#33484e}
+.machines,.machineIs{display:grid;gap:6px;margin-top:8px}#machine{border:0;margin:0;padding:0}#machine:empty{display:none}.machines{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}.machines>small{grid-column:1/-1}.machines button{display:block;width:100%;min-height:48px;text-align:left;padding:.55rem .8rem;background:#e1ebeb}.machines button span{display:block;font-weight:400;font-size:.88rem;overflow-wrap:anywhere}.machineIs{display:flex;flex-wrap:wrap;gap:4px 18px;background:#e6f4ef;border-radius:10px;padding:.65rem .8rem;font-size:.9rem;overflow-wrap:anywhere}
 .quick{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}.quick button{min-height:44px;padding:.4rem .75rem;font-size:.84rem;background:#e1ebeb}.quick button[aria-pressed=true]{background:var(--accent);color:#fff}
 .gap input,.gap textarea,.gap .choice button{border-color:#d08a3c;background:#fff6ea}.gap label:after{content:' · needed';color:#8a471c;font-weight:650}.left{margin:14px 0 0;text-align:right;color:#4a6269}
 .issues .group{display:grid;gap:2px}.issues .group span{font-weight:500;font-size:.84rem}
@@ -225,6 +226,47 @@ function input(f){
  return '<div class="field'+(/ X$/.test(f.label)?' first':'')+(isGap(id)?' gap':'')+'" data-field="'+f.id+'"><div class="fieldTop"><label'+(f.type==='select'||skipped?'':' for="'+id+'"')+'>'+esc(askFor(f))+'</label>'+tools+'</div>'+(hint?'<small class="hint">'+esc(hint)+'</small>':'')+ctl+
   (quick.length&&(f.type!=='textarea'||!String(raw??'').trim())?'<div class="quick">'+quick.map(([name,value],n)=>'<button type="button" data-act="quick:'+f.id+'~'+n+'" aria-pressed="'+(value===raw)+'">'+esc(name)+'</button>').join('')+'</div>':'')+(f.type==='textarea'?helperUI('d~'+f.id):'')+'</div>';
 }
+/* Machines from the shop's list. A tap fills in the job; nothing is filled in on its own, and every answer can still be changed. */
+let machines=[],lastFill={};
+const machineName=m=>[m.make,m.model].filter(Boolean).join(' ');
+const sameText=(a,b)=>!!plainText(a)&&plainText(a)===plainText(b);
+function findMachines(text){
+ const q=plainText(text),mine=data.values.customer,tail=/[a-z]/.test(q)?/\d{3,}$/.exec(q)?.[0]:'';if(!q)return [];
+ const rank=m=>{
+  const units=[m.unit,m.alt].map(plainText).filter(Boolean),serial=plainText(m.serial);
+  return units.includes(q)?0:q.length>1&&units.some(u=>u.startsWith(q))?1:q.length>2&&units.some(u=>u.includes(q))?2:q.length>3&&serial.endsWith(q)?3:tail&&units.some(u=>u.endsWith(tail))?4:9;
+ };
+ const all=machines.map((m,i)=>({m,i,r:rank(m),c:sameText(m.customer,mine)?0:1})).filter(x=>x.r<9),best=Math.min(...all.map(x=>x.r));
+ // Loose matches only help when nothing closer was found.
+ return all.filter(x=>x.r===best||(best<3&&x.r<3)).sort((a,b)=>a.r-b.r||a.c-b.c||a.i-b.i);
+}
+const machineHere=()=>{const v=data.values;return machines.find(m=>sameText(m.unit,v.unit)&&sameText(m.customer,v.customer))};
+function machineUI(){
+ if(locked()||!machines.length)return '';
+ const v=data.values,here=machineHere();
+ if(here&&(!here.serial||sameText(here.serial,v.serial))&&(!machineName(here)||sameText(machineName(here),v.brand))){
+  const facts=[['Type',here.type],['Year',here.year],['Location',here.place],...(here.extra??[]).map(x=>[x.name,x.text]),['Notes',here.notes]].filter(x=>x[1]);
+  return '<div class="machineIs" role="status"><b>✓ Matches the machine list</b>'+facts.map(([k,t])=>'<span><small>'+esc(k)+'</small> '+esc(t)+'</span>').join('')+(here.serial?'':'<span>No serial on the list. Take it from the machine plate if you can.</span>')+'</div>';
+ }
+ const list=findMachines(v.unit);if(!list.length)return plainText(v.unit).length>2?'<small class="hint">Not on the machine list. Fill in the rest by hand.</small>':'';
+ const exact=list.filter(x=>x.r===0);
+ return '<div class="machines"><small>'+(exact.length>1?'More than one machine has this number. Tap the right one.':'Tap your machine to fill in the rest.')+'</small>'+list.slice(0,5).map(({m,i})=>'<button type="button" data-act="machine:'+i+'"><b>'+esc(m.unit)+(m.alt?' <small>('+esc(m.alt)+')</small>':'')+'</b><span>'+esc([m.customer,machineName(m)||m.type,m.serial].filter(Boolean).join(' · '))+'</span></button>').join('')+(list.length>5?'<small>'+(list.length-5)+' more. Keep typing to narrow it down.</small>':'')+'</div>';
+}
+function pickMachine(n){
+ const m=machines[n];if(!m||locked()||view!=='form'||review||index!==0)return false;
+ const fill={customer:m.customer,unit:m.unit,serial:m.serial??'',brand:machineName(m)},v=data.values;
+ // A detail the list doesn't have is left as typed, unless it belongs to another machine.
+ for(const [k,t] of Object.entries(fill))if(t||sameText(lastFill[k],v[k])||(k==='serial'&&machines.some(x=>sameText(x.serial,v.serial))))v[k]=t;
+ lastFill=fill;
+ save();for(const k of Object.keys(fill))redrawField(k);
+ const box=$('machine');if(box)box.innerHTML=machineUI();
+ return true;
+}
+window.setShopMachines=next=>{
+ const text=(x,n)=>typeof x==='string'?x.slice(0,n):'';
+ machines=(Array.isArray(next?.list)?next.list:[]).slice(0,10000).filter(m=>text(m?.customer,60)&&text(m.unit,60)).map(m=>({...Object.fromEntries(['customer','unit','alt','make','model','serial','year','type','place','notes'].map(k=>[k,text(m[k],500)])),extra:(Array.isArray(m.extra)?m.extra:[]).slice(0,30).map(x=>({name:text(x?.name,60),text:text(x?.text,200)})).filter(x=>x.name&&x.text)}));
+ const box=$('machine');if(box)box.innerHTML=machineUI();
+};
 const leftHere=()=>{const n=missing(index).length;return locked()?'':n?'<b>'+n+'</b> '+(n===1?'thing':'things')+' left in this section':'✓ This section is done'};
 /* Redraws one answer, so photos and anything half typed elsewhere are left alone. */
 function redrawField(id){
@@ -897,7 +939,7 @@ function render(){
  const top='<div class="actions">'+(shopTest()?(locked()?btn('Return to queue','shopReturn','link'):data.editing?btn('Job queue','home','link')+btn('Cancel correction','cancelEdit','link'):btn('Park disassembly draft','shopPark','link')):btn('Job workspace','home','link')+(insideApp()?(locked()?btn('Start a different job','newJob','link'):btn('Discard draft','reset','link')):btn('Load sample inspection','sampleAll','link',locked()||data.revisions.length>0)+btn('Reset demo','reset','link')))+'</div>';
  if(!review){
  const s=steps[index];
- $('main').innerHTML=heading(esc(s[0]),esc(s[1]))+(banner?'<div class="notice" role="status">'+esc(banner)+'</div>':'')+'<div class="workspace stacked">'+(locked()?'':'<div id="watch">'+watchUI(index)+'</div>')+'<section class="card"><h2>'+(index===9?'Parts list':'Inspection details')+'</h2>'+(index===9?partsView():'<div class="pair">'+s[2].map(f=>(f.id===NDT[index]?.fields[0]?'<h3 class="wide">NDT results</h3>':'')+input(f)).join('')+(index===3?sealsView():'')+(index===10?extraFieldUI():'')+'</div>')+(locked()?'':'<div id="checks">'+checkNotes(checksHere())+'</div>')+'</section><section class="card"><div class="photoHead"><h2>Photos & video</h2>'+photoCount(sectionPhotos(index))+'</div><small>'+(sampleRecord(data)?'Practice job. Use practice photos only. ':'')+'Photos and notes appear in the report.</small>'+'<div class="gallery">'+evidence(index)+'</div></section><aside class="card" id="comparison">'+comparison(index)+'</aside></div>'+(index===0?previousJob():'')+historyFlags(index)+'<p class="left" id="left" role="status">'+leftHere()+'</p><div class="actions">'+btn('Back','back','link',index===0)+btn(index===10?'Review inspection':'Next section','next','primary')+'</div>'+top;return
+ $('main').innerHTML=heading(esc(s[0]),esc(s[1]))+(banner?'<div class="notice" role="status">'+esc(banner)+'</div>':'')+'<div class="workspace stacked">'+(locked()?'':'<div id="watch">'+watchUI(index)+'</div>')+'<section class="card"><h2>'+(index===9?'Parts list':'Inspection details')+'</h2>'+(index===9?partsView():'<div class="pair">'+s[2].map(f=>(f.id===NDT[index]?.fields[0]?'<h3 class="wide">NDT results</h3>':'')+input(f)+(f.id==='unit'?'<div id="machine" class="wide">'+machineUI()+'</div>':'')).join('')+(index===3?sealsView():'')+(index===10?extraFieldUI():'')+'</div>')+(locked()?'':'<div id="checks">'+checkNotes(checksHere())+'</div>')+'</section><section class="card"><div class="photoHead"><h2>Photos & video</h2>'+photoCount(sectionPhotos(index))+'</div><small>'+(sampleRecord(data)?'Practice job. Use practice photos only. ':'')+'Photos and notes appear in the report.</small>'+'<div class="gallery">'+evidence(index)+'</div></section><aside class="card" id="comparison">'+comparison(index)+'</aside></div>'+(index===0?previousJob():'')+historyFlags(index)+'<p class="left" id="left" role="status">'+leftHere()+'</p><div class="actions">'+btn('Back','back','link',index===0)+btn(index===10?'Review inspection':'Next section','next','primary')+'</div>'+top;return
  }
  let core=locked()?'<h2>Revision '+current.rev+' recorded</h2><p>Submitted. This revision is read-only.</p>'+(insideApp()?btn('Save PDF to Files','exportDis','primary')+' '+btn('Edit & resubmit','edit','link'):btn('Edit & resubmit','edit','primary')+' '+btn('Print disassembly report','print','link'))+(canShare()?btn('Share disassembly PDF','shareDis','link'):'')+assemblyHandoffUI()+scopeView(current):('<h2>'+(issues.length?issues.length+(issues.length===1?' thing':' things')+' left to fill in':'Ready to '+(data.editing?'resubmit':'submit'))+'</h2>'+(data.editing?'<label for="reason" class="label">What changed?</label><textarea id="reason" data-reason>'+esc(data.reason)+'</textarea>':'')+(issues.length?'<div class="issues">'+reviewGaps(issues)+'</div>':'<p>All required fields and evidence are present. Technician sign-off only. This is not a QC or release check.</p>'));
  $('main').innerHTML=heading('Review & submit',esc(data.values.customer||'Demo job')+' · E2 '+esc(data.values.job||'00000')+(data.editing?' · Corrected revision '+rev:''))+(banner?'<div class="notice" role="status">'+esc(banner)+'</div>':'')+'<div class="workspace"><section class="card">'+core+(!locked()?assistantCard(shopChecks()):'')+'</section><aside class="card">'+(shopTest()?shopReportQueue():'<h2>Report filing (simulated)</h2><p>Monday.com · matching job’s Files section</p><p>Internal email on submit: <b>Not connected</b></p>'+(locked()?'<p>Monday: <b>'+esc(current.monday)+'</b></p>'+(current.monday==='Needs job match'?'<p>The report is saved in this demo. Filing waits for a verified job match.</p>'+(isDemo(current.record.values)?btn('Simulate verified match & retry','retry','link'):''):''):'<label><input type="checkbox" id="hold" '+(hold?'checked':'')+'> Simulate a missing Monday match</label>'))+'<h2>Revision history</h2><ol class="history">'+data.revisions.map(x=>'<li><strong>Rev '+x.rev+'</strong> · '+(x===current?'Latest submitted':'Superseded')+'<br><small>'+esc(x.reason)+'</small></li>').join('')+'</ol></aside></div><div class="actions">'+btn('Back to inspection','go:10','link')+(locked()?'':btn(insideApp()?(data.editing?'Resubmit & Save PDF':'Submit & Save PDF'):(data.editing?'Resubmit revision '+rev:'Submit inspection'),'submit','primary',!!issues.length))+'</div>'+top;
@@ -1702,6 +1744,7 @@ function act(a){
  else if(cmd==='shopClearParts'&&shopTest()&&locked()&&shopRow(data.values.job)?.stage==='parts'){if(!shopStage('ready'))banner='Could not clear the parts hold locally.'}
  else if(cmd==='shopReturn'&&shopTest()&&locked()){if(assemblyDraftOpen()||pendingFor(data.localID+':')||shopMissingReports().length)banner='Finish saving submitted reports or pause assembly before switching jobs.';else if(!exitLocalShop())banner='Could not return to the queue. The current job is still open.';}
  else if(cmd==='markup'){openMarkup(arg);return}
+ else if(cmd==='machine'){if(pickMachine(Number(a.slice(8))))return}
  else if(['pick','measure','quick'].includes(cmd)){if(answer(cmd,a.slice(cmd.length+1)))return}
  else if(['as','aspart'].includes(cmd)){if(asmAnswer(cmd,a.slice(cmd.length+1)))return}
  else if(cmd==='gaps'){go(+arg);gaps=index;render();const first=missing(index)[0],spot=first&&$(first.id);(spot?.closest?.('.field,.media')??spot)?.scrollIntoView?.({block:'center'});return}
@@ -1979,7 +2022,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)askWriter(
 document.addEventListener('input',e=>{const t=e.target,d=t.dataset;if(view==='assembly'&&pendingAssemblyDraft)return;if(d.photonote!==undefined){const slot=photoSlot(d.photonote);if(slot?.open()){slot.setNote(t.value.slice(0,140));save()}return}if(view==='assembly'&&!isAsmSaveLocked()&&assemblyMatches()){if(d.asmvalue!==undefined){data.assembly.values[d.asmvalue]=t.value;save();refreshChecks();return}if(d.asnote!==undefined){data.assembly.notes[d.asnote]=t.value;save();return}}
  if(d.shopQuery!==undefined&&shopTest()&&view==='home'){shopQuery=t.value.slice(0,120);const results=$('shop-results');if(results)results.innerHTML=renderShopRows();return}
  if(d.limit!==undefined){limits[d.limit]=t.value;try{localStorage.setItem(LIMIT_STORE,JSON.stringify(limits))}catch{}return}
- if(d.manual!==undefined){manualNumber=t.value;return}if(locked()||(insideApp()&&d.val==='job'&&(shopTest()||data.revisions.length)))return;if(d.val!==undefined)data.values[d.val]=t.value;else if(d.qty!==undefined)data.parts[d.qty]=t.value;else if(d.other!==undefined)data.other=t.value;else if(d.reason!==undefined)data.reason=t.value;else return;save();if(!review){refreshChecks();const left=$('left');if(left)left.innerHTML=leftHere();const box=t.closest?.('.gap');if(box&&!isGap(t.id))box.classList.remove('gap');if(index===0&&['cyl','brand','serial'].includes(d.val)){const w=$('watch');if(w)w.innerHTML=watchUI(0)}}if(!review&&prior[index]&&d.val!==undefined){const a=$('comparison');if(a)a.innerHTML=comparison(index)}if(d.val==='priorJob'){const state=$('priorState');if(state)state.textContent=priorState(data.values);const open=document.querySelector('[data-act="prior"]');if(open)open.disabled=!priorMatches(data.values)}if(review){const b=document.querySelector('[data-act="submit"]');if(b)b.disabled=!!allIssues().length}});
+ if(d.manual!==undefined){manualNumber=t.value;return}if(locked()||(insideApp()&&d.val==='job'&&(shopTest()||data.revisions.length)))return;if(d.val!==undefined)data.values[d.val]=t.value;else if(d.qty!==undefined)data.parts[d.qty]=t.value;else if(d.other!==undefined)data.other=t.value;else if(d.reason!==undefined)data.reason=t.value;else return;save();if(!review){refreshChecks();const left=$('left');if(left)left.innerHTML=leftHere();const box=t.closest?.('.gap');if(box&&!isGap(t.id))box.classList.remove('gap');if(index===0&&['customer','unit','serial','brand'].includes(d.val)){const m=$('machine');if(m)m.innerHTML=machineUI()}if(index===0&&['cyl','brand','serial'].includes(d.val)){const w=$('watch');if(w)w.innerHTML=watchUI(0)}}if(!review&&prior[index]&&d.val!==undefined){const a=$('comparison');if(a)a.innerHTML=comparison(index)}if(d.val==='priorJob'){const state=$('priorState');if(state)state.textContent=priorState(data.values);const open=document.querySelector('[data-act="prior"]');if(open)open.disabled=!priorMatches(data.values)}if(review){const b=document.querySelector('[data-act="submit"]');if(b)b.disabled=!!allIssues().length}});
 function start(){
 askWriter();
 if(taggedRoute())view='scan';

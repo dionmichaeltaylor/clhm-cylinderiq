@@ -53,6 +53,24 @@ struct ShopInvite: Equatable {
     }
 }
 
+/// The shop's machine list, kept as the admin site sent it. The site sends it again only after a change.
+enum MachineList {
+    struct Parts: Decodable { let version: String }
+    private static let limit = 8_000_000
+
+    static func version(_ saved: Data?) -> String {
+        saved.flatMap { try? JSONDecoder().decode(Parts.self, from: $0).version } ?? ""
+    }
+
+    /// The new list in the site's reply, if it sent one.
+    static func inReply(_ reply: Data) -> Data? {
+        guard let all = try? JSONSerialization.jsonObject(with: reply) as? [String: Any],
+              let part = all["machines"] as? [String: Any], part["list"] is [Any], part["version"] is String,
+              let data = try? JSONSerialization.data(withJSONObject: part), data.count <= limit else { return nil }
+        return data
+    }
+}
+
 #if !SHOP_ACCESS_TESTS
 @MainActor
 final class ShopAccess: ObservableObject {
@@ -73,13 +91,17 @@ final class ShopAccess: ObservableObject {
     @Published private(set) var pass: ShopPass?
     @Published private(set) var gate: Gate = .open
     @Published private(set) var checking = false
+    @Published private(set) var machines: Data?
     private var lastTry = Date.distantPast
 
     private init() { load() }
 
     private func load() {
         switch Self.read() {
-        case .success(let saved): pass = saved; update()
+        case .success(let saved):
+            pass = saved
+            if saved != nil { machines = try? Data(contentsOf: Self.machineFile) }
+            update()
         case .failure: gate = .unreadable
         }
     }
@@ -97,8 +119,24 @@ final class ShopAccess: ObservableObject {
     private func keep(_ next: ShopPass?) throws {
         guard Self.write(next) else { throw Problem(text: "Could not save the sign-in on this device. Try again.") }
         pass = next
+        if next == nil || next?.off == true { keepMachines(nil) }
         update()
     }
+
+    /// A list that cannot be saved is still used now, and asked for again next time the app opens.
+    private func keepMachines(_ list: Data?) {
+        machines = list
+        let file = Self.machineFile
+        if let list {
+            try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? list.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        } else { try? FileManager.default.removeItem(at: file) }
+    }
+
+    private static let machineFile = URL.applicationSupportDirectory.appending(path: "shop-machines.json")
+
+    /// What the inspection page needs to fill in a job from a unit number.
+    var machinesJSON: String { machines.map { String(decoding: $0, as: UTF8.self) } ?? "null" }
 
     /// Asks the admin site for the latest. No connection changes nothing until the offline limit is reached.
     func check(force: Bool = false) async {
@@ -110,7 +148,7 @@ final class ShopAccess: ObservableObject {
         lastTry = Date()
         defer { checking = false }
         struct Reply: Decodable { let state: String }
-        guard let data = try? await post("app/check", ["build": Self.build], site: current.site, token: current.token),
+        guard let data = try? await post("app/check", ["build": Self.build, "machines": MachineList.version(machines)], site: current.site, token: current.token),
               let reply = try? JSONDecoder().decode(Reply.self, from: data), pass?.token == current.token else { return }
         var next = current
         switch reply.state {
@@ -122,18 +160,20 @@ final class ShopAccess: ObservableObject {
             next.view = view
             next.checked = Date()
             try? keep(next)
+            if let list = MachineList.inReply(data), pass?.token == current.token { keepMachines(list) }
         default: break
         }
     }
 
     func join(_ invite: ShopInvite) async throws {
         struct Token: Decodable { let token: String }
-        let data = try await post("app/join", ["code": invite.code, "device": UIDevice.current.name, "build": Self.build], site: invite.site)
+        let data = try await post("app/join", ["code": invite.code, "device": UIDevice.current.name, "build": Self.build, "machines": ""], site: invite.site)
         guard let token = try? JSONDecoder().decode(Token.self, from: data).token,
               let view = try? JSONDecoder().decode(ShopPass.View.self, from: data) else {
             throw Problem(text: "The admin site’s answer could not be read. Update the app and ask for a new code.")
         }
         try keep(ShopPass(site: invite.site, token: token, view: view, checked: Date()))
+        keepMachines(MachineList.inReply(data))
     }
 
     /// What the inspection page needs, without the device token.
@@ -156,7 +196,7 @@ final class ShopAccess: ObservableObject {
         let answer: (Data, URLResponse)
         do { answer = try await session.data(for: request) }
         catch { throw Problem(text: "No connection to the admin site. Check the internet and try again.") }
-        guard (answer.1 as? HTTPURLResponse)?.statusCode == 200, answer.0.count < 1_000_000 else {
+        guard (answer.1 as? HTTPURLResponse)?.statusCode == 200, answer.0.count < 8_000_000 else {
             let said = try? JSONDecoder().decode(Failure.self, from: answer.0).error
             throw Problem(text: said.map { String($0.prefix(200)) } ?? "The admin site is not answering. Try again in a minute.")
         }

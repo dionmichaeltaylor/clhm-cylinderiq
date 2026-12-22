@@ -53,14 +53,15 @@ const closeBox=()=>{if(box.open)box.close()};
 box.addEventListener('close',()=>{const then=box.then;box.then=null;then?.()});
 box.addEventListener('cancel',e=>{if(box.dataset.keep)e.preventDefault()});
 async function refresh(){all=await call('all');draw()}
-const btn=(text,act,cls='',arg='')=>'<button class="'+cls+'" data-do="'+act+'" data-id="'+esc(arg)+'">'+text+'</button>';
+const btn=(text,act,cls='',arg='')=>'<button type="button" class="'+cls+'" data-do="'+act+'" data-id="'+esc(arg)+'">'+text+'</button>';
 function draw(){
  if(!all)return;
- const tabs={people:'People',settings:'Shop settings',log:'Activity',mine:'My sign-in'};
+ const tabs={people:'People',machines:'Machines',settings:'Shop settings',log:'Activity',mine:'My sign-in'};
  $('#app').innerHTML='<div class="top"><img src="/logo.jpg" alt=""><b>Carol Lake Inspects · Admin</b><span class="who">'+esc(all.me.name)+' · '+ROLES[all.me.role][0]+btn('Sign out','signout','link')+'</span></div><nav aria-label="Pages">'+Object.entries(tabs).map(([k,t])=>'<button data-do="tab" data-id="'+k+'"'+(tab===k?' aria-current="page"':'')+'>'+t+'</button>').join('')+'</nav><main>'+
   (all.owners<2&&all.me.role==='owner'?'<div class="note"><b>Add a second owner.</b> If you lose your device and your codes, they can let you back in. '+btn('Add an owner','add','link','owner')+'</div>':'')+pages[tab]()+'</main>';
 }
 const pages={
+ machines:()=>machinesPage(),
  people(){
   const row=p=>'<div class="person'+(p.active?'':' off')+'"><div><h3>'+esc(p.name)+(p.id===all.me.id?' <small>(you)</small>':'')+'</h3><span class="role">'+ROLES[p.role][0]+(p.active?'':' · turned off')+'</span>'+'</div><div>'+
    (!p.active?'<small>Every iPad they used is locked. Saved jobs stay on it.</small>':(p.devices.length?p.devices.map(d=>'<div class="pad"><span>'+esc(d.name)+'<small>'+(d.state==='off'?'Turned off':'Last seen '+ago(d.seen)+(d.build?' · build '+esc(d.build):''))+'</small></span>'+(p.editable||p.id===all.me.id?btn('Change','device','link',d.id):'')+'</div>').join(''):'<small>No iPad connected yet.</small>'))+'</div><div class="row">'+
@@ -108,7 +109,8 @@ const doing={
  async signin(){await signIn();await refresh()},
  async invited(){const r=await register({via:'invite',code:invite});invite='';history.replaceState(null,'','/');await refresh();if(r.codes)showCodes(r.codes)},
  async signout(){await call('signout');all=null;entry()},
- tab(id){tab=id;draw();scrollTo(0,0)},
+ async tab(id){if(id==='machines')await loadMachines();if(id==='log')all=await call('all');tab=id;draw();scrollTo(0,0)},
+ ...machineDoing,
  closebox(){closeBox()},
  copycodes(){navigator.clipboard.writeText(showCodes.text).then(()=>toast('Copied'),()=>toast('Couldn’t copy. Use Download.'))},
  savecodes(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([showCodes.text],{type:'text/plain'}));a.download='carol-lake-recovery-codes.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)},
@@ -141,6 +143,7 @@ const doing={
  async newcodes(){const r=await call('recovery/new');showCodes(r.codes,()=>refresh())}
 };
 const forms={
+ ...machineForms,
  async sender(){await saveSender(false)},
  async setup(){const r=await register({via:'setup',code:$('#su-code').value,name:$('#su-name').value});await refresh();if(r.codes)showCodes(r.codes)},
  async recover(){await call('recover',{code:$('#rec').value});tab='mine';await refresh();toast('Signed in. Add this device so you don’t need a code next time.')},
@@ -158,7 +161,8 @@ async function run(fn,near){
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-do]');if(b)run(()=>doing[b.dataset.do](b.dataset.id,b),b)});
 document.addEventListener('submit',e=>{e.preventDefault();const f=e.target;run(()=>forms[f.dataset.form](f),f.querySelector('button:not([type=button]):not([data-do])'))});
-document.addEventListener('input',e=>{const k=e.target.dataset.limit;if(k)$('#in-'+k).textContent=inches(e.target.value,e.target.dataset.unit)});
+document.addEventListener('change',e=>{const f=machineChange(e.target);if(f)run(f,e.target)});
+document.addEventListener('input',e=>{if(e.target.id==='m-find'){findMachine(e.target.value);return}const k=e.target.dataset.limit;if(k)$('#in-'+k).textContent=inches(e.target.value,e.target.dataset.unit)});
 
 (async()=>{
  if(/^\/join/.test(location.pathname)){$('#app').innerHTML=shell('<h1>One more step</h1><p>This code is for the Carol Lake Inspects app. Open the app, tap <b>Connect this iPad</b>, and scan the code there.</p>');return}

@@ -30,6 +30,12 @@ import Foundation
             let plain = try JSONDecoder().decode(ShopPass.View.self, from: Data(older.utf8))
             check(plain.sender == nil && plain.person.name == "Sam", "no sender set")
         }
+        let sent = Data(#"{"state":"on","machines":{"version":"v2","list":[{"customer":"North Pit","unit":"EX-07","serial":"00123"}]}}"#.utf8)
+        let list = MachineList.inReply(sent)
+        check(list != nil && MachineList.version(list) == "v2", "keeps the machine list and its version")
+        check(String(decoding: list ?? Data(), as: UTF8.self).contains("00123"), "serials keep their zeros")
+        check(MachineList.inReply(Data(json.utf8)) == nil && MachineList.version(nil).isEmpty, "no list sent")
+        check(MachineList.inReply(Data(#"{"machines":{"version":3,"list":{}}}"#.utf8)) == nil, "refuses a broken list")
         print("PASS: shop codes, offline limit and saved sign-in.")
     }
 }
