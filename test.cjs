@@ -140,7 +140,7 @@ const shares=[];
 ctx.window.webkit={messageHandlers:{shareCylinderIQ:{postMessage:value=>shares.push(value)}}};
 run("act('reset');act('sampleAll');data.values.tubeY='140.047';data.photos['8-3']='Photo';data.parts[0]='1';act('submit');act('shareDis')");
 assert.equal(shares.length,1);
-assert.match(shares[0],/DISASSEMBLY \/ INSPECTION SUMMARY/);
+assert.match(shares[0],/Disassembly inspection/);
 assert.match(nodes.main.innerHTML,/Internal email on submit/);
 console.log('PASS: native PDF share bridge uses the submitted report.');
 run("act('home');act('recipients')");
@@ -372,9 +372,9 @@ testDiskFull=false;
 console.log('PASS: standalone offline intake, parked jobs, staged parts hold, checkpoint reopening, ordered PDF saves, retry, relaunch and storage-full protection.');
 
 const disPrint=tdis.html, asmPrint=tasm.html, bothPrint=tpack.html;
-assert.match(disPrint,/DISASSEMBLY \/ INSPECTION SUMMARY/);
-assert.match(disPrint,/Selected part or service<\/th><th scope="col">Quantity/);
-assert.match(asmPrint,/ASSEMBLY \/ JOB RECORD/);
+assert.match(disPrint,/Disassembly inspection/);
+assert.match(disPrint,/<h2><span>10<\/span>Parts &amp; repairs<\/h2><table class="rTable/);
+assert.match(asmPrint,/rKicker">Assembly</);
 assert.match(asmPrint,/Verified OEM document \/ revision/);
 assert.equal((bothPrint.match(/class="rNext"/g)??[]).length,2);
 for (const p of [tdis,tasm,tpack]) {
@@ -600,3 +600,12 @@ for(const text of quiet){const words=text.replace(/<style>[\s\S]*?<\/style>/g,''
 const mail=fs.readFileSync('ios/CylinderIQ/ReportEmailView.swift','utf8').split('private extension ArchivedReport')[1].split(/^}/m)[0],names=/var exportFilename[\s\S]*?\n    }/.exec(fs.readFileSync('ios/CylinderIQ/ReportLibrary.swift','utf8'))[0];
 assert.doesNotMatch(mail,/revision/i);assert.doesNotMatch(names,/revision/i);assert.doesNotMatch(fs.readFileSync('ios/CylinderIQ/ReportPDF.swift','utf8'),/revision \\\(/);
 console.log('PASS: reports, emails and file names never mention revisions.');
+
+/* The first page answers the main questions: photo, recommendation, reported problem, repairs. */
+const first=JSON.parse(run(`(()=>{const make=(values,more={})=>styledDisassembly({rev:1,reason:'',record:{...blank(),values,photoImages:{'1-0':'data:image/jpeg;base64,/9j/AAAA'},photos:{'1-0':'Photo'},...more}});
+ return JSON.stringify([make({cyl:'Bucket cylinder',findings:'Recommend full repair.',symptom:'Leaking.',rodUnit:'in',rodX:'1.6',rodY:'1.599',rodBX:'1.5'},{parts:{0:'1',1:'1',4:'2'}}),make({findings:'Long. '.repeat(120)}),make({findings:'Weld cracked.'},{photoDamage:{'1-0':[{type:'Crack',note:''}]}})])})()`));
+assert.ok(first[0].indexOf('rTop')<first[0].indexOf('Parts &')&&first[0].includes('Recommend full repair.')&&first[0].includes('Leaking.'));
+assert.match(first[0],/Rod-eye bore, X \/ Y<\/small><b>1\.6 \/ 1\.599 in/);assert.match(first[0],/Bearing ID, X \/ Y<\/small><b>1\.5 \/ — in/);
+assert.equal(first[0].match(/Overall as received/g).length>=1&&!first[0].includes('>As received<'),true);
+for(const x of first.slice(1)){assert.doesNotMatch(x,/class="rTop/);assert.match(x,/>As received</);assert.match(x,/class="rFinding"/)}
+console.log('PASS: the report opens with the photo, recommendation and repairs; long findings and marked photos keep their full space.');

@@ -2,6 +2,8 @@
    Runs in the hidden page that becomes the PDF. Returns the number of pages, or 0 if a photo cannot be shown. */
 async function layoutReportPages(width, height) {
   const report = document.querySelector('.clhmReport');
+  try { await Promise.all([...document.images].map(img => img.decode())); } catch { return 0; }
+  fitPhotos(report);
   const blocks = [...report.children];
   report.textContent = '';
   let page;
@@ -106,6 +108,53 @@ async function layoutReportPages(width, height) {
   }
   newPage();
   blocks.forEach(place);
-  try { await Promise.all([...document.images].map(img => img.decode())); } catch { return 0; }
   return report.children.length;
+}
+
+/* Sizes each photo box to its photo, so the whole picture shows without empty bars beside it. */
+function fitPhotos(report) {
+  const shape = img => img.naturalWidth / img.naturalHeight || 1;
+  const size = (img, width, height) => { img.style.width = width + 'px'; img.style.height = height + 'px'; };
+  const within = (img, width, height) => { const h = Math.min(height, width / shape(img)); size(img, h * shape(img), h); };
+  for (const img of report.querySelectorAll('.rTop figure img')) {
+    const width = img.closest('.rTop').clientWidth;
+    within(img, width * .55, 215);
+    img.closest('figure').style.width = img.offsetWidth + 2 + 'px';
+  }
+  for (const img of report.querySelectorAll('.rSolo figure > img, .rMarked > img')) {
+    img.style.flex = 'none';
+    within(img, img.parentElement.clientWidth * .66, img.closest('.rMarked') ? 330 : 250);
+  }
+  for (const table of report.querySelectorAll('.rMedia:not(.rSolo):not(.rHero)')) {
+    const width = table.clientWidth, gap = 8, body = table.tBodies[0], rows = [...body.rows];
+    let run = [];
+    const flush = next => {
+      for (const line of balance(run.map(f => shape(f.querySelector('img'))), width, gap)) {
+        const figures = run.splice(0, line.count), row = document.createElement('tr'), cell = row.insertCell(), box = document.createElement('div');
+        cell.colSpan = 2; cell.className = 'rWide'; box.className = 'rRow';
+        for (const figure of figures) {
+          const img = figure.querySelector('img'), w = line.height * shape(img);
+          size(img, w, line.height); figure.style.width = w + 2 + 'px'; box.append(figure);
+        }
+        cell.append(box); body.insertBefore(row, next);
+      }
+    };
+    for (const row of rows) {
+      if (row.querySelector('.rDamage')) { flush(row); continue; }
+      run.push(...row.querySelectorAll('figure')); row.remove();
+    }
+    flush(null);
+  }
+}
+/* Splits photos into full-width lines of about the same height, in their original order. */
+function balance(shapes, width, gap, target = 225, tallest = 290) {
+  const best = [{ cost: 0, lines: [] }];
+  for (let end = 1; end <= shapes.length; end++) {
+    for (let start = Math.max(0, end - 5); start < end; start++) {
+      const count = end - start, full = (width - gap * (count - 1) - 2 * count) / shapes.slice(start, end).reduce((a, b) => a + b, 0);
+      const height = Math.min(full, tallest), cost = best[start].cost + (height - target) ** 2 + (full > tallest ? 1e5 : 0);
+      if (!best[end] || cost < best[end].cost) best[end] = { cost, lines: [...best[start].lines, { count, height: Math.floor(height * 10) / 10 }] };
+    }
+  }
+  return best[shapes.length].lines;
 }

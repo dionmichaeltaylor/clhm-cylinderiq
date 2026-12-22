@@ -797,27 +797,27 @@ const reportStyles=(c=REPORT_BRANDS.clhm)=>`<style>
 .clhmReport p{margin:0 0 6pt;white-space:pre-wrap;overflow-wrap:anywhere;word-wrap:break-word}
 .clhmReport table{color:inherit;font-size:inherit;width:100%;border-collapse:collapse;table-layout:fixed}
 .clhmReport td,.clhmReport th{overflow-wrap:anywhere;word-wrap:break-word;text-align:left;vertical-align:top}
-.clhmReport .rPanel{background-color:${c.dark};background-image:linear-gradient(125deg,${c.dark} 20%,${c.deep} 100%);color:#fff;border-radius:13pt;padding:17pt 18pt 15pt;margin:0 0 10pt;page-break-inside:avoid;break-inside:avoid}
-.clhmReport .rKicker{font:700 8pt Helvetica,Arial,sans-serif;color:${c.bright};letter-spacing:1.1pt;margin:0 0 5pt}
-.clhmReport h1{font:700 25pt/1.1 Helvetica,Arial,sans-serif;letter-spacing:-.7pt;color:#fff;margin:0 0 4pt}
+.clhmReport .rPanel{background-color:${c.dark};background-image:linear-gradient(125deg,${c.dark} 20%,${c.deep} 100%);color:#fff;border-radius:9pt;padding:18pt 18pt 15pt;margin:0 0 10pt;page-break-inside:avoid;break-inside:avoid}
+.clhmReport .rKicker{font:700 9pt Helvetica,Arial,sans-serif;color:${c.bright};margin:0 0 4pt}
+.clhmReport h1{font:700 28pt/1.08 Helvetica,Arial,sans-serif;letter-spacing:-.7pt;color:#fff;margin:0 0 4pt}
 .clhmReport .rSub{color:#dfeceb;margin:0 0 12pt}
 .clhmReport .rTiles td{padding:7pt 8pt 0 0;border-top:1px solid rgba(255,255,255,.24)}
 .clhmReport .rTiles small{display:block;font-size:7.5pt;color:${c.bright}}
 .clhmReport .rTiles b{font-size:11.5pt}
-.clhmReport .rCard{background:#fff;border:1px solid ${c.line};border-radius:11pt;padding:12pt 13pt 8pt;margin:0 0 10pt}
+.clhmReport .rCard{background:#fff;border:1px solid ${c.line};border-radius:8pt;padding:13pt 13pt 9pt;margin:0 0 10pt}
 .clhmReport .rKeep,.clhmReport .rFinding,.clhmReport .rNotice,.clhmReport figure,.clhmReport .rFacts tr,.clhmReport .rTable tr,.clhmReport .rMedia tr{page-break-inside:avoid;break-inside:avoid}
-.clhmReport h2{font:700 13pt/1.2 Helvetica,Arial,sans-serif;letter-spacing:-.2pt;margin:0 0 8pt;page-break-after:avoid;break-after:avoid}
+.clhmReport h2{font:700 14pt/1.2 Helvetica,Arial,sans-serif;letter-spacing:-.2pt;margin:0 0 8pt;page-break-after:avoid;break-after:avoid}
 .clhmReport h2 span{display:inline-block;min-width:21pt;margin-right:7pt;padding:3pt 4pt;border-radius:6pt;background:${c.accent};color:#fff;font-size:9pt;text-align:center;letter-spacing:0;vertical-align:1pt}
-.clhmReport h3{font:700 8pt Helvetica,Arial,sans-serif;letter-spacing:.8pt;color:${c.accent};margin:9pt 0 5pt;page-break-after:avoid;break-after:avoid}
+.clhmReport h3{font:700 9.5pt Helvetica,Arial,sans-serif;color:${c.accent};margin:9pt 0 5pt;page-break-after:avoid;break-after:avoid}
 .clhmReport .rFacts td{padding:5pt 9pt 6pt 0;border-top:1px solid ${c.line}}
 .clhmReport .rFacts small{display:block;font-size:7.8pt;line-height:1.3;color:${c.muted};margin-bottom:1pt}
-.clhmReport .rFacts b{font-size:10.5pt}
+.clhmReport .rFacts b{font-size:11.5pt}
 .clhmReport .rFlag{color:#8a471c}
 .clhmReport .rRemark{background:${c.soft};border-radius:8pt;padding:7pt 9pt 3pt;margin:7pt 0 6pt}
 .clhmReport .rRemark b,.clhmReport .rFinding b{display:block;font-size:8pt;color:${c.accent};margin-bottom:2pt}
-.clhmReport .rFinding{background:${c.soft};border:1px solid ${c.accent};border-radius:11pt;padding:11pt 13pt 6pt;margin:0 0 10pt}
+.clhmReport .rFinding{background:${c.soft};border:1px solid ${c.accent};border-radius:8pt;padding:11pt 13pt 6pt;margin:0 0 10pt}
 .clhmReport .rFinding p{font-size:11.5pt;line-height:1.4}
-.clhmReport .rNotice{background:#fff0e2;color:#753a15;border-radius:9pt;padding:8pt 11pt;margin:0 0 10pt;font-weight:700;font-size:9pt}
+.clhmReport .rNotice{background:#fff0e2;color:#753a15;border-radius:8pt;padding:6pt 13pt;margin:0 0 10pt;font-weight:700;font-size:8.5pt}
 .clhmReport .rTable{margin:0 0 6pt}
 .clhmReport thead{display:table-header-group}
 .clhmReport .rTable th{font-size:7.8pt;color:${c.muted};padding:0 8pt 4pt 0;font-weight:700}
@@ -825,7 +825,7 @@ const reportStyles=(c=REPORT_BRANDS.clhm)=>`<style>
 .clhmReport .rTable.rTight td{padding-top:3.2pt;padding-bottom:3.2pt;font-size:9.5pt}
 .clhmReport .rMedia td{width:50%;padding:0 4pt 8pt}
 .clhmReport .rMedia td:first-child{padding-left:0}.clhmReport .rMedia td:last-child{padding-right:0}
-.clhmReport figure{margin:0;border:1px solid ${c.line};border-radius:9pt;overflow:hidden;background:#fff}
+.clhmReport figure{margin:0;border:1px solid ${c.line};border-radius:6pt;overflow:hidden;background:#fff}
 .clhmReport figure img{display:block;width:100%;height:150pt;object-fit:contain;background:${c.soft}}
 .clhmReport .rHero figure img{height:262pt}
 .clhmReport .rMedia.rSolo td{padding:0 0 8pt}
@@ -842,6 +842,8 @@ const reportStyles=(c=REPORT_BRANDS.clhm)=>`<style>
 .clhmReport .rMarked figcaption{flex:1;padding:11pt 12pt;font-size:9.5pt}
 .clhmReport .rMarked figcaption div{margin-top:9pt;padding-top:8pt;border-top:1px solid ${c.line}}
 .clhmReport .rMarked figcaption p{margin:3pt 0 0}
+.clhmReport .rMarked .rNear{width:100%;height:auto;max-height:86pt;object-fit:cover;border-radius:4pt;margin-top:6pt}
+.clhmReport .rMarked .rPair{max-height:52pt}
 .clhmReport .rCrops{display:flex;flex-wrap:wrap;gap:6pt;padding:6pt;border-top:1px solid ${c.line};background:${c.soft}}
 .clhmReport .rCrops div{width:calc((100% - 12pt)/3)}
 .clhmReport .rCrops img{height:104pt;object-fit:cover;border-radius:6pt}
@@ -854,6 +856,14 @@ const reportStyles=(c=REPORT_BRANDS.clhm)=>`<style>
 .clhmReport .rVideo td img{height:92pt;object-fit:cover}
 .clhmReport .rVideo figcaption{color:#fff;padding:8pt 10pt 9pt}
 .clhmReport .rVideo figcaption span{color:${c.bright}}.clhmReport .rVideo figcaption i{color:#c3d3d3}
+.clhmReport .rRow{display:flex;gap:6pt}.clhmReport .rRow figure{flex:none}
+.clhmReport .rMedia td.rWide{width:auto;padding:0 0 6pt}
+.clhmReport .rTop{display:flex;gap:15pt}.clhmReport .rTop figure{flex:none;width:55%}.clhmReport .rTop figure img{height:200pt}
+.clhmReport .rTop>div{flex:1;padding-top:2pt}.clhmReport .rTop b{display:block;font-size:9.5pt;color:${c.accent};margin-bottom:3pt}
+.clhmReport .rTop p{font-size:11pt;line-height:1.4;margin-bottom:12pt}.clhmReport .rTop p:first-of-type{font-size:16pt;line-height:1.25;font-weight:700}
+.clhmReport .rTop.rLong p:first-of-type{font-size:11.5pt;line-height:1.4;font-weight:400}
+.clhmReport .rParts td{padding-right:14pt}.clhmReport .rParts b{display:inline-block;min-width:20pt;color:${c.accent}}
+.clhmReport .rLook td:first-child{width:23%;font-weight:700}
 .clhmReport .rNote{color:${c.muted};font-size:8.5pt}
 .clhmReport .rNext{page-break-before:always;break-before:page}
 </style>`;
@@ -899,7 +909,14 @@ const ASM_UNIT={glandSpec:'glandUnit',glandActual:'glandUnit',pistonSpec:'piston
 const reportPhotoKeys=(d,i)=>{const own=photoSlots(i).map(x=>x.key),all=Object.keys(d.photos??{});return all.filter(k=>k.startsWith(i+'-')&&!(i===8&&slotName(k))).concat(all.filter(k=>own.includes(k)&&!k.startsWith(i+'-')))};
 function sectionFacts(i,v){
  const unit=SECTION_UNIT[i];
- return steps[i][2].filter(f=>f.id!==unit).map(f=>{
+ return steps[i][2].filter(f=>f.id!==unit).flatMap((f,n,all)=>{
+  // An X and a Y reading of the same bore read as one measurement.
+  const other=/ Y$/.test(f.label)?all[n-1]:all[n+1];
+  if(/ [XY]$/.test(f.label)&&other?.label.slice(0,-2)===f.label.slice(0,-2)){
+   if(/ Y$/.test(f.label))return [];
+   const a=reportValue(v[f.id]),b=reportValue(v[other.id]);
+   return {label:f.label.slice(0,-2)+', X / Y',value:a==='—'&&b==='—'?'—':a+' / '+b+(v[unit]?' '+v[unit]:'')};
+  }
   const value=reportValue(v[f.id]),own=/ \((.+)\)$/.exec(f.label)?.[1];
   const shown=f.type==='number'&&value!=='—'?own??v[unit]:'';
   return {label:own&&shown?f.label.slice(0,-own.length-3):f.label,value:value+(shown?' '+shown:''),remark:f.type==='textarea',ndt:f.id.startsWith('ndt')};
@@ -913,7 +930,7 @@ const stageFacts=(i,v)=>asmFields[i].filter(([id])=>!Object.values(ASM_UNIT).inc
 function reportLead(title,kicker,job,sample,subtitle){
  const tile=(label,value)=>'<td><small>'+label+'</small><b>'+esc(reportValue(value))+'</b></td>';
  return '<div class="rPanel"><p class="rKicker">'+esc(kicker)+'</p><h1>'+esc(title)+'</h1><p class="rSub">'+esc(reportValue(job.customer))+(subtitle?' · '+esc(subtitle):'')+'</p>'+
-  '<table class="rTiles"><tbody><tr>'+tile('E2 work order',job.job)+tile('Unit',job.unit)+tile('Cylinder',job.cyl)+tile('Received',job.received)+'</tr></tbody></table></div>'+
+  '<table class="rTiles"><tbody><tr>'+tile('E2 work order',job.job)+tile('Unit',job.unit)+tile('Serial',job.serial)+tile('Cylinder',cylType(job.cyl))+tile('Received',job.received)+'</tr></tbody></table></div>'+
   (sample?'<p class="rNotice">TRAINING SAMPLE · NOT A PRODUCTION OR RELEASE RECORD</p>':'');
 }
 /* Photos and videos, with one running reference per report: D for disassembly, A for assembly. */
@@ -931,15 +948,15 @@ function reportEvidence(items,seq,hero=false){
    damage.forEach((m,n)=>seq.damage.push({ref,n:n+1,label:x.label,...m}));
    const crops=damage.map((m,n)=>[m,n+1]).filter(([m])=>safeImage(m.closeup));
    rows+='<tr><td colspan="'+(hero?1:2)+'"><figure class="rDamage"><div class="rMarked"><img src="'+esc(x.url)+'" alt="'+esc(x.label)+' with damage marked"><figcaption>'+caption(x,ref)+
-    damage.map((m,n)=>'<div><b><em>'+(n+1)+'</em>'+esc(m.type)+'</b>'+(m.note?'<p>'+esc(m.note)+'</p>':'')+'</div>').join('')+'</figcaption></div>'+
-    (crops.length?'<div class="rCrops">'+crops.map(([m,n])=>'<div><img src="'+esc(m.closeup)+'" alt=""><small><em>'+n+'</em>'+esc(m.type)+', close up</small></div>').join('')+'</div>':'')+'</figure></td></tr>';
+    damage.map((m,n)=>'<div><b><em>'+(n+1)+'</em>'+esc(m.type)+'</b>'+(m.note?'<p>'+esc(m.note)+'</p>':'')+(crops.length<3&&safeImage(m.closeup)?'<img class="rNear'+(crops.length>1?' rPair':'')+'" src="'+esc(m.closeup)+'" alt="'+esc(m.type)+', close up">':'')+'</div>').join('')+'</figcaption></div>'+
+    (crops.length>2?'<div class="rCrops">'+crops.map(([m,n])=>'<div><img src="'+esc(m.closeup)+'" alt=""><small><em>'+n+'</em>'+esc(m.type)+', close up</small></div>').join('')+'</div>':'')+'</figure></td></tr>';
   }else{
    pair.push('<td><figure><img src="'+esc(x.url)+'" alt="'+esc(x.label)+'"><figcaption>'+caption(x,ref)+'</figcaption></figure></td>');
    if(hero||pair.length===2)flush();
   }
  }
  flush();
- return (rows?(hero===true?'':'<h3>PHOTOS</h3>')+'<table class="rMedia'+(hero===true?' rHero':hero?' rSolo':'')+'" role="presentation"><tbody>'+rows+'</tbody></table>':'')+
+ return (rows?(hero===true?'':'<h3>Photos</h3>')+'<table class="rMedia'+(hero===true?' rHero':hero?' rSolo':'')+'" role="presentation"><tbody>'+rows+'</tbody></table>':'')+
   (named.length?'<p class="rNote">Noted without a picture: '+esc(named.map(x=>x.label).join(', '))+'.</p>':'');
 }
 function reportVideos(list,seq,label){
@@ -979,7 +996,7 @@ function damageCard(found){
   '<tr><td><em>'+m.n+'</em>'+esc(m.ref)+'</td><td><b>'+esc(m.type)+'</b><br>'+esc(m.note||m.label)+'</td><td>'+esc(DAMAGE[m.type]||'See the photo and note.')+'</td></tr>').join('')+'</tbody></table>'):'';
 }
 function attentionCard(items){
- return items.length?reportCard('Items to look at','<table class="rTable"><tbody>'+items.map(([where,label,value])=>'<tr><td>'+esc(where)+'</td>'+(value===undefined?'<td colspan="2">'+esc(label)+'</td></tr>':'<td>'+esc(label)+'</td><td><b class="rFlag">'+esc(value)+'</b></td></tr>')).join('')+'</tbody></table>','',true):'';
+ return items.length?reportCard('Items to look at','<table class="rTable rLook"><tbody>'+items.map(([where,label,value])=>'<tr><td>'+esc(where)+'</td>'+(value===undefined?'<td colspan="2">'+esc(label)+'</td></tr>':'<td>'+esc(label)+'</td><td><b class="rFlag">'+esc(value)+'</b></td></tr>')).join('')+'</tbody></table>','',true):'';
 }
 function styledDisassembly(x,record=true){
  const d=x.record,v=d.values,seq={prefix:'D',n:0,v:0,damage:[]},findings=String(v.findings??'').trim();
@@ -991,16 +1008,22 @@ function styledDisassembly(x,record=true){
   const i=Number(k),name=i===parts.length-1?String(d.other??'').trim():parts[i];
   return name&&Number.isInteger(Number(q))&&Number(q)>0?[[name,String(q)]]:[];
  });
- const partsBody=partRows.length?reportTable(['Selected part or service','Quantity'],partRows):
+ const partsBody=partRows.length?partRows.length>2&&partRows.every(([name])=>name.length<60)?
+  // Short lists read two across, so they can sit on the first page.
+  '<table class="rTable rParts"><tbody>'+Array.from({length:Math.ceil(partRows.length/2)},(_,n)=>'<tr>'+[partRows[n],partRows[n+Math.ceil(partRows.length/2)]].map(p=>'<td>'+(p?'<b>'+esc(p[1])+'</b>'+esc(p[0]):'')+'</td>').join('')+'</tr>').join('')+'</tbody></table>':
+  reportTable(['Selected part or service','Quantity'],partRows):
   '<p class="rNote">'+(d.none?'No replacement parts were selected; technician confirmed.':'No valid parts entries were recorded.')+'</p>';
  const flagged=steps.flatMap((s,i)=>s[2].filter(f=>FLAGGED.has(v[f.id])).map(f=>[s[0],f.label,v[f.id]])).concat(forReport(shopChecks(d),steps.map(s=>s[0])));
- const heroHTML=hero?reportCard('As received',reportEvidence([hero],seq,true),'',true):'';
+ // The overall photo opens the report beside the recommendation. A marked one keeps its own full-width card.
+ const opening=hero&&!hero.damage?.length&&findings.length<=420,symptom=String(v.symptom??'').trim();
+ const openHTML=opening?'<section class="rCard rKeep"><div class="rTop'+(findings.length>70?' rLong':'')+'"><figure><img src="'+esc(hero.url)+'" alt="Overall as received"><figcaption><span>D-'+String(++seq.n).padStart(3,'0')+'</span> '+esc(hero.label)+(hero.note?'<i>'+esc(hero.note)+'</i>':'')+'</figcaption></figure><div>'+(findings?'<b>Findings and recommendation</b><p>'+esc(findings)+'</p>':'')+(symptom&&symptom.length<=200?'<b>Reported problem</b><p>'+esc(symptom)+'</p>':'')+'</div></div></section>':'';
+ const heroHTML=hero&&!opening?reportCard('As received',reportEvidence([hero],seq,true),'',true):'';
  const signoff=sectionFacts(10,v).filter(r=>r.label!=='Findings and recommendation').concat(d.template?.fieldLabel?[{label:d.template.fieldLabel,value:reportValue(v.extra)}]:[]);
  // Drawn in the order of the sections, so photo and video numbers match the files. Parts are then shown first.
- const sectionsHTML=steps.slice(0,9).map((s,i)=>reportCard(s[0],reportFacts(sectionFacts(i,v).filter(f=>!f.ndt))+(NDT[i]?'<h3>NDT RESULTS</h3>'+reportFacts(sectionFacts(i,v).filter(f=>f.ndt)):'')+media(i),reportNumber(i+1))).join('');
+ const sectionsHTML=steps.slice(0,9).map((s,i)=>reportCard(s[0],reportFacts(sectionFacts(i,v).filter(f=>!f.ndt))+(NDT[i]?'<h3>NDT results</h3>'+reportFacts(sectionFacts(i,v).filter(f=>f.ndt)):'')+media(i),reportNumber(i+1))).join('');
  const partsHTML=reportCard(sections[9][0],partsBody+media(9),reportNumber(10)),signMedia=media(10);
- return reportLead(cylType(v.cyl)?cylType(v.cyl)+' cylinder inspection':'Hydraulic cylinder inspection','DISASSEMBLY / INSPECTION SUMMARY',v,sampleRecord(d),'')+
-  (findings?'<div class="rFinding"><b>Findings and recommendation</b><p>'+esc(findings)+'</p></div>':'')+
+ return reportLead(cylType(v.cyl)?cylType(v.cyl)+' cylinder inspection':'Hydraulic cylinder inspection','Disassembly inspection',v,sampleRecord(d),'')+
+  openHTML+(findings&&!opening?'<div class="rFinding"><b>Findings and recommendation</b><p>'+esc(findings)+'</p></div>':'')+
   damageCard(seq.damage)+partsHTML+attentionCard(flagged)+heroHTML+sectionsHTML+
   reportCard(sections[10][0],reportFacts(signoff)+signMedia+'<p class="rNote">Recorded measurements and findings are not a repair authorization or equipment release.</p>',reportNumber(11))+(record?evidenceRecord(disassemblyRecord(x)):'');
 }
@@ -1012,7 +1035,7 @@ function styledAssembly(r,record=true){
  const photos=i=>[...asmFields[i].filter(([id])=>asmPhotos[id]).map(([id,label])=>[id,label.replace(/ photos \(count\)$/,'')]),['extra-'+i,'Extra photo']].flatMap(([id,label])=>(e.photoImages?.[id]??[]).map((p,n)=>({label:label+' '+(n+1),note:p.note,url:p.url,damage:damageIn(p.mark)})));
  const flagged=r.parts.filter(l=>FLAGGED.has(e.parts[l.k])).map(l=>['Parts verification',l.name,e.parts[l.k]]).concat(asmFields.flatMap((f,i)=>f.filter(([id])=>FLAGGED.has(v[id])).map(([id,label])=>[asmStages[i],label,v[id]])),forReport(assemblyChecks(v,j.received),asmStages));
  const stagesHTML=asmStages.map((title,i)=>reportCard(title,reportFacts(stageFacts(i,v))+reportEvidence(photos(i),seq)+reportVideos(e.videos?.['asm-'+i],seq,title)+(i===asmStages.length-1?'<p class="rNote">Torque, pressure and QC entries are technician-recorded. This report does not independently authorize release.</p>':''),reportNumber(i+2))).join('');
- return reportLead('Hydraulic Cylinder Assembly Report','ASSEMBLY / JOB RECORD',j,r.sampleData||isDemo(j),'Linked assembly report')+status+damageCard(seq.damage)+attentionCard(flagged)+
+ return reportLead('Hydraulic Cylinder Assembly Report','Assembly',j,r.sampleData||isDemo(j),'Linked assembly report')+status+damageCard(seq.damage)+attentionCard(flagged)+
   reportCard('Parts verification',partsRows.length?reportTable(['Selected part','Qty','Verification','Exception'],partsRows):
   '<p class="rNote">No replacement parts were listed. '+(e.parts.none?'Confirmed by technician.':'No confirmation recorded.')+'</p>',reportNumber(1))+
   stagesHTML+
@@ -1024,7 +1047,7 @@ function styledReport(mode,x,a,brand='clhm'){
  if(mode==='assembly')result=styledAssembly(a);
  if(mode==='package'){
   const j=a.identity;
-  result=reportLead('Complete cylinder job package','COMBINED / JOB RECORD',j,sampleRecord(x.record),'Teardown to reassembly')+
+  result=reportLead('Complete cylinder job package','Complete job package',j,sampleRecord(x.record),'Teardown to reassembly')+
    reportCard('What is in this package',reportTable(['Contents','Signed by','Recorded result'],[['Disassembly inspection',reportValue(x.record.values.tech),'Submitted'],
     ['Assembly, pressure test and QC',[a.entry.values.tech,a.entry.values.qcBy].filter(Boolean).join(', ')||'—',reportValue(a.outcome)]]),'',true)+
    evidenceRecord([...disassemblyRecord(x),...assemblyRecord(a)])+
