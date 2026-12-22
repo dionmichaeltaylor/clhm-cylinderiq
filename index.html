@@ -194,7 +194,7 @@ const NDT_ANSWERS=['No indications found','Indication found','Not tested'],NO_DA
 const QUICK={cyl:['Bucket','Boom','Stick','Lift','Tilt','Steering'],chromeType:['Hard chrome','Not sure'],ndtThread:NDT_ANSWERS,ndtRod:NDT_ANSWERS,ndtHead:NDT_ANSWERS,ndtEye:NDT_ANSWERS,
  receiveNote:NO_DAMAGE,tearNote:['Nothing unusual.'],rodNote:NO_DAMAGE,tubeNote:NO_DAMAGE,headNote:NO_DAMAGE,pistonNote:NO_DAMAGE};
 const quickFor=id=>id==='tech'?(shopAccess?[shopAccess.person.name]:[]):QUICK[id]??[];
-const HINTS={runout:'Turn the rod on rollers. Highest dial reading minus the lowest.',chromeL:'Only the chrome part.',
+const HINTS={runout:'In inches on every job, even metric: 15 thou is 0.015. Highest dial reading minus the lowest.',chromeL:'Only the chrome part.',
  rodRa:'From the finish gauge, set to µm.',tubeRa1:'From the finish gauge, set to µm.',tubeRa2:'A second spot in the bore.',
  stroke:'Extended minus retracted.',retracted:'Pin centre to pin centre, all the way in.',extended:'Pin centre to pin centre, all the way out.',
  receiveNote:'What did it look like when it came in?',tearNote:'Anything odd when it came apart? Dirty oil, metal, stuck parts.',
@@ -202,7 +202,7 @@ const HINTS={runout:'Turn the rod on rollers. Highest dial reading minus the low
  headNote:'What do the bushing, threads and grooves look like?',pistonNote:'What do the grooves and wear bands look like?',
  symptom:'What did the customer say was wrong?',findings:'What did you find, and what does it need?',tech:'Type your name to sign.'};
 /* Plainer wording on screen only. Reports and archived jobs keep the original labels. */
-const ASK={rodUnit:'Inches or mm?',tubeUnit:'Inches or mm?',headUnit:'Inches or mm?',pistonUnit:'Inches or mm?',critUnit:'Inches or mm?',
+const ASK={runout:'Runout (inches)',rodUnit:'Inches or mm?',tubeUnit:'Inches or mm?',headUnit:'Inches or mm?',pistonUnit:'Inches or mm?',critUnit:'Inches or mm?',
  rodNote:'Rod condition and what it needs',tubeNote:'Tube condition and what it needs',headNote:'Gland condition',pistonNote:'Piston condition',symptom:'Reported problem',tech:'Your name'};
 const askFor=f=>ASK[f.id]??f.label;
 const hintFor=f=>HINTS[f.id]??(/ X$/.test(f.label)?'Measure straight across.':/ Y$/.test(f.label)?'Quarter turn from X, then measure again.':'');
@@ -334,7 +334,7 @@ function renderHome(){
  $('main').innerHTML='<div class="overline">Service desk / Cylinder inspections</div><h1>Job workspace</h1><p class="muted">Start with the verified customer, equipment and job in one place.</p><section class="hero"><span class="tag">Verified match · simulated</span><h2>EX-17 · Bucket cylinder</h2><p>Sample Mining · E2 00000-01 · DEMO-EX17-001</p>'+btn(hasDraft()?'Continue inspection':'Open prefilled sample inspection','job','primary')+'</section><div class="workspace launch"><section class="card"><h2>Start an inspection</h2><p>Start from the QR tag or enter the E2 job number manually.</p>'+btn('Simulate QR launch','scan','primary')+' '+btn('Start manually','manual','link')+'</section><section class="card"><h2>Service coordinator</h2><p>Preview the job and cylinder information that a printed tag will open.</p>'+btn('Prepare a sample QR tag','tag','link')+btn('Exception queue','queue','link')+btn('Form designer','designer','link')+btn('Internal recipients','recipients','link')+'</section></div><div class="workspace launch"><div class="card"><h2>Inspection progress</h2><p>'+complete+' of '+sections.length+' sections complete'+(locked()?' · Revision '+data.revisions.at(-1).rev+' submitted':'')+'</p><p class="muted">The sample starts with a missing reading, photo and quantity so you can try the pre-submit check.</p></div><div class="card"><h2>Previous visit</h2><p>18 Nov 2026 · Same unit and cylinder type</p><p class="muted">Compare prior readings in the Rod and Tube sections. Nothing is copied into the new inspection.</p></div></div><div class="notice">Fictional sample job only. No connection to live JobBOSS or Monday.com.</div>';
 }
 const prior={
- 4:{unit:'rodUnit',rows:[['Rod OD','rodOD',90.009],['Rod runout','runout',.020],['Rod-eye bore X','rodX',76.007],['Rod-eye bore Y','rodY',76.012]]},
+ 4:{unit:'rodUnit',rows:[['Rod OD','rodOD',90.009],['Rod runout (in)','runout',.002],['Rod-eye bore X','rodX',76.007],['Rod-eye bore Y','rodY',76.012]]},
  5:{unit:'tubeUnit',rows:[['Tube bore X','tubeX',140.025],['Tube bore Y','tubeY',140.029],['Tube eye bore X','tubeEyeX',76.008],['Tube eye bore Y','tubeEyeY',76.015]]}
 };
 
@@ -438,7 +438,8 @@ function helpers(){
    They point something out. They never change an entry or block a submission. ---- */
 const LIMIT_STORE='clhm-shop-limits-v1';
 // The shop treats a rod with 15 thou of runout or more as bent.
-const BENT_MM=.015*25.4;
+/* Runout is always read in thousandths of an inch, whatever unit the rest of the rod is in. 24 typed for 0.024 still counts as 24 thou. */
+const BENT_THOU=15,runoutThou=v=>num(v.runout)?Number(v.runout)*(Number(v.runout)<1?1000:1):null,rodBent=v=>runoutThou(v)!==null&&runoutThou(v)>=BENT_THOU-1e-9;
 const LIMITS=[
  ['eyeOval','Rod-eye and tube-eye bore, X to Y difference','mm'],['bearingOval','Bearing ID, X to Y difference','mm'],
  ['tubeOval','Tube bore, X to Y difference','mm'],['headOval','Gland rod bore, X to Y difference','mm'],['pistonOval','Piston OD, X to Y difference','mm'],
@@ -471,12 +472,14 @@ const WEAR_PARTS=[
  [1,/\b(gland|head) bush/i,6,/\bbush/i],[2,/\b(rod[- ]?(eye|end)?|clevis) bush/i,4,/\bbush/i],[3,/\b(tube|base|cap|barrel)[- ]?(end )?(eye )?bush/i,5,/\bbush/i],
  [4,/\bdust (seal|wiper)s?\b|\bpin seals?\b/i],[5,/\b(gland|head) (wear|guide) (ring|band)s?\b/i,6,/\b(wear|guide) (ring|band)s?\b/i],
  [14,/\bspherical bear|\b(rod|tube|base|cap)[- ]?(eye |end )?bearings?\b/i,4,/\bbearings?\b/i],[14,/\bspherical bear/i,5,/\bbearings?\b/i],
+ [4,/\beye (dust |pin )?(wiper|seal)s?\b/i,4,/\bwipers?\b/i],[4,/\beye (dust |pin )?(wiper|seal)s?\b/i,5,/\bwipers?\b/i],
  [15,/\b(grease|zerk) (fitting|nipple)s?\b|\bzerks?\b/i],[16,/\b(retaining|snap) rings?\b|\bcirclips?\b/i],[17,/\b(piston|lock)[- ]?nuts?\b|\bretaining bolts?\b/i],
  [18,/\b(gland|head) bolts?\b|\btie rods?\b/i],[19,/\bport fittings?\b|\badapters?\b/i],[20,/\bport plugs?\b/i],[21,/\bcushions?\b/i]
 ];
 const BIG_PARTS=[[7,bigItem('rod')],[8,bigItem('rod[- ]?eye|clevis')],[9,bigItem('piston')],[10,bigItem('gland|head|gland assembly|head gland')],[11,bigItem('tube|barrel')],[12,bigItem('(tube|base|barrel)[- ]?(end )?(eye|clevis)')],[13,bigItem('(end|base) cap')]];
-const NO_PART=/\b(no|not|none|never|without|reus(e|ed|able)|retain|kept?|good|great|ok|okay|fine|intact|undamaged)\b|n['’]t\b/i,PAST=/\b(was|were|been|previous(ly)?|last|recently|already|newly|earlier|before)\b/i;
-const MAYBE=/\b(may|might|maybe|possibl[ey]|could|if|consider|check|inspect|monitor|light|lightly|minor|slight|slightly|little|some|normal|unsure)\b|\?/i;
+const NO_PART=/\b(no|not|cannot|none|never|without|re[- ]?us(e|ed|able)|retain|kept?|good|great|excellent|ok|okay|fine|intact|undamaged|minimal|like[- ]new|new[- ]like|new condition)\b|n['’]t\b/i,PAST=/\b(was|were|been|previous(ly)?|last|recently|already|newly|earlier|before)\b/i;
+const MAYBE=/\b(may|might|maybe|possibl[ey]|could|if|or|consider|check|inspect|monitor|optional|unsure)\b|\?/i,MINOR=/\b(light|lightly|minor|slight|slightly|little|some|normal)\b/i,FIRM=/\b(will|needs?|requires?|recommend(ed)?|must|should)\b/i;
+const ROD_SCRAP=/\brecommend (that )?the rod (is|be) replaced\b|\brod (is |has ).*\brecommend(ed)? (a )?replace(ment)?\b|\brod (is|will be) scrap\b/i;
 const WANTED=/\b(replac|new|needs?|requires?|recommend|order|change|swap|install)/i,WORN=/\b(worn|wear|damag|crack|broken|seiz|scor|loose|sloppy|missing|bad|shot|gone|bent|strip|corrod|rust|pitted)/i;
 const RECHROME=/\bre-?chrom(e|ing)\b|\b(need|needs|must|should|to) (to )?(be )?re-?chromed\b/i;
 const QTY_ONE=new Set([1,6,7,8,9,10,11,12,13,17]);
@@ -490,13 +493,14 @@ function partIdeas(d=data){
   let carried='';
   // “Bearing worn, bushing good” is two statements. “Replace bushing, wear rings and bearing” is one.
   const states=x=>WANTED.test(x)||WORN.test(x.replace(/\bwear (ring|band)/gi,'band'))||NO_PART.test(x)||RECHROME.test(x);
-  const bits=sentence.split(/,\s+|\s+but\s+/i).flatMap(x=>{const halves=x.split(/\s+and\s+/i);return halves.length>1&&halves.every(states)?halves:[x]});
+  const bits=sentence.split(/,\s+|\s+but\s+/i).flatMap(x=>{const halves=x.split(/\s+and\s+/i);return halves.length>1&&halves.every(states)?halves:[x]}).flatMap(x=>x.split(/\s+(?=(?:will )?(?:also )?(?:requires?|needs?) (?:a |\d+ )?new\b)/i));
   for(const bit of bits.map(x=>x.trim()).filter(Boolean)){
    if(NO_PART.test(bit)){carried='';continue}
-   const wanted=WANTED.test(bit)&&!PAST.test(bit),worn=WORN.test(bit.replace(/\bwear (ring|band)/gi,'band'))&&!/\brepaired\b/i.test(bit);
-   const inherits=!!carried&&!wanted&&!worn&&!PAST.test(bit),sure=!MAYBE.test(bit)&&!(inherits&&carried==='maybe'),why=name+': '+quote(sentence.trim());
+   const past=PAST.test(bit)&&!FIRM.test(bit),wanted=WANTED.test(bit)&&!past,worn=WORN.test(bit.replace(/\bwear (ring|band)/gi,'band'))&&!/\brepaired\b/i.test(bit);
+   const inherits=!!carried&&!wanted&&!worn&&!past&&!/\b(is|are|has|have|had|shows?|found|will)\b/i.test(bit),sure=!MAYBE.test(bit)&&(FIRM.test(bit)||!MINOR.test(bit))&&!(inherits&&carried==='maybe'),why=name+': '+quote(sentence.trim());
    if(wanted)carried=sure?'yes':'maybe';else if(!inherits)carried='';
-   if(RECHROME.test(bit)&&!PAST.test(bit))put(6,sure,why);
+   if(RECHROME.test(bit)&&!past)put(6,sure,why);
+   if(i===4&&ROD_SCRAP.test(bit)&&!/\b(bear|bush|seal|wiper|nut)/i.test(bit))put(7,sure,why);
    if(wanted||inherits)for(const [k,test] of BIG_PARTS)if(test.test(inherits?'replace '+bit.replace(/^(and|the)\s+/i,''):bit))put(k,sure,why);
    if(wanted||worn||inherits){
     const named=WEAR_PARTS.filter(([,full])=>full.test(bit)).map(x=>x[0]);
@@ -504,14 +508,16 @@ function partIdeas(d=data){
    }
   }
  }
+ // A new rod comes with its chrome.
+ if(add[7]){delete add[6];delete maybe[6]}
  const marked=damageMarks(d),markedOn=(i,types)=>marked.some(([at,,m])=>at===i&&m.some(x=>types.includes(x.type)));
  for(const [i,k] of [[6,1],[4,2],[5,3]])if(markedOn(i,['Bushing wear']))put(k,true,'Bushing wear is marked on a photo');
  // Repair or replace is the technician's call, so these are only offered.
  const bad=(id,test)=>clauses(v[id]).flatMap(x=>{const halves=x.split(/\s+and\s+/i);return halves.length>1&&halves.every(verdict)?halves:[x]}).find(x=>test(x)&&verdict(x)==='bad');
  const chrome=bad('rodNote',x=>/\b(chrom|scor|pit(s|t|\b)|gall|flak|peel)/i.test(x)&&!/\b(thread|bear|bush|eye)/i.test(x));
  if(chrome||markedOn(4,['Chrome damage','Scoring','Pitting']))put(6,false,chrome?'Rod note: '+quote(chrome):'Rod surface damage is marked on a photo');
- const bent=bad('rodNote',x=>/\b(bent|bend|bow(ed)?)\b/i.test(x)),runout=num(v.runout)&&v.rodUnit?Number(v.runout)*(v.rodUnit==='in'?25.4:1):0;
- if(bent||runout>=BENT_MM-1e-9)put(7,false,runout>=BENT_MM-1e-9?'Runout is 15 thou or more, so the rod is bent':'Rod note: '+quote(bent));
+ const bent=bad('rodNote',x=>/\b(bent|bend|bow(ed)?)\b/i.test(x));
+ if(bent||rodBent(v))put(7,false,rodBent(v)?'Runout is 15 thou or more, so the rod is bent':'Rod note: '+quote(bent));
  if(markedOn(4,['Crack']))put(7,false,'A crack is marked on the rod');
  const bulged=clauses(v.tubeNote).find(x=>/\b(bulg|balloon)/i.test(x)&&!/\b(no|not|without)\b/i.test(x));if(bulged)put(11,false,'Tube note: '+quote(bulged));
  if(markedOn(5,['Crack']))put(11,false,'A crack is marked on the tube');if(markedOn(6,['Crack']))put(10,false,'A crack is marked on the gland');if(markedOn(7,['Crack']))put(9,false,'A crack is marked on the piston');
@@ -523,6 +529,7 @@ function partIdeas(d=data){
 /* Keeps the open job's parts list in step with its notes. Parts chosen or removed by hand are never changed. */
 function syncParts(){
  if(locked()||!data.values)return;
+ if(num(data.values.runout))data.values.runoutUnit='in';else delete data.values.runoutUnit;
  const {add}=partIdeas(),has=k=>Object.hasOwn(data.parts,k);
  if(!data.smart){
   data.smart={why:{},off:{}};
@@ -606,8 +613,9 @@ function shopChecks(d=data){
  pair(4,'Rod-eye bore','rodX','rodY','rodUnit','eyeOval');pair(4,'Rod bearing','rodBX','rodBY','rodUnit','bearingOval');
  pair(5,'Tube bore','tubeX','tubeY','tubeUnit','tubeOval');pair(5,'Tube-eye bore','tubeEyeX','tubeEyeY','tubeUnit','eyeOval');pair(5,'Tube bearing','tubeBX','tubeBY','tubeUnit','bearingOval');
  pair(6,'Gland rod bore','headX','headY','headUnit','headOval');pair(7,'Piston','pistonX','pistonY','pistonUnit','pistonOval');
- const runout=num(v.runout)&&v.rodUnit?Number(v.runout)*(v.rodUnit==='in'?25.4:1):null,bentByRunout=runout!==null&&runout>=BENT_MM-1e-9;
- if(bentByRunout)say(4,'Runout is '+shown(Number(v.runout),4)+' '+v.rodUnit+'. The shop treats '+(v.rodUnit==='in'?'0.015 in':'0.381 mm (15 thou)')+' or more as a bent rod.');
+ const bentByRunout=rodBent(v),typed=num(v.runout)?Number(v.runout):0;
+ if(typed>=1)say(4,'Runout is entered as '+shown(typed,4)+' in. If that is '+shown(typed,1)+' thou, enter '+shown(typed/1000,4)+'.');
+ if(bentByRunout&&typed<1)say(4,'Runout is '+shown(typed,4)+' in. The shop treats 0.015 in or more as a bent rod.');
  over(4,'Rod surface roughness',plain('rodRa'),'rodRa','µm');
  for(const id of ['tubeRa1','tubeRa2'])over(5,'Tube surface roughness '+id.slice(-1),plain(id),'tubeRa','µm');
  // Sizes that have to agree with each other, whatever the shop's limits are.
@@ -866,7 +874,7 @@ function render(){
  $('main').innerHTML=heading('Review & submit',esc(data.values.customer||'Demo job')+' · E2 '+esc(data.values.job||'00000')+(data.editing?' · Corrected revision '+rev:''))+(banner?'<div class="notice" role="status">'+esc(banner)+'</div>':'')+'<div class="workspace"><section class="card">'+core+(!locked()?assistantCard(shopChecks()):'')+'</section><aside class="card">'+(shopTest()?shopReportQueue():'<h2>Report filing (simulated)</h2><p>Monday.com · matching job’s Files section</p><p>Internal email on submit: <b>Not connected</b></p>'+(locked()?'<p>Monday: <b>'+esc(current.monday)+'</b></p>'+(current.monday==='Needs job match'?'<p>The report is saved in this demo. Filing waits for a verified job match.</p>'+(isDemo(current.record.values)?btn('Simulate verified match & retry','retry','link'):''):''):'<label><input type="checkbox" id="hold" '+(hold?'checked':'')+'> Simulate a missing Monday match</label>'))+'<h2>Revision history</h2><ol class="history">'+data.revisions.map(x=>'<li><strong>Rev '+x.rev+'</strong> · '+(x===current?'Latest submitted':'Superseded')+'<br><small>'+esc(x.reason)+'</small></li>').join('')+'</ol></aside></div><div class="actions">'+btn('Back to inspection','go:10','link')+(locked()?'':btn(insideApp()?(data.editing?'Resubmit & Save PDF':'Submit & Save PDF'):(data.editing?'Resubmit revision '+rev:'Submit inspection'),'submit','primary',!!issues.length))+'</div>'+top;
 }
 function sample(){
- Object.values(urlMap).forEach(x=>URL.revokeObjectURL(x));urlMap={};hold=false;const d=blank(), s={job:'00000-01',priorJob:previousFixture,customer:'Sample Mining',unit:'EX-17',serial:'DEMO-EX17-001',brand:'Demo Excavation / EX-300',cyl:'Bucket',received:'2026-12-03',carrier:'Sample Mine Transport',receiveNote:'Ports protected. Unit tag legible.',tearNote:'Components labelled and staged.',rodOD:'90.000',rodOAL:'820.00',chromeL:'620.00',runout:'0.030',chromeType:'Hard chrome',rodRa:'0.36',rodX:'76.011',rodY:'76.030',rodBX:'60.140',rodBY:'60.240',tubeL:'670.00',tubeOD:'164.980',tubeX:'140.030',tubeY:'',tubeRa1:'0.34',tubeRa2:'0.39',tubeEyeX:'76.014',tubeEyeY:'76.024',tubeBX:'60.022',tubeBY:'60.031',headX:'90.120',headY:'90.150',pistonX:'139.620',pistonY:'139.641',stroke:'480.00',retracted:'860.00',extended:'1340.00',rodNote:'Longitudinal scoring. Recommend rechrome and bushing replacement.',tubeNote:'Light bore polish; retain pending fit review.',headNote:'Wiper lip damaged. Grooves appear intact.',pistonNote:'Light polish only; retain pending fit review.',symptom:'External leakage reported at the gland.',findings:'Quote rechrome, seal kit and rod-eye bushing. Root cause not confirmed.',tech:'Morgan Sample'};
+ Object.values(urlMap).forEach(x=>URL.revokeObjectURL(x));urlMap={};hold=false;const d=blank(), s={job:'00000-01',priorJob:previousFixture,customer:'Sample Mining',unit:'EX-17',serial:'DEMO-EX17-001',brand:'Demo Excavation / EX-300',cyl:'Bucket',received:'2026-12-03',carrier:'Sample Mine Transport',receiveNote:'Ports protected. Unit tag legible.',tearNote:'Components labelled and staged.',rodOD:'90.000',rodOAL:'820.00',chromeL:'620.00',runout:'0.003',chromeType:'Hard chrome',rodRa:'0.36',rodX:'76.011',rodY:'76.030',rodBX:'60.140',rodBY:'60.240',tubeL:'670.00',tubeOD:'164.980',tubeX:'140.030',tubeY:'',tubeRa1:'0.34',tubeRa2:'0.39',tubeEyeX:'76.014',tubeEyeY:'76.024',tubeBX:'60.022',tubeBY:'60.031',headX:'90.120',headY:'90.150',pistonX:'139.620',pistonY:'139.641',stroke:'480.00',retracted:'860.00',extended:'1340.00',rodNote:'Longitudinal scoring. Recommend rechrome and bushing replacement.',tubeNote:'Light bore polish; retain pending fit review.',headNote:'Wiper lip damaged. Grooves appear intact.',pistonNote:'Light polish only; retain pending fit review.',symptom:'External leakage reported at the gland.',findings:'Quote rechrome, seal kit and rod-eye bushing. Root cause not confirmed.',tech:'Morgan Sample'};
  d.sampleData=true;d.localID=newLocalID(); sections.forEach((z,i)=>{z[2].forEach(f=>{d.values[f.id]=s[f.id]??(f.id.includes('Unit')?'mm':f.id.startsWith('ndt')?'No reportable indications recorded':'Yes')});(mediaNames[i]||[]).forEach((label,j)=>{if(!(i===8&&j===3))d.photos[i+'-'+j]='Sample photo · '+label})});d.template=data.template;d.sound=data.sound;d.mailRoster=data.mailRoster;d.draftTemplate=snapshot(blueprint());d.values.priorJob=previousFixture;d.values.seen_rodScore=true;d.values.seen_wiperLip=true;d.parts={0:'',2:'1',4:'2',6:'1'};data=d;index=0;review=true;
 }
 const scrollTop=()=>{if(typeof window.scrollTo==='function')window.scrollTo(0,0)};
@@ -1164,7 +1172,7 @@ function sectionFacts(i,v){
    return {label:f.label.slice(0,-2)+', X / Y',value:a===b&&!num(a)?a:a+' / '+b+(v[unit]&&(num(a)||num(b))?' '+v[unit]:'')};
   }
   const value=reportValue(v[f.id]),own=/ \((.+)\)$/.exec(f.label)?.[1];
-  const shown=f.type==='number'&&num(value)?own??v[unit]:'';
+  const shown=f.type==='number'&&num(value)?own??((f.id==='runout'&&v.runoutUnit)||v[unit]):'';
   return {label:own&&shown?f.label.slice(0,-own.length-3):f.label,value:value+(shown?' '+shown:''),remark:f.type==='textarea',ndt:f.id.startsWith('ndt')};
  });
 }

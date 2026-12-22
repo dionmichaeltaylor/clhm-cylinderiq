@@ -436,8 +436,8 @@ const helper=JSON.parse(run(`(()=>{
   chromeNone:checks({rodNote:'No scoring on chrome. Threads pitted.'}),
   bent:checks({rodNote:'Rod bent at mid-stroke.'}),
 bentIn:checks({rodUnit:'in',runout:'0.015',pistonNote:'Wear on one side.'}),
-  bentMm:checks({rodUnit:'mm',runout:'0.381',pistonNote:'Wear on one side.',headNote:'Bushing checked.'}),
-  straight:checks({rodUnit:'in',runout:'0.014'}).concat(checks({rodUnit:'mm',runout:'0.38'})),
+  bentMm:checks({rodUnit:'mm',runout:'0.015',pistonNote:'Wear on one side.',headNote:'Bushing checked.'}),
+  straight:checks({rodUnit:'in',runout:'0.014'}).concat(checks({rodUnit:'mm',runout:'0.014'})),
   bushing:checks({headNote:'Gland bushing worn.'}),
   bore:checks({tubeNote:'Scored along bore.'}),
   piston:checks({pistonNote:'Scoring on OD.'}),
@@ -477,7 +477,7 @@ assert.deepEqual(helper.parts,['Spherical bearing is in the notes but not select
 for(const x of [helper.chrome,helper.chromeMark])assert.deepEqual(x,['Chrome damage is recorded on the rod. Inspect the gland bushing for scoring and note its condition.']);
 assert.deepEqual(helper.chromeDone,[]);assert.deepEqual(helper.chromeNone,[]);
 assert.equal(helper.bent.length,2);assert.match(helper.bent.join(),/gland bushing.*piston/);assert.match(helper.bentIn.join('|'),/Runout is 0.015 in\. .*bent rod\.\|The rod looks bent. Inspect the gland bushing/);
-assert.equal(helper.bentMm.length,1);assert.match(helper.bentMm[0],/0.381 mm/);assert.deepEqual(helper.straight,[]);
+assert.equal(helper.bentMm.length,1);assert.match(helper.bentMm[0],/Runout is 0.015 in\. The shop treats 0.015 in or more/);assert.deepEqual(helper.straight,[]);
 assert.match(helper.bushing.join(),/Inspect the rod chrome/);assert.match(helper.bore.join(),/wear rings/);assert.match(helper.piston.join(),/Inspect the tube bore/);assert.match(helper.dirt.join(),/Contamination was found/);
 for(const x of [helper.bushing,helper.piston])assert.equal(x.length,1);
 assert.equal(helper.bore.length,2);assert.match(helper.bore[1],/After honing/);assert.equal(helper.dirt.length,2);assert.match(helper.dirt[1],/flush the system/);
@@ -692,13 +692,18 @@ const smart=JSON.parse(run(`(()=>{const keep=data,out={};const names=o=>Object.k
   [{headNote:'Wear rings good.'},'',''],[{headNote:'Wear rings'},'',''],[{headNote:'No wear on bushing.'},'',''],[{headNote:'Bushing doesn’t need replacing.'},'',''],[{headNote:'Bushing was replaced last year.'},'',''],
   [{tubeNote:'Bearing seized, grease zerk missing.'},'Spherical bearing|Grease fittings',''],[{tubeNote:'Bushing worn'},'Tube-eye bushing',''],[{tubeNote:'Bore scored, hone.'},'',''],[{tubeNote:'Tube is bulged near the port.'},'','Cylinder tube / barrel'],
   [{findings:'Recommend new rod and new gland bushing.'},'Gland bushing|New rod',''],[{findings:'Replace the rod.'},'New rod',''],[{findings:'Replace rod seals.'},'',''],[{findings:'New bushing in rod eye.'},'',''],[{findings:'New piston, reuse gland.'},'Piston',''],[{findings:'Replace piston seals.'},'',''],[{findings:'Tube must be replaced'},'Cylinder tube / barrel',''],
-  [{pistonNote:'Lock nut damaged.'},'Piston locknut / retaining bolt',''],[{pistonNote:'Grooves good.'},'',''],[{rodUnit:'in',runout:'0.02'},'','New rod'],[{rodUnit:'in',runout:'0.01'},'',''],[{findings:'No parts needed.'},'',''],[{rodNote:'Rod is 0.015 out, bearing is shot'},'Spherical bearing',''],[{rodNote:'Rod bent. Recommend new rod'},'New rod','']
+  [{pistonNote:'Lock nut damaged.'},'Piston locknut / retaining bolt',''],[{pistonNote:'Grooves good.'},'',''],[{rodUnit:'in',runout:'0.02'},'','New rod'],[{rodUnit:'in',runout:'0.01'},'',''],[{findings:'No parts needed.'},'',''],[{rodUnit:'mm',runout:'0.045'},'','New rod'],[{rodUnit:'mm',runout:'0.002'},'',''],
+  [{tubeNote:'Bushing is in new condition.'},'',''],[{rodNote:'Bearing is in like new condition'},'',''],[{tubeNote:'Bearing is welded in so cannot be replaced.'},'',''],[{tubeNote:'Bushing shows minimal wear requires new wiper seals'},'Pin dust seals',''],
+  [{rodNote:'Poor condition, will require rechrome, Rod is straight'},'Rod rechrome',''],[{tubeNote:'Will require honing, tube eye is in fair shape'},'',''],[{rodNote:'Rod is bent recommend replacement'},'New rod',''],[{rodNote:'Rod is scrap'},'New rod',''],[{rodNote:'Bearing is bad recommend replacement'},'Spherical bearing',''],
+  [{rodNote:'Will require rechrome due to minor chrome damage that was found'},'Rod rechrome',''],[{rodNote:'Needs rechrome, recommend new rod'},'New rod',''],[{rodNote:'Bushing optional for replacement'},'','Rod-eye bushing'],[{rodNote:'Rod is 0.015 out, bearing is shot'},'Spherical bearing',''],[{rodNote:'Rod bent. Recommend new rod'},'New rod','']
  ].map(([v,add,maybe])=>{const r=ideas(v),want=x=>x?x.split('|'):[];return [JSON.stringify(v),r[0].sort().join('|'),want(add).sort().join('|'),r[1].filter(x=>x!=='Seal kit').sort().join('|'),want(maybe).sort().join('|')]});
  out.kit=ideas({headNote:'Bushing worn'})[1];out.mark=ideas({},{photoMarks:{'6-0':JSON.stringify([{type:'Bushing wear',note:''}])},photoDamage:{'6-0':[{type:'Bushing wear'}]}})[0];
  data=blank();data.values.rodNote='Bearing worn.';syncParts();out.added={...data.parts};data.values.headNote='Bushing worn.';syncParts();out.one=data.parts[1];
  data.values.headNote='Bushing good.';syncParts();out.gone=Object.hasOwn(data.parts,1);data.parts[14]='2';data.values.rodNote='Bearing good.';syncParts();out.kept=data.parts[14];
  data=blank();data.values.rodNote='Bearing worn.';syncParts();delete data.parts[14];partPicked('14',false);syncParts();out.removed=Object.hasOwn(data.parts,14);
  data=blank();data.parts={0:'1'};data.values.rodNote='Bearing worn.';syncParts();out.old=Object.keys(data.parts);
+ data=blank();data.values={job:'91001-01',cyl:'Stick',rodUnit:'mm',rodOD:'90',runout:'0.045'};syncParts();const facts=v=>sectionFacts(4,v).filter(x=>/Runout|diameter/.test(x.label)).map(x=>x.value);out.thou=[facts(data.values),facts({rodUnit:'mm',rodOD:'90',runout:'0.045'})];
+ data.values.runout='24';syncParts();out.typed=shopChecks().map(c=>c.text).filter(x=>/^Runout/.test(x));
  data=blank();data.values.findings='Recommend new rod.';syncParts();const says=()=>shopChecks().filter(c=>/added to the parts list/.test(c.text)).map(c=>c.text);out.tell=says();Object.values(data.smart.why).forEach(w=>w.seen=1);out.told=says();
  data=blank();data.none=true;data.values.rodNote='Bearing worn.';syncParts();out.none=Object.keys(data.parts);
  data=blank();data.values={job:'91001-01',cyl:'Bucket',rodNote:'Bearing worn.'};syncParts();out.view=partsView();data.parts[14]='2';const html=styledDisassembly({rev:1,record:{...blank(),values:data.values,parts:data.parts}});out.order=[html.indexOf('Parts needed'),html.indexOf('Critical dimensions'),html.lastIndexOf('Spherical bearing'),html.indexOf('Failure &amp; sign-off')];
@@ -706,6 +711,7 @@ const smart=JSON.parse(run(`(()=>{const keep=data,out={};const names=o=>Object.k
 for(const [v,add,wantAdd,maybe,wantMaybe] of smart.cases){assert.equal(add,wantAdd,'adds for '+v);assert.equal(maybe,wantMaybe,'suggests for '+v)}
 assert.deepEqual([smart.kit,smart.mark],[['Seal kit'],['Gland bushing']]);assert.deepEqual([smart.added,smart.one,smart.gone,smart.kept,smart.removed,smart.old,smart.none],[{14:''},'1',false,'2',false,['0'],[]]);
 assert.deepEqual([smart.tell,smart.told],[['New rod was added to the parts list from your notes. Check the list before you submit.'],[]]);
+assert.deepEqual(smart.thou,[['90 mm','0.045 in'],['90 mm','0.045 mm']],'runout is in inches on a metric job, and an older report reads as it did');assert.deepEqual(smart.typed,['Runout is entered as 24 in. If that is 24 thou, enter 0.024.']);
 assert.match(smart.view,/1 part was added from your notes/);assert.match(smart.view,/Rod note: “Bearing worn”/);assert.ok(smart.order[0]>0&&smart.order[0]<smart.order[1]&&smart.order[1]<smart.order[2]&&smart.order[2]<smart.order[3],'parts are on page 1 and again just before the sign-off '+smart.order);
 console.log('PASS: smart parts list adds, suggests and removes parts from the notes, and leaves the technician’s choices alone.');
 /* Connected to the admin site: shop settings win, and the person's own name is one tap. */
