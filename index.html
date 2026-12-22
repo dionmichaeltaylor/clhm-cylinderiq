@@ -2076,7 +2076,7 @@ function startTeardown(){
 }
 const sendPage=()=>{const row=shopRow(sendFor),left=receivingOnly()&&data.values.job===sendFor?missing(0).concat(missing(1)):[];
  return '<h1>Send job '+esc(sendFor)+'</h1><p>'+esc(cylType(row?.cyl))+' cylinder · '+esc(row?.customer)+' · '+esc(row?.unit)+'</p><section class="card">'+(left.length?'<p>'+left.length+(left.length===1?' thing is':' things are')+' still blank. The tech can fill '+(left.length===1?'it':'them')+' in, or '+btn('finish it first','shopOpen:'+sendFor,'link')+'</p>':'')+
- '<div class="field"><label for="send-note">Note for the tech <small>(optional)</small></label><input id="send-note" maxlength="300" autocomplete="off"></div>'+sendTo('jobSend',null,others('disassembly').length?'Send to a tech':'Send to my other device')+(receivingOnly()&&does('disassembly')&&data.values.job===sendFor?'<div class="sendTo">'+btn('I’m the tech, carry on here','recvDone')+'</div>':'')+'<div class="actions">'+btn('Cancel','home','link')+'</div></section>'};
+ sendTo('jobSend',null,others('disassembly').length?'Send to a tech':'Send to my other device')+(receivingOnly()&&does('disassembly')&&data.values.job===sendFor?'<div class="sendTo">'+btn('I’m the tech, carry on here','recvDone')+'</div>':'')+'<div class="actions">'+btn('Cancel','home','link')+'</div></section>'};
 /* A coordinator who isn't a receiver only opens the job. It goes to the receivers by itself. */
 const toReceiver=()=>workOn()&&!does('receiving')&&others('receiving').length>0;
 function jobAdded(job){
@@ -2084,13 +2084,13 @@ function jobAdded(job){
  else if(workOn()&&!hasDraft())openShop(job);
 }
 function jobSend(kind='job'){
- const job=sendFor,note=String($('send-note')?.value??'').trim();
+ const job=sendFor;
  if(data.values.job===job&&!locked())parkShopInspection();
  const row=shopRow(job);if(!row||kind==='job'&&!canSend(row)||data.values.job===job){banner||='That job can’t be sent right now.';view='home';return}
  void busyWith('Sending…',async()=>{
   const src=backupSource(job)??{text:'null'},{from,recv,...plain}=row,copy=unpack('{"v":1,"row":'+JSON.stringify(plain)+',"data":'+src.text+'}');
   if(copy.data)delete copy.data.receiving;
-  const id=await sendWork(kind,job,{about:aboutOf(row,copy.data),ask:{note},copy});
+  const id=await sendWork(kind,job,{about:aboutOf(row,copy.data),ask:{note:''},copy});
   if(!updateRow(job,x=>{x.away={id,at:Date.now(),kind}}))throw Error('Could not save this on the device. Free up storage and try again.');
   view='home';sendFor='';banner='Job '+job+' is on its way to the '+(kind==='receive'?'receiver.':'techs.');
  });
