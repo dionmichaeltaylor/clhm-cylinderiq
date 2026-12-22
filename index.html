@@ -190,7 +190,7 @@ function missing(i){
  }
  for(const {key,name} of photoSlots(i))if(!data.photos[key]||(insideApp()&&!sampleRecord(data)&&!data.photoImages?.[key]))issues.push({i,id:'media-'+key,text:'Attach photo: '+name});
  if(i===9){const chosen=Object.keys(data.parts);
- if(!data.none&&!chosen.length)issues.push({i,id:'part-0',text:'Select parts or choose No parts required'});
+ if(!data.none&&!chosen.length)issues.push({i,id:'part-0',text:lineBoring(data.work).length?'Select the other parts, or choose No other parts required':'Select parts or choose No parts required'});
  for(const k of chosen)if(!qty(data.parts[k]))issues.push({i,id:'qty-'+k,text:'Enter a whole quantity for '+parts[k]});
  if(chosen.includes(String(parts.length-1))&&!data.other.trim())issues.push({i,id:'other',text:'Describe the Other part or repair'});
  }
@@ -206,7 +206,7 @@ const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth
 const NDT_ANSWERS=['No indications found','Indication found','Not tested'],NO_DAMAGE=['No damage seen.'];
 const colourField=field('colour','Cylinder colour'),plugFields=[field('plugWith','What did you plug them with?'),field('plugQty','How many?')],extraFields=[colourField,...plugFields];
 /* Questions that are no longer asked. Reports that answered them still show them. */
-const RETIRED=new Set(['marked','ports','stroke']),plugged=v=>v.plugs==='No'&&!!String(v.plugWith??'').trim();
+const RETIRED=new Set(['marked','ports','stroke','retracted','extended','critUnit']),plugged=v=>v.plugs==='No'&&!!String(v.plugWith??'').trim();
 const plugsUI=()=>data.values.plugs==='No'?plugFields.map(input).join(''):'';
 const partName=(k,v)=>parts[k]+(Number(k)===20&&plugged(v)?' ('+String(v.plugWith).trim()+')':'');
 const QUICK={colour:['Yellow','Black'],cyl:['Bucket','Boom','Stick','Lift','Tilt','Steering'],chromeType:['Hard chrome','Not sure'],ndtThread:NDT_ANSWERS,ndtRod:NDT_ANSWERS,ndtHead:NDT_ANSWERS,ndtEye:NDT_ANSWERS,
@@ -376,10 +376,11 @@ function evidence(i){
   (canVideo()?videoUI(data,String(i),off):off?'':'<div class="media"><b>Optional video</b><br><small>'+esc(data.photos['video-'+i]||'Previewed for this session; not uploaded')+'</small>'+(urlMap['video-'+i]?'<video controls src="'+urlMap['video-'+i]+'"></video>':'')+'<input aria-label="Attach optional video" data-media="video-'+i+'" type="file" accept="video/*"></div>');
 }
 function partsView(){
- const why=data.smart?.why??{},idle=locked(),added=Object.keys(why).length,maybe=idle||data.none?[]:Object.entries(partIdeas().maybe);
+ const bored=lineBoring(data.work),why=data.smart?.why??{},idle=locked(),added=Object.keys(why).length,maybe=idle||data.none?[]:Object.entries(partIdeas().maybe);
  return (added&&!idle?'<p class="smartNote" role="status"><b>'+added+(added===1?' part was':' parts were')+' added from your notes.</b> Check the quantity. Untick anything you don’t need.</p>':'')+
  (maybe.length?'<div class="maybe"><b>Might also be needed</b>'+maybe.map(([k,text])=>'<div><span>'+esc(parts[k])+'<small>'+esc(text)+'</small></span>'+btn('Add','partadd:'+k)+'</div>').join('')+'</div>':'')+
- '<div class="part"><label><input type="checkbox" data-none '+(data.none?'checked':'')+' '+(locked()?'disabled':'')+'> No parts or repairs required</label></div>'+parts.map((n,j)=>{
+ bored.map(l=>'<div class="part"><label><input type="checkbox" checked disabled> <span>'+esc(l.name)+'<small class="why">Confirmed by '+esc(l.by)+' in the bore inspection</small></span></label></div>').join('')+
+ '<div class="part"><label><input type="checkbox" data-none '+(data.none?'checked':'')+' '+(locked()?'disabled':'')+'> No '+(bored.length?'other ':'')+'parts or repairs required</label></div>'+parts.map((n,j)=>{
  const set=Object.hasOwn(data.parts,j),off=locked()||data.none;
  return '<div class="part"><label for="part-'+j+'"><input id="part-'+j+'" type="checkbox" data-part="'+j+'" '+(set?'checked':'')+' '+(off?'disabled':'')+'> <span>'+esc(n)+(set&&why[j]&&!idle?'<small class="why">'+esc(why[j].text)+'</small>':'')+'</span></label>'+(set?'<input id="qty-'+j+'" data-qty="'+j+'" aria-label="Quantity: '+esc(n)+'" type="number" inputmode="numeric" min="1" step="1" value="'+esc(data.parts[j])+'" '+(off?'disabled':'')+'>':'')+'</div>'}).join('')+(Object.hasOwn(data.parts,parts.length-1)?'<label for="other" class="label">Describe Other</label><input id="other" data-other value="'+esc(data.other)+'" '+(locked()?'disabled':'')+'>':'')}
 
@@ -401,7 +402,7 @@ function startDraft(prefill){
 }
 function renderHome(){
  if(shopTest()){renderShop();return}
- const complete=steps.filter((_,i)=>!missing(i).length).length;
+ const complete=shownSteps().filter(i=>!missing(i).length).length;
  $('rail').innerHTML='<div class="intro"><div class="overline">CLHM / Workbench</div><small>Inspection workspace</small></div>'+btn('<span>●</span> Job workspace','home','active')+btn('<span>01</span> '+(hasDraft()?'Resume inspection':'Start inspection'),'job');
  $('compact').innerHTML='<div class="overline">CLHM / Job workspace</div>';
  if(insideApp()){
@@ -440,7 +441,7 @@ function historyRow(x,key){
   const name=!w.no&&NOTED.find(([test])=>test.test(w.word))?.[1];if(name)add(i,name)}
  if(rodBent(v))add(4,'bend');
  return {key,job:v.job,date:v.received,customer:v.customer,serial:v.serial,unit:v.unit,brand:v.brand,cyl:v.cyl,sample:sampleRecord(d),issues:[...issues.values()],
-  ...(runoutThou(v)!==null&&{runout:runoutThou(v)}),parts:d.none?[]:Object.keys(d.parts).map(k=>Number(k)===parts.length-1?d.other:parts[k]).filter(Boolean),findings:String(v.findings??'').slice(0,300)};
+  ...(runoutThou(v)!==null&&{runout:runoutThou(v)}),parts:(d.none?[]:Object.keys(d.parts).map(k=>Number(k)===parts.length-1?d.other:parts[k]).filter(Boolean)).concat(lineBoring(d.work).map(l=>l.name)),findings:String(v.findings??'').slice(0,300)};
 }
 /* Every past job the shop knows about: old reports and submitted jobs from the admin site, and this device's own. */
 let pastJobs=[],lastPast='';
@@ -602,7 +603,7 @@ function watchUI(i){
 function watchEditor(){
  const field=(id,label,hint)=>'<div class="field"><label for="'+id+'">'+label+'</label><input id="'+id+'" maxlength="80" placeholder="'+hint+'"></div>';
  return '<div class="overline">Watch for</div><h1>Shop notes</h1><p>Add what your techs should expect on certain cylinders. A note appears when the cylinder type and brand match. Leave either one empty to match all.</p>'+(banner?'<div class="notice" role="status">'+esc(banner)+'</div>':'')+
-  '<section class="card"><h2>Add a note</h2><div class="pair limits">'+field('watch-cyl','Cylinder type','Bucket')+field('watch-brand','Brand / model','EX-300')+'<div class="field"><label for="watch-section">Show it on</label><select id="watch-section">'+steps.map((x,i)=>i===10?'':'<option value="'+i+'">'+esc(i?x[0]:'Job & equipment (start of job)')+'</option>').join('')+'</select></div></div><div class="field"><label for="watch-text">What to watch for</label><textarea id="watch-text" maxlength="200" placeholder="Check the rod near the eye for scoring"></textarea></div>'+btn('Add note','addWatch','primary')+'</section>'+
+  '<section class="card"><h2>Add a note</h2><div class="pair limits">'+field('watch-cyl','Cylinder type','Bucket')+field('watch-brand','Brand / model','EX-300')+'<div class="field"><label for="watch-section">Show it on</label><select id="watch-section">'+steps.map((x,i)=>i===10||i===8?'':'<option value="'+i+'">'+esc(i?x[0]:'Job & equipment (start of job)')+'</option>').join('')+'</select></div></div><div class="field"><label for="watch-text">What to watch for</label><textarea id="watch-text" maxlength="200" placeholder="Check the rod near the eye for scoring"></textarea></div>'+btn('Add note','addWatch','primary')+'</section>'+
   '<section class="card" style="margin-top:14px"><h2>Saved notes</h2>'+(watchNotes.length?watchNotes.map(n=>'<div class="part"><div><b>'+esc(n.text)+'</b><br><small>'+esc([n.brand,n.cyl].filter(Boolean).join(' · ')||'Every cylinder')+' · '+esc(steps[n.i]?.[0])+'</small></div>'+btn('Remove','dropWatch:'+n.id,'link')+'</div>').join(''):'<p class="muted">No notes yet.</p>')+'</section>'+
   '<section class="card" style="margin-top:14px"><h2>Built in from past jobs</h2><p class="muted">These come from the shop’s 2024 to 2026 reports and show up on their own.</p>'+SHOP_LESSONS.map(([name,,,model,list])=>'<div class="part"><div><b>'+esc([model,name.toLowerCase()].filter(Boolean).join(' ').replace(/^./,c=>c.toUpperCase()))+'</b>'+list.map(([i,text])=>'<br><small>'+esc(steps[i][0])+': '+esc(text)+'</small>').join('')+'</div></div>').join('')+'</section>';
 }
@@ -844,10 +845,6 @@ function shopChecks(d=data){
  if(chrome!==null&&rodL!==null&&chrome>rodL+TAPE)say(4,'Chrome length is longer than the rod. Check both readings.');
  if(rod!==null&&glands.length&&most(glands)>rod)over(6,'Rod to gland clearance',most(glands)-rod,'rodGap',v.headUnit);
  if(pistons.length&&bores.length&&most(bores)>least(pistons))over(7,'Piston to tube clearance',most(bores)-least(pistons),'pistonGap',v.pistonUnit);
- const closed=mm('retracted','critUnit'),open=mm('extended','critUnit');
- if(closed!==null&&open!==null){
-  if(open<=closed)say(8,'Extended length is not longer than retracted length. Check both readings.');
- }
  contradictions(d,say);
  // Notes against the parts list, one sentence at a time.
  const notes=['tearNote','rodNote','tubeNote','headNote','pistonNote','findings'].map(id=>v[id]).filter(Boolean),all=notes.join('. ');
@@ -992,7 +989,7 @@ function basicTidy(text){
 function inspectionNotes(){
  const v=data.values,line=(name,text)=>String(text??'').trim()?name+': '+String(text).trim().replace(/[.\s]*$/,'')+'.':'';
  const marked=Object.values(data.photoMarks??{}).flatMap(damageIn).map(m=>m.type+(m.note?' ('+m.note+')':''));
- const chosen=data.none?['None required']:Object.entries(data.parts).map(([k,q])=>(q?q+' x ':'')+(Number(k)===parts.length-1?data.other:parts[k])).filter(Boolean);
+ const bored=lineBoring(data.work).map(l=>l.name),chosen=(data.none?bored.length?[]:['None required']:Object.entries(data.parts).map(([k,q])=>(q?q+' x ':'')+(Number(k)===parts.length-1?data.other:parts[k])).filter(Boolean)).concat(bored);
  return [line('Reported',v.symptom),line('Rod',v.rodNote),line('Tube',v.tubeNote),line('Gland',v.headNote),line('Piston',v.pistonNote),line('Marked on photos',marked.join(', ')),line('Parts and repairs',chosen.join(', '))].filter(Boolean).join('\n');
 }
 function helperUI(ref){
@@ -1058,7 +1055,7 @@ function extraFieldUI(){
 }
 
 function drawRail(){
- $('rail').innerHTML='<div class="intro"><div class="overline">'+(receivingOnly()?'Receiving':'Disassembly workflow')+'</div><small>E2 '+esc(data.values.job||'Not assigned')+'</small></div>'+shownSteps().map(i=>btn('<span>'+stepAt(i)+'</span>'+esc(steps[i][0])+'<span class="mark">'+navMark(!missing(i).length,sectionPhotos(i))+'</span>','go:'+i,!review&&index===i?'active':'')).join('')+(receivingOnly()?btn('<span>→</span>'+receivingEnd(),'recvEnd'):btn('<span>12</span>Review & submit','review',review?'active':''));
+ $('rail').innerHTML='<div class="intro"><div class="overline">'+(receivingOnly()?'Receiving':'Disassembly workflow')+'</div><small>E2 '+esc(data.values.job||'Not assigned')+'</small></div>'+shownSteps().map(i=>btn('<span>'+stepAt(i)+'</span>'+esc(steps[i][0])+'<span class="mark">'+navMark(!missing(i).length,sectionPhotos(i))+'</span>','go:'+i,!review&&index===i?'active':'')).join('')+(receivingOnly()?btn('<span>→</span>'+receivingEnd(),'recvEnd'):btn('<span>'+String(stepCount()+1).padStart(2,'0')+'</span>Review & submit','review',review?'active':''));
 }
 /* A long list is grouped by section. The last few are listed one by one. */
 function reviewGaps(issues){
@@ -1068,6 +1065,7 @@ function reviewGaps(issues){
   issues.map((v,i)=>v.i===11?btn(esc(v.text)+' →','fix:'+i):'').join('');
 }
 function render(){
+ if(index===8&&!stepOrder().includes(8))index=9;
  if(view==='labour'&&!labour||view==='bore'&&!boring||view==='qc'&&!looking||view==='shopSend'&&!shopRow(sendFor))view='home';
  if(['bore','qc','labour','shopSend'].includes(view)){renderWork();return}
  if(['shopIntake','shopFix','shopBackup','shopHistory'].includes(view)){renderShop();return}
@@ -1084,7 +1082,7 @@ function render(){
  const top='<div class="actions">'+(shopTest()?(locked()?btn('Return to queue','shopReturn','link'):data.editing?btn('Job queue','home','link')+btn('Cancel correction','cancelEdit','link'):btn('Save and close','shopPark','link')):btn('Job workspace','home','link')+(insideApp()?(locked()?btn('Start a different job','newJob','link'):btn('Discard draft','reset','link')):btn('Load sample inspection','sampleAll','link',locked()||data.revisions.length>0)+btn('Reset demo','reset','link')))+'</div>';
  if(!review){
  const s=steps[index];
- $('main').innerHTML=heading(esc(s[0]),esc(s[1]))+(banner?'<div class="notice" role="status">'+esc(banner)+'</div>':'')+'<div class="workspace stacked">'+(locked()?'':'<div id="watch">'+watchUI(index)+'</div>')+'<section class="card"><h2>'+(index===9?'Parts list':'Inspection details')+'</h2>'+(index===9?partsView():'<div class="pair'+(index===0?' level':'')+'">'+s[2].filter(f=>!RETIRED.has(f.id)||locked()&&data.values[f.id]).map(f=>(f.id===NDT[index]?.fields[0]?'<h3 class="wide">NDT results</h3>':'')+input(f)+(f.id==='plugs'?'<div id="plugs">'+plugsUI()+'</div>'+input(colourField):'')+(f.id==='unit'?'<div id="machine" class="wide">'+machineUI()+'</div>':'')).join('')+(index===3?sealsView():'')+(index===10?extraFieldUI():'')+'</div>')+(locked()?'':'<div id="checks">'+checkNotes(checksHere())+'</div>')+'</section>'+boreUI(index)+(index===0&&!locked()?'<div id="history">'+(lastPast=historyUI())+'</div>':'')+'<section class="card"><div class="photoHead"><h2>Photos & video</h2>'+photoCount(sectionPhotos(index))+'</div><small>'+(sampleRecord(data)?'Practice job. Use practice photos only. ':'')+'Photos and notes appear in the report.</small>'+'<div class="gallery">'+evidence(index)+'</div></section><aside class="card" id="comparison">'+comparison(index)+'</aside></div>'+(index===0&&!shopTest()?previousJob():'')+historyFlags(index)+'<p class="left" id="left" role="status">'+leftHere()+'</p><div class="actions">'+btn('Back','back','link',index===stepOrder()[0])+(index===1&&!receivingOnly()&&canSendOpen()?btn('Send to a tech','send:'+data.values.job):'')+btn(index===10?'Review inspection':receivingOnly()&&index===0?receivingEnd():'Next section','next','primary')+'</div>'+top;return
+ $('main').innerHTML=heading(esc(s[0]),esc(s[1]))+(banner?'<div class="notice" role="status">'+esc(banner)+'</div>':'')+'<div class="workspace stacked">'+(locked()?'':'<div id="watch">'+watchUI(index)+'</div>')+'<section class="card"><h2>'+(index===9?'Parts list':'Inspection details')+'</h2>'+(index===9?partsView():'<div class="pair'+(index===0?' level':'')+'">'+s[2].filter(f=>!RETIRED.has(f.id)||(locked()||index===8)&&data.values[f.id]).map(f=>(f.id===NDT[index]?.fields[0]?'<h3 class="wide">NDT results</h3>':'')+input(f)+(f.id==='plugs'?'<div id="plugs">'+plugsUI()+'</div>'+input(colourField):'')+(f.id==='unit'?'<div id="machine" class="wide">'+machineUI()+'</div>':'')).join('')+(index===3?sealsView():'')+(index===10?extraFieldUI():'')+'</div>')+(locked()?'':'<div id="checks">'+checkNotes(checksHere())+'</div>')+'</section>'+boreUI(index)+(index===0&&!locked()?'<div id="history">'+(lastPast=historyUI())+'</div>':'')+'<section class="card"><div class="photoHead"><h2>Photos & video</h2>'+photoCount(sectionPhotos(index))+'</div><small>'+(sampleRecord(data)?'Practice job. Use practice photos only. ':'')+'Photos and notes appear in the report.</small>'+'<div class="gallery">'+evidence(index)+'</div></section><aside class="card" id="comparison">'+comparison(index)+'</aside></div>'+(index===0&&!shopTest()?previousJob():'')+historyFlags(index)+'<p class="left" id="left" role="status">'+leftHere()+'</p><div class="actions">'+btn('Back','back','link',index===stepOrder()[0])+(index===1&&!receivingOnly()&&canSendOpen()?btn('Send to a tech','send:'+data.values.job):'')+btn(index===10?'Review inspection':receivingOnly()&&index===0?receivingEnd():'Next section','next','primary')+'</div>'+top;return
  }
  let core=locked()?'<h2>Revision '+current.rev+' recorded</h2><p>Submitted. This revision is read-only.</p>'+(insideApp()?btn('Save PDF to Files','exportDis','primary')+' '+btn('Edit & resubmit','edit','link'):btn('Edit & resubmit','edit','primary')+' '+btn('Print disassembly report','print','link'))+(canShare()?btn('Share disassembly PDF','shareDis','link'):'')+assemblyHandoffUI()+scopeView(current):('<h2>'+(issues.length&&issues.every(x=>x.id==='bore')?'Your part is done':issues.length?issues.length+(issues.length===1?' thing':' things')+' left to fill in':'Ready to '+(data.editing?'resubmit':'submit'))+'</h2>'+(data.editing?'<label for="reason" class="label">What changed?</label><textarea id="reason" data-reason>'+esc(data.reason)+'</textarea>':'')+(issues.length?(issues.every(x=>x.id==='bore')?'<p>Only the bore inspection is still out. You’ll be told when it’s back, and you can work on other jobs until then.</p>':'')+'<div class="issues">'+reviewGaps(issues)+'</div>':qcNeeded()?qcUI():'<p>All required fields and evidence are present. Technician sign-off only. This is not a QC or release check.</p>'));
  $('main').innerHTML=heading('Review & submit',esc(data.values.customer||'Demo job')+' · E2 '+esc(data.values.job||'00000')+(data.editing?' · Corrected revision '+rev:''))+(banner?'<div class="notice" role="status">'+esc(banner)+'</div>':'')+'<div class="workspace"><section class="card">'+core+(!locked()?assistantCard(shopChecks()):'')+'</section><aside class="card">'+(shopTest()?shopReportQueue():'<h2>Report filing (simulated)</h2><p>Monday.com · matching job’s Files section</p><p>Internal email on submit: <b>Not connected</b></p>'+(locked()?'<p>Monday: <b>'+esc(current.monday)+'</b></p>'+(current.monday==='Needs job match'?'<p>The report is saved in this demo. Filing waits for a verified job match.</p>'+(isDemo(current.record.values)?btn('Simulate verified match & retry','retry','link'):''):''):'<label><input type="checkbox" id="hold" '+(hold?'checked':'')+'> Simulate a missing Monday match</label>'))+'<h2>Revision history</h2><ol class="history">'+data.revisions.map(x=>'<li><strong>Rev '+x.rev+'</strong> · '+(x===current?'Latest submitted':'Superseded')+'<br><small>'+esc(x.reason)+'</small></li>').join('')+'</ol></aside></div><div class="actions">'+btn('Back to inspection','go:10','link')+(locked()||qcNeeded()&&!issues.length&&!qcPassed()?'':btn(insideApp()?(data.editing?'Resubmit & Save PDF':'Submit & Save PDF'):(data.editing?'Resubmit revision '+rev:'Submit inspection'),'submit','primary',!!issues.length))+'</div>'+top;
@@ -1097,11 +1095,13 @@ const canSendOpen=()=>{const row=shopTest()&&shopRow(data.values.job);return !!r
 const scrollTop=()=>{if(typeof window.scrollTo==='function')window.scrollTo(0,0)};
 /* On a shop job the first page is Receiving, then the job details. The report keeps its own order. */
 const RECEIVING_FIRST=[1,0,...steps.map((_,i)=>i).slice(2)];
-const stepOrder=()=>shopTest()?RECEIVING_FIRST:steps.map((_,i)=>i),shownSteps=()=>stepOrder().slice(0,stepCount()),stepAt=i=>String(stepOrder().indexOf(i)+1).padStart(2,'0');
+/* Stroke and pin centres are no longer asked for. Their page is only there for a job that already has something on it. */
+const dimsUsed=d=>['stroke','retracted','extended'].some(k=>d.values?.[k]&&d.values[k]!==NOT_MEASURED)||reportPhotoKeys(d,8).length>0||!!d.videos?.[8]?.length;
+const stepOrder=()=>(shopTest()?RECEIVING_FIRST:steps.map((_,i)=>i)).filter(i=>i!==8||dimsUsed(data)),shownSteps=()=>stepOrder().slice(0,stepCount()),stepAt=i=>String(stepOrder().indexOf(i)+1).padStart(2,'0');
 const go=i=>{index=i;review=false;view='form';banner='';scrollTop()};
 function disassemblyHTML(x){
  const d=x.record;
- return '<h1>CLHM · Disassembly inspection</h1><p>'+(sampleRecord(d)?'TRAINING SAMPLE · ':'')+'Rev '+x.rev+' · E2 '+esc(d.values.job)+'</p>'+sections.map((s,i)=>'<section><h2>'+esc(s[0])+'</h2><table>'+s[2].map(f=>'<tr><td>'+esc(f.label)+'</td><td>'+esc(d.values[f.id])+'</td></tr>').join('')+(i===1&&d.values.colour?'<tr><td>Cylinder colour</td><td>'+esc(d.values.colour)+'</td></tr>':'')+(i===3?sealFacts(d.values).map(f=>'<tr><td>'+esc(f.label)+'</td><td>'+esc(f.value)+'</td></tr>').join(''):'')+(i===9?(d.none?'<tr><td>No parts required</td></tr>':Object.entries(d.parts).map(([k,n])=>'<tr><td>'+esc(k==parts.length-1?d.other:parts[k])+'</td><td>'+esc(n)+'</td></tr>').join('')):'')+'</table>'+Object.entries(d.photos).filter(([k])=>k.startsWith(i+'-')||k==='video-'+i).map(([k,n])=>safeImage(d.photoImages?.[k])?'<figure><img src="'+d.photoImages[k]+'" alt="'+esc(n)+'"><figcaption>'+esc(n)+'</figcaption></figure>':'<p><small>'+esc(n)+' · evidence reference</small></p>').join('')+'</section>').join('')+(d.template?.fieldLabel?'<p><b>'+esc(d.template.fieldLabel)+':</b> '+esc(d.values.extra)+'</p>':'')+'<p><b>Revision note:</b> '+esc(x.reason)+'</p>';
+ return '<h1>CLHM · Disassembly inspection</h1><p>'+(sampleRecord(d)?'TRAINING SAMPLE · ':'')+'Rev '+x.rev+' · E2 '+esc(d.values.job)+'</p>'+sections.map((s,i)=>'<section><h2>'+esc(s[0])+'</h2><table>'+s[2].map(f=>'<tr><td>'+esc(f.label)+'</td><td>'+esc(d.values[f.id])+'</td></tr>').join('')+(i===1&&d.values.colour?'<tr><td>Cylinder colour</td><td>'+esc(d.values.colour)+'</td></tr>':'')+(i===3?sealFacts(d.values).map(f=>'<tr><td>'+esc(f.label)+'</td><td>'+esc(f.value)+'</td></tr>').join(''):'')+(i===9?(d.none?'<tr><td>No parts required</td></tr>':Object.entries(d.parts).map(([k,n])=>'<tr><td>'+esc(k==parts.length-1?d.other:parts[k])+'</td><td>'+esc(n)+'</td></tr>').join(''))+lineBoring(d.work).map(l=>'<tr><td>'+esc(l.name)+'</td><td>'+l.q+'</td></tr>').join(''):'')+'</table>'+Object.entries(d.photos).filter(([k])=>k.startsWith(i+'-')||k==='video-'+i).map(([k,n])=>safeImage(d.photoImages?.[k])?'<figure><img src="'+d.photoImages[k]+'" alt="'+esc(n)+'"><figcaption>'+esc(n)+'</figcaption></figure>':'<p><small>'+esc(n)+' · evidence reference</small></p>').join('')+'</section>').join('')+(d.template?.fieldLabel?'<p><b>'+esc(d.template.fieldLabel)+':</b> '+esc(d.values.extra)+'</p>':'')+'<p><b>Revision note:</b> '+esc(x.reason)+'</p>';
 }
 
 const asmStages=['Parts & bores','Assembly checks','Torque record','Pressure test','QC & reports'];
@@ -1128,7 +1128,7 @@ const latestAssembly=()=>data.assemblyReports?.at(-1);
 const snapshot=x=>unpack(pack(x));
 const assemblyMatches=()=>!!data.assembly&&!!currentInspection()&&data.assembly.sourceRev===currentInspection().rev&&!data.editing;
 const isAsmSaveLocked=()=>!!data.assembly?.submitted;
-const asmParts=x=>x.record.none?[]:Object.entries(x.record.parts).map(([k,q])=>({k,q,name:k==parts.length-1?x.record.other:partName(k,x.record.values)}));
+const asmParts=x=>(x.record.none?[]:Object.entries(x.record.parts).map(([k,q])=>({k,q,name:k==parts.length-1?x.record.other:partName(k,x.record.values)}))).concat(lineBoring(x.record.work));
 function openAssembly(){
  if(shopTest()&&shopMissingReports().length){banner='Finish saving the submitted PDF before opening assembly.';view='form';review=true;return}
  if(shopTest()&&shopRow(data.values.job)?.stage==='parts'){banner='Clear the local parts hold before opening assembly.';view='form';review=true;return}
@@ -1229,7 +1229,7 @@ function renderAssembly(){
  drawAsmRail();
  $('compact').innerHTML='<label for="asmPicker">Assembly stages</label><select id="asmPicker">'+asmStages.map((n,i)=>'<option value="'+i+'" '+(i===stage?'selected':'')+'>'+n+'</option>').join('')+'</select>';
  const rows=asmParts(x);
- const list=stage!==0?'':('<h2>Counter-verify parts before assembly</h2><p class="muted">Carried forward from disassembly revision '+x.rev+'. Check actual parts against old parts before assembly.</p>'+(rows.length?rows.map(l=>'<div class="field"><label>'+esc(l.q+' × '+l.name)+'</label>'+tapChoice('aspart-'+l.k,l.name,'aspart:'+l.k,PART_CHECKS,a.parts[l.k],off,['Matches old part','Problem'])+(a.parts[l.k]==='Exception'?'<input data-asnote="'+l.k+'" aria-label="Describe the problem" placeholder="What is wrong with it?" value="'+esc(a.notes[l.k])+'" '+off+'>':'')+'</div>').join(''):'<label><input type="checkbox" data-asnone '+(a.parts.none?'checked':'')+' '+off+'> Confirm no replacement parts were selected</label>'));
+ const list=stage!==0?'':('<h2>Counter-verify parts before assembly</h2><p class="muted">Carried forward from disassembly revision '+x.rev+'. Check actual parts against old parts before assembly.</p>'+(rows.length?rows.map(l=>'<div class="field"><label>'+esc(l.q+' × '+l.name)+'</label>'+tapChoice('aspart-'+l.k,l.name,'aspart:'+l.k,PART_CHECKS,a.parts[l.k],off,isLine(l)?['Done','Problem']:['Matches old part','Problem'])+(a.parts[l.k]==='Exception'?'<input data-asnote="'+l.k+'" aria-label="Describe the problem" placeholder="What is wrong with it?" value="'+esc(a.notes[l.k])+'" '+off+'>':'')+'</div>').join(''):'<label><input type="checkbox" data-asnone '+(a.parts.none?'checked':'')+' '+off+'> Confirm no replacement parts were selected</label>'));
  let reviewCard='';
  if(stage===4){
  const remaining=asmStages.flatMap((n,j)=>asmIssues(j).map(b=>({j,b})));
@@ -1478,10 +1478,10 @@ function styledDisassembly(x,record=true){
  const media=i=>{let extra=0;return reportEvidence(reportPhotoKeys(d,i).filter(k=>!(hero&&k==='1-0')).map(k=>{
   const name=slotName(k),note=d.photoNotes?.[k],url=d.photoImages?.[k];
   const damage=d.photoDamage?.[k];return name?{label:name,note,url,damage}:{label:note||'Extra photo '+(++extra),url,damage}}),seq)+reportVideos(d.videos?.[i],seq,steps[i][0])};
- const partRows=d.none?[]:Object.entries(d.parts??{}).flatMap(([k,q])=>{
+ const lines=lineBoring(d.work).map(l=>[l.name,l.q]),partRows=(d.none?[]:Object.entries(d.parts??{}).flatMap(([k,q])=>{
   const i=Number(k),name=i===parts.length-1?String(d.other??'').trim():parts[i]&&partName(i,d.values);
   return name&&Number.isInteger(Number(q))&&Number(q)>0?[[name,String(q)]]:[];
- });
+ })).concat(lines);
  const partsBody=partRows.length?reportTable(['Selected part or service','Quantity'],partRows):
   '<p class="rNote">'+(d.none?'No replacement parts were selected; technician confirmed.':'No valid parts entries were recorded.')+'</p>';
  const flagged=steps.flatMap((s,i)=>s[2].filter(f=>FLAGGED.has(v[f.id])&&!(f.id==='plugs'&&plugged(v))).map(f=>[s[0],f.label,v[f.id]]));
@@ -1490,18 +1490,19 @@ function styledDisassembly(x,record=true){
  const openHTML=opening?'<section class="rCard rKeep"><div class="rTop"><figure><img src="'+esc(hero.url)+'" alt="Overall as received"><figcaption><span>D-'+String(++seq.n).padStart(3,'0')+'</span> '+esc(hero.label)+(hero.note?'<i>'+esc(hero.note)+'</i>':'')+'</figcaption></figure><div><b>Reported problem</b><p>'+esc(symptom)+'</p><p class="rNote">The findings and parts list are at the end of this inspection.</p></div></div></section>':'';
  const heroHTML=hero&&!opening?reportCard('As received',reportEvidence([hero],seq,true),'',true):'';
  const closing=sectionFacts(10,v),symptomFact=closing.filter(r=>r.label==='Reported symptom / failure'),signoff=closing.filter(r=>!['Findings and recommendation','Reported symptom / failure'].includes(r.label)).concat(d.template?.fieldLabel?[{label:d.template.fieldLabel,value:reportValue(v.extra)}]:[]).concat(qcFacts(d.work));
+ const gap=dimsUsed(d)?0:1;
  // Drawn in the order of the sections, so photo and video numbers match the files.
  const sectionsHTML=steps.slice(0,9).map((s,i)=>reportCard(s[0],reportFacts(sectionFacts(i,v).filter(f=>!f.ndt).concat(i===3?sealFacts(v):i===1?[...(plugged(v)?[{label:'Plugged by us with',value:(qty(v.plugQty)?v.plugQty+' × ':'')+v.plugWith}]:[]),...(v.colour?[{label:'Cylinder colour',value:v.colour}]:[])]:[],boreFacts(d.work,i)))+(NDT[i]?'<h3>NDT results</h3>'+reportFacts(sectionFacts(i,v).filter(f=>f.ndt)):'')+media(i),reportNumber(i+1))).join('');
  // The report ends with what was found, the one parts list, and the sign-off, so nobody has to look back for them.
- const partsHTML=reportCard(sections[9][0],partsBody+media(9),reportNumber(11));
- const findingsHTML=reportCard('Findings',reportFacts(symptomFact)+(findings?'<div class="rFinding"><b>Findings and recommendation</b><p>'+esc(findings)+'</p></div>':'')+media(10),reportNumber(10));
+ const partsHTML=reportCard(sections[9][0],partsBody+media(9),reportNumber(11-gap));
+ const findingsHTML=reportCard('Findings',reportFacts(symptomFact)+(findings?'<div class="rFinding"><b>Findings and recommendation</b><p>'+esc(findings)+'</p></div>':'')+media(10),reportNumber(10-gap));
  return reportLead(cylType(v.cyl)?cylType(v.cyl)+' cylinder inspection':'Hydraulic cylinder inspection','Disassembly inspection',v,sampleRecord(d),'')+
-  openHTML+damageCard(seq.damage)+attentionCard(flagged)+heroHTML+sectionsHTML+(record?evidenceRecord(disassemblyRecord(x)):'')+findingsHTML+partsHTML+
-  reportCard('Technician sign-off',reportFacts(signoff)+'<p class="rNote">Recorded measurements and findings are not a repair authorization or equipment release.</p>',reportNumber(12),true);
+  openHTML+damageCard(seq.damage)+attentionCard(flagged)+heroHTML+sectionsHTML+boreCard(d.work)+(record?evidenceRecord(disassemblyRecord(x)):'')+findingsHTML+partsHTML+
+  reportCard('Technician sign-off',reportFacts(signoff)+'<p class="rNote">Recorded measurements and findings are not a repair authorization or equipment release.</p>',reportNumber(12-gap),true);
 }
 function styledAssembly(r,record=true){
  const v=r.entry.values,j=r.identity,e=r.entry,seq={prefix:'A',n:0,v:0,damage:[]};
- const partsRows=r.parts.map(l=>[l.name,l.q,reportValue(e.parts[l.k]),reportValue(e.notes[l.k])]);
+ const partsRows=r.parts.map(l=>[l.name,l.q,isLine(l)&&e.parts[l.k]==='Matched'?'Done':reportValue(e.parts[l.k]),reportValue(e.notes[l.k])]);
  const status=r.outcome==='Hold for correction'?'<p class="rNotice">HOLD FOR CORRECTION · NOT RELEASED</p>':
   '<div class="rFinding"><b>Recorded QC disposition</b><p>'+esc(reportValue(r.outcome))+'</p></div>';
  const photos=i=>[...asmFields[i].filter(([id])=>asmPhotos[id]).map(([id,label])=>[id,label.replace(/ photos \(count\)$/,'')]),['extra-'+i,'Extra photo']].flatMap(([id,label])=>(e.photoImages?.[id]??[]).map((p,n)=>({label:label+' '+(n+1),note:p.note,url:p.url,damage:damageIn(p.mark)})));
@@ -1673,7 +1674,7 @@ const loadFilled=()=>filledLoading??=new Promise(done=>{
 });
 function fillSample(){
  const {values,parts:chosen,photoImages,photoNotes}=snapshot(window.sample395);
- Object.assign(data.values,values);data.parts=chosen;data.photoImages=photoImages;data.photoNotes=photoNotes;
+ Object.assign(data.values,values);for(const k of ['stroke','retracted','extended','critUnit'])delete data.values[k];data.parts=chosen;data.photoImages=photoImages;data.photoNotes=photoNotes;
  for(const k of Object.keys(photoImages))data.photos[k]='Photo · '+(photoNotes[k]??slotName(k));
  adoptPhotos();
 }
@@ -1683,7 +1684,8 @@ function fillFull(){
  Object.assign(data.values,{plugs:'No',plugWith:'4-bolt flange caps',plugQty:'2',colour:'Black',receiveNote:'Came in with the ports open, so they were capped. Paint is chipped along the tube.',tech:'Sample technician'});
  for(const k of ['marked','ports'])delete data.values[k];
  syncParts();
- data.work={bore:[{id:newLocalID(),bores:['tube','tubeEye'],back:true,by:'Sample machinist',at,note:'Tube bore is good. Tube eye is ready for a new bushing.'}]};
+ data.work={bore:[{id:newLocalID(),bores:['tube','tubeEye'],back:true,by:'Sample machinist',at,note:'Tube bore is good. The tube eye is worn, so line bore it before the new bushing goes in.',line:{tube:'No',tubeEye:'Yes'},
+  got:Object.fromEntries(['tube','tubeEye'].map(k=>[k,{unit:data.values.tubeUnit,...Object.fromEntries(Object.entries(BORES[k].ids).map(([a,id])=>[a,String(data.values[id]??'')]))}]))}]};
  data.work.qc={id:newLocalID(),state:'ok',by:'Sample QC',at,note:'',mark:qcMark(data)};
 }
 // The photos are read again after the app restarts partway through.
@@ -1915,7 +1917,7 @@ const qcNeeded=()=>workOn()&&(work()?.qc??shopAccess.qc)===true;
 /* Someone who only receives sees the first two steps, then sends the job on. */
 const receivingOnly=()=>workOn()&&(!does('disassembly')||!!data.receiving&&opens())&&!locked()&&!data.editing;
 const receivingEnd=()=>does('disassembly')?'Finish receiving':'Send to a tech';
-const stepCount=()=>receivingOnly()?2:steps.length;
+const stepCount=()=>receivingOnly()?2:stepOrder().length;
 const dateOf=t=>new Date(t).toLocaleDateString('en-CA',{day:'numeric',month:'short',year:'numeric'});
 const aboutOf=(row,d)=>Object.fromEntries(['customer','unit','serial','brand','cyl'].map(k=>[k,String(d?.values[k]??row?.[k]??'')]).concat([['stage',row?.stage??'']]));
 const updateRow=(job,change)=>{const rows=readShop(),row=rows.find(v=>v.job===job);if(!row)return false;change(row);return saveShop(rows)};
@@ -1952,8 +1954,9 @@ function boreRows(i){
  const staff=others('bore'),mine=workOn()&&does('bore'),queued=savedWork(WORK_OUT).map(x=>x.id);
  return boresIn(i).map(k=>{
   const out=boreOut(k),done=boreList().filter(b=>b.back&&b.bores.includes(k)).at(-1),name=BORES[k].name,hint=out||done?'':boreHint(k);
-  if(done&&!out)return '<p class="branchDone"><b>✓ '+name+'</b><span>Measured by '+esc(done.by)+', '+dateOf(done.at)+(done.note?'<br>'+esc(done.note):'')+'</span></p>';
-  if(!out&&!staff.length&&!mine)return '';
+  if(done&&!out)return '<p class="branchDone"><b>✓ '+name+'</b><span>Measured by '+esc(done.by)+', '+dateOf(done.at)+(done.line?.[k]==='Yes'?'<br><b>Needs line boring.</b> It’s on the parts list.':'')+(done.note?'<br>'+esc(done.note):'')+'</span></p>';
+  // The gland isn't sent out any more. One that already was still shows.
+  if(!out&&(k==='gland'||!staff.length&&!mine))return '';
   return '<label class="branchTick'+(out?' on':hint?' hinted':'')+'"><input type="checkbox" data-borepick="'+k+'"'+(out?' checked':'')+'><span><b>'+name+'</b><small>'+(out?(queued.includes(out.id)?'Sends as soon as there’s a connection.':out.by?'With '+esc(out.by)+'.':(mine?'Waiting under Your jobs on the Shop overview.':'Sent to the machinist.'))+' Carry on with the rest, the readings fill in here.':hint?esc(hint)+' Worth having it measured?':'Tick to send it to the machinist')+'</small></span></label>';
  }).join('');
 }
@@ -1964,7 +1967,7 @@ function boreUI(i){
 const sendTo=(cmd,staff,text)=>'<div class="sendTo">'+btn(text,cmd,'primary')+'</div>';
 
 /* What the QC check covers. Any change after it means it has to be looked at again. */
-const qcMark=d=>textMark(JSON.stringify([d.values,d.parts,d.none,d.other,d.photos,d.photoNotes,d.photoImages,d.photoMarks,d.videos],(k,v)=>typeof v==='string'&&v.startsWith('data:image')?v.length+v.slice(-60):v));
+const qcMark=d=>textMark(JSON.stringify([d.values,d.parts,d.none,d.other,d.photos,d.photoNotes,d.photoImages,d.photoMarks,d.videos,...lineBoring(d.work).map(l=>l.k)],(k,v)=>typeof v==='string'&&v.startsWith('data:image')?v.length+v.slice(-60):v));
 const qcPassed=()=>fullSample()&&data.work?.qc?.state==='ok'||data.work?.qc?.state==='ok'&&data.work.qc.mark===qcMark(data);
 function qcUI(){
  const q=data.work?.qc,staff=others('qc'),changed=q&&q.mark!==qcMark(data);
@@ -1975,10 +1978,23 @@ function qcUI(){
 }
 /* Only finished work is written into the report. */
 function reportWork(w){
- const bore=(w?.bore??[]).filter(b=>b.back).map(({bores,by,at,note})=>({bores,by,at,note})),qc=w?.qc?.state==='ok'?{by:w.qc.by,at:w.qc.at}:null;
+ const bore=(w?.bore??[]).filter(b=>b.back).map(({bores,by,at,note,line,got})=>({bores,by,at,note,...(line&&{line}),...(got&&{got})})),qc=w?.qc?.state==='ok'?{by:w.qc.by,at:w.qc.at}:null;
  return bore.length||qc?{...(bore.length&&{bore}),...(qc&&{qc})}:undefined;
 }
-const boreFacts=(w,i)=>(w?.bore??[]).flatMap(b=>{const mine=b.bores.filter(k=>BORES[k]?.i===i);return mine.length?[{label:'Bore inspection: '+mine.map(k=>BORES[k].name).join(', '),value:b.by+', '+dateOf(b.at)},...(b.note?[{label:'Machinist’s notes',value:b.note}]:[])]:[]});
+const boreFacts=(w,i)=>(w?.bore??[]).filter(b=>!b.got).flatMap(b=>{const mine=b.bores.filter(k=>BORES[k]?.i===i);return mine.length?[{label:'Bore inspection: '+mine.map(k=>BORES[k].name).join(', '),value:b.by+', '+dateOf(b.at)},...(b.note?[{label:'Machinist’s notes',value:b.note}]:[])]:[]});
+/* Line boring the machinist confirmed, newest answer for each bore. It joins the parts list by itself and can't be left off. */
+function lineBoring(w){
+ const last={};for(const b of w?.bore??[])for(const k of b.bores)if(BORES[k]&&b.line?.[k])last[k]={need:b.line[k]==='Yes',by:b.by};
+ return Object.keys(BORES).filter(k=>last[k]?.need).map(k=>({k:'line-'+k,q:'1',name:'Line boring: '+BORES[k].name.toLowerCase(),by:last[k].by}));
+}
+const isLine=l=>String(l.k).startsWith('line-');
+/* The machinist's own readings and answers, always in the report as they were sent. */
+function boreCard(w){
+ return reportCard('Bore inspection',(w?.bore??[]).filter(b=>b.got).map(b=>reportTable(['Bore','X','Y','Line boring'],b.bores.filter(k=>BORES[k]).map(k=>{
+  const g=b.got[k]??{},size=x=>reportValue(x)+(num(x)&&g.unit?' '+g.unit:''),ra=[g.ra1,g.ra2].filter(num);
+  return [BORES[k].name+(ra.length?', roughness '+ra.join(' / ')+' µm':''),size(g.x),size(g.y),b.line?.[k]==='Yes'?'Needed':b.line?.[k]==='No'?'Not needed':'—'];
+ }))+reportFacts([{label:'Inspected by',value:b.by+', '+dateOf(b.at)},...(b.note?[{label:'Machinist’s notes',value:b.note,remark:true}]:[])])).join(''),'',true);
+}
 const qcFacts=w=>w?.qc?[{label:'Disassembly QC check',value:w.qc.by+', '+dateOf(w.qc.at)}]:[];
 
 /* Sending. A send that may not have arrived is taken back later, so nothing is left waiting that nobody is tracking. */
@@ -2088,14 +2104,14 @@ function dropJobHere(job){
 const boreDraft=id=>{try{return unpack(localStorage.getItem(BORE_DRAFT+id))}catch{return null}};
 const keepBore=()=>{try{localStorage.setItem(BORE_DRAFT+boring.item.id,pack(boring));return true}catch{banner='Could not save this on the device. Free up storage and try again.';return false}};
 function openBore(item){
- const had=boreDraft(item.id);if(had?.values){boring=had;view='bore';banner='';scrollTop();render();return}
+ const had=boreDraft(item.id);if(had?.values){boring=had;boring.line??={};view='bore';banner='';scrollTop();render();return}
  void busyWith('Opening…',async()=>{
   const {ask}=await askBackup('work/open',{id:item.id}),bores=(ask.bores??[]).filter(k=>Object.hasOwn(BORES,k));if(!bores.length)throw Error('That bore inspection could not be read.');
-  boring={item,bores,units:Object.fromEntries(bores.map(k=>[k,ask.units?.[k]||''])),values:Object.fromEntries(bores.map(k=>[k,{}])),note:'',photos:[]};
+  boring={item,bores,units:Object.fromEntries(bores.map(k=>[k,ask.units?.[k]||''])),values:Object.fromEntries(bores.map(k=>[k,{}])),line:{},note:'',photos:[]};
   if(keepBore()){view='bore';banner='';scrollTop()}
  });
 }
-const boreGaps=()=>boring.bores.flatMap(k=>[...(boring.units[k]?[]:['inches or mm for the '+BORES[k].name.toLowerCase()]),...['x','y'].filter(a=>!num(boring.values[k][a])&&boring.values[k][a]!==NOT_MEASURED).map(a=>BORES[k].name.toLowerCase()+' '+a.toUpperCase())]);
+const boreGaps=()=>boring.bores.flatMap(k=>[...(boring.units[k]?[]:['inches or mm for the '+BORES[k].name.toLowerCase()]),...['x','y'].filter(a=>!num(boring.values[k][a])&&boring.values[k][a]!==NOT_MEASURED).map(a=>BORES[k].name.toLowerCase()+' '+a.toUpperCase()),...(boring.line[k]?[]:['line boring, yes or no, for the '+BORES[k].name.toLowerCase()])]);
 const jobLine=item=>esc([cylType(item.about.cyl)&&cylType(item.about.cyl)+' cylinder',item.about.customer,item.about.unit,item.about.brand].filter(Boolean).join(' · '));
 function boreForm(){
  const {item,bores,units,values}=boring,names={x:['X','Measure straight across.'],y:['Y','Quarter turn from X, then measure again.'],ra1:['Roughness 1 (µm)','Only if you measure it.'],ra2:['Roughness 2 (µm)','A second spot in the bore.']};
@@ -2103,13 +2119,14 @@ function boreForm(){
  bores.map(k=>'<section class="card"><h2>'+BORES[k].name+'</h2><div class="choice" role="group" aria-label="Inches or mm for the '+BORES[k].name.toLowerCase()+'">'+['mm','in'].map(u=>'<button type="button" data-act="boreUnit:'+k+'~'+u+'" aria-pressed="'+(units[k]===u)+'">'+u+'</button>').join('')+'</div><div class="pair">'+
   Object.keys(BORES[k].ids).map(a=>{const id='b-'+k+'-'+a,skip=values[k][a]===NOT_MEASURED,xy=a==='x'||a==='y';return '<div class="field'+(a==='x'||a==='ra1'?' first':'')+'"><div class="fieldTop"><label for="'+id+'">'+names[a][0]+'</label>'+(xy&&!skip?'<button type="button" class="cant" data-act="boreSkip:'+k+'~'+a+'">Can’t measure</button>':'')+'</div><small class="hint">'+names[a][1]+'</small>'+
    (skip?'<div class="choice skipped"><button type="button" id="'+id+'" data-act="boreSkip:'+k+'~'+a+'" aria-pressed="true">'+NOT_MEASURED+' · tap to enter one</button></div>':'<input id="'+id+'" data-bore="'+k+'~'+a+'" type="number" min="0" step="any" inputmode="decimal" value="'+esc(values[k][a])+'">')+'</div>'}).join('')+'</div>'+
+  '<h3 id="b-line-'+k+'">Does it need line boring?</h3><div class="choice" role="group" aria-labelledby="b-line-'+k+'">'+['Yes','No'].map(x=>'<button type="button" data-act="boreLine:'+k+'~'+x+'" aria-pressed="'+(boring.line[k]===x)+'">'+x+'</button>').join('')+'</div>'+(boring.line[k]==='Yes'?'<p class="muted">It goes on the parts list by itself.</p>':'')+
   '<div class="gallery">'+boring.photos.map((p,n)=>p.key===k?'<div class="media"><img src="'+esc(p.url)+'" alt="'+BORES[k].name+' photo">'+btn('Remove','borePhotoOff:'+n,'link')+'</div>':'').join('')+addButton('+ Add photos','multiple data-borephoto="'+k+'"')+'</div></section>').join('')+
  '<section class="card"><div class="field"><label for="bore-notes">What did you find, and what does it need?</label><textarea id="bore-notes" data-borenote maxlength="2000">'+esc(boring.note)+'</textarea></div></section><p class="left" id="bore-left" role="status">'+boreLeft()+'</p><div class="actions">'+btn('Close for now','home','link')+btn('Put it back for someone else','boreLeave','link')+btn('Done, send it back','boreDone','primary')+'</div>';
 }
 const boreLeft=()=>{const g=boreGaps();return g.length?'Still needed: '+esc(g.join(', ')):'✓ Ready to send'};
 function boreDone(){
  const gaps=boreGaps();if(gaps.length){banner='Still needed: '+gaps.join(', ')+'.';return}
- const b=boring;sendAnswer(b.item,b.photos,{units:b.units,values:b.values,note:b.note.trim()},()=>{boring=null},'Sent back to '+b.item.from+'.');
+ const b=boring;sendAnswer(b.item,b.photos,{units:b.units,values:b.values,line:b.line,note:b.note.trim()},()=>{boring=null},'Sent back to '+b.item.from+'.');
 }
 async function addBorePhotos(key,files){
  const b=view==='labour'?labour:boring,open=()=>b===(view==='labour'?labour:boring),keep=()=>b===labour?keepLabour():keepBore();
@@ -2332,7 +2349,7 @@ async function hearBack(list){
   else{
    if(bore&&!bore.back)mergeBore(d,bore,result,photos);
    if(qc)Object.assign(qc,{state:result.ok?'ok':'back',by:result.by,at:result.at,note:result.note??''});
-   said.push(bore?'Job '+row.job+': '+result.by+' finished the bore inspection.':result.ok?'Job '+row.job+': '+result.by+' approved it. You can submit it now.':'Job '+row.job+': '+result.by+' sent it back. '+(result.note??''));
+   said.push(bore?'Job '+row.job+': '+result.by+' finished the bore inspection.'+(Object.values(bore.line??{}).includes('Yes')?' It needs line boring, so that’s on the parts list.':''):result.ok?'Job '+row.job+': '+result.by+' approved it. You can submit it now.':'Job '+row.job+': '+result.by+' sent it back. '+(result.note??''));
   }
   // Saved here first, then cleared from the site.
   if(!at.keep())throw Error('full');
@@ -2352,6 +2369,10 @@ function mergeBore(d,bore,result,photos){
  d.photoImages??={};d.photoNotes??={};
  for(const [key,url] of photos){const at=BORES[key].i+'-x';let n=1;while(d.photos[at+n]!==undefined)n++;d.photos[at+n]='Photo · Bore inspection';d.photoImages[at+n]=url;d.photoNotes[at+n]=BORES[key].name+', bore inspection'}
  Object.assign(bore,{back:true,by:result.by,at:result.at,note:String(result.note??'')});
+ // An iPad on an older build doesn't send an answer about line boring.
+ const line=Object.fromEntries(bore.bores.filter(k=>['Yes','No'].includes(result.line?.[k])).map(k=>[k,result.line[k]]));
+ if(Object.keys(line).length)bore.line=line;
+ bore.got=Object.fromEntries(bore.bores.map(k=>[k,{unit:String(result.units?.[k]??''),...Object.fromEntries(Object.keys(BORES[k].ids).map(a=>[a,String(result.values?.[k]?.[a]??'')]).filter(x=>x[1]))}]));
 }
 function workBox(){
  const w=work(),list=w?.todo??[];if(!workOn())return '';
@@ -2370,10 +2391,11 @@ function workAct(cmd,arg){
  if(cmd==='jobBack'){const row=shopRow(arg);if(row?.away)void busyWith('Taking it back…',async()=>{try{await askBackup('work/cancel',{id:row.away.id})}catch(e){if(e.code!=='gone')throw e}updateRow(arg,r=>{delete r.away});banner='Job '+arg+' is back with you.'});return true}
  if(cmd==='send'){const row=shopRow(arg);if(row&&canSend(row)){sendFor=arg;view='shopSend';scrollTop()}render();return true}
  if(cmd==='boreUnit'&&boring){const [k,u]=arg.split('~');if(boring.units[k]!==undefined)boring.units[k]=u;keepBore();render();return true}
+ if(cmd==='boreLine'&&boring){const [k,x]=arg.split('~');if(boring.values[k]&&['Yes','No'].includes(x))boring.line[k]=x;keepBore();render();return true}
  if(cmd==='boreSkip'&&boring){const [k,a]=arg.split('~'),v=boring.values[k];if(v)v[a]=v[a]===NOT_MEASURED?'':NOT_MEASURED;keepBore();render();return true}
  if(cmd==='borePhotoOff'&&boring){if(window.confirm('Remove this photo?'))boring.photos.splice(+arg,1);keepBore();render();return true}
  if(cmd==='boreDone'&&boring){boreDone();if(!bringing){render();showBanner()}return true}
- if(cmd==='boreLeave'&&boring){const b=boring,used=b.note||b.photos.length||Object.values(b.values).some(v=>Object.values(v).some(Boolean));if(used&&!window.confirm('Put this back? What you filled in here is deleted.'))return true;
+ if(cmd==='boreLeave'&&boring){const b=boring,used=b.note||b.photos.length||Object.keys(b.line).length||Object.values(b.values).some(v=>Object.values(v).some(Boolean));if(used&&!window.confirm('Put this back? What you filled in here is deleted.'))return true;
   void busyWith('Putting it back…',async()=>{try{await askBackup('work/leave',{id:b.item.id})}catch(e){if(e.code!=='gone')throw e}localStorage.removeItem(BORE_DRAFT+b.item.id);boring=null;view='home';bringing=false;await askWork()});return true}
  if(cmd==='qcAnswer'&&looking){qcAnswer(arg==='yes');return true}
  if(cmd==='qcLeave'&&looking){const {item}=looking;looking=null;view='home';void askBackup('work/leave',{id:item.id}).catch(()=>{}).then(askWork);render();return true}
@@ -2597,7 +2619,7 @@ function openShop(job){
  }
  const {customer,unit,serial,brand,cyl,received,carrier}=item;
  const values={job,customer,unit,serial,brand,cyl,received,carrier};
- if(item.scenario==='fast'){sample();Object.assign(data.values,values);delete data.values.priorJob;view='form';index=stepOrder()[0];review=false;banner='Practice job loaded with three fields to finish: reading, photo, quantity.'}
+ if(item.scenario==='fast'){sample();Object.assign(data.values,values);for(const k of ['priorJob','stroke','retracted','extended','critUnit'])delete data.values[k];view='form';index=stepOrder()[0];review=false;banner='Practice job loaded with three fields to finish: reading, photo, quantity.'}
  else if(item.scenario==='filled'){startDraft(values);fillSample();banner='This sample is filled in with photos. Look through it, sign the last step and submit.'}
  else if(item.scenario==='full'){startDraft(values);fillFull();review=true;banner='Receiving, teardown, the bore inspection and the QC check are filled in. Look through them, then submit.'}
  else if(opens()&&workOn()){startDraft(values);data.receiving=true;updateRow(job,x=>{x.recv=true});banner='Start with receiving: photos, the ports and anything you notice.'}

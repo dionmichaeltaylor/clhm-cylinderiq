@@ -35,7 +35,7 @@ Built:
 
 1. **Receiving** (coordinator): opens the job, takes photos and notes what they see, and sends it to the technicians.
 2. **Disassembly** (technician): as before. Ticking a bore sends it to the machinists at once, and the technician finishes everything else meanwhile. The app suggests the tick from the notes, photo marks and readings.
-3. **Bore inspection** (machinist, only when ticked): the readings, notes and photos fill in the disassembly report.
+3. **Bore inspection** (machinist, only when ticked): the readings, notes and photos fill in the disassembly report, which always carries the machinist's own page. The machinist answers whether each bore needs line boring. A yes joins the parts list by itself, can't be unticked, and is checked off again at assembly.
 4. **Disassembly QC check**: the report cannot be submitted until every part is in and this is done.
 5. **Assembly** (technician): as before.
 

@@ -38,7 +38,7 @@ export function createWork({db,now,need,fail,short,person,onShift,hashList,dropP
   tell(ids,r,subject,[line,...(ask.note?['Note: '+ask.note]:[])]);
  }
  function tellBack(r,by,result){
-  if(r.kind==='bore')tell([r.sender],r,'Bore inspection done',[by+' finished it. The readings are in your report.']);
+  if(r.kind==='bore')tell([r.sender],r,'Bore inspection done',[by+' finished it. The readings are in your report.',...(Object.values(result.line??{}).includes('Yes')?['It needs line boring, so that is on the parts list.']:[])]);
   if(r.kind==='qc')tell([r.sender],r,result.ok?'QC check approved':'QC check sent back',[result.ok?by+' approved it. You can submit it now.':by+' sent it back: '+short(result.note,1000)]);
  }
 

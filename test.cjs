@@ -373,7 +373,7 @@ console.log('PASS: standalone offline intake, parked jobs, staged parts hold, ch
 
 const disPrint=tdis.html, asmPrint=tasm.html, bothPrint=tpack.html;
 assert.match(disPrint,/Disassembly inspection/);
-assert.match(disPrint,/<h2><span>11<\/span>Parts &amp; repairs<\/h2><table class="rTable/);
+assert.match(disPrint,/<h2><span>1[01]<\/span>Parts &amp; repairs<\/h2><table class="rTable/);
 assert.match(asmPrint,/rKicker">Assembly</);
 assert.match(asmPrint,/Verified OEM document \/ revision/);
 assert.equal((bothPrint.match(/class="rNext"/g)??[]).length,2);
@@ -674,7 +674,7 @@ assert.deepEqual(easy.units,['in','in','in','in','in']);assert.deepEqual(easy.ke
 assert.match(easy.view,/Not measured/);assert.doesNotMatch(easy.view,/<input/);assert.equal(easy.yes.match(/<button/g).length,3);
 assert.equal(easy.v.ndtThread,'No indications found');assert.equal(easy.v.rodNote,'No damage seen.');assert.equal('rodGrease' in easy.v,false);assert.match(easy.oldNo,/aria-pressed="true">No</);assert.deepEqual(easy.grease,[[false,true],[false,true],[true,true]]);assert.equal(easy.v.runout,'Not measured');
 assert.deepEqual(easy.checks,[]);assert.match(easy.report,/Rod-eye bore, X \/ Y<\/small><b>Not measured<\/b>/);assert.match(easy.report,/Bearing ID, X \/ Y<\/small><b>Not measured \/ 1\.5 in/);assert.match(easy.report,/Runout<\/small><b>Not measured<\/b>/);
-assert.ok(easy.total>70&&easy.groups.match(/data-act="gaps:/g).length===11);
+assert.ok(easy.total>70&&easy.groups.match(/data-act="gaps:/g).length===10);
 console.log('PASS: units are asked once, a size can be marked not measured, and the review list is grouped by section.');
 
 /* Assembly answers are taps too. The saved words stay the same, and one torque unit fills the other only when it is empty. */
@@ -718,7 +718,7 @@ const smart=JSON.parse(run(`(()=>{const keep=data,out={};const names=o=>Object.k
  data.values.runout='24';syncParts();out.typed=shopChecks().map(c=>c.text).filter(x=>/^Runout/.test(x));
  data=blank();data.values.findings='Recommend new rod.';syncParts();const says=()=>shopChecks().filter(c=>/added to the parts list/.test(c.text)).map(c=>c.text);out.tell=says();Object.values(data.smart.why).forEach(w=>w.seen=1);out.told=says();
  data=blank();data.none=true;data.values.rodNote='Bearing worn.';syncParts();out.none=Object.keys(data.parts);
- data=blank();data.values={job:'91001-01',cyl:'Bucket',rodNote:'Bearing worn.'};syncParts();out.view=partsView();data.parts[14]='2';const html=styledDisassembly({rev:1,record:{...blank(),values:{...data.values,findings:'Rod is worn.'},parts:data.parts}});out.order=['Critical dimensions','Photo and video record','<span>10</span>Findings<','<span>11</span>Parts &amp; repairs','Technician sign-off'].map(x=>html.indexOf(x));out.listed=html.split('>Spherical bearing<').length-1;
+ data=blank();data.values={job:'91001-01',cyl:'Bucket',rodNote:'Bearing worn.'};syncParts();out.view=partsView();data.parts[14]='2';const html=styledDisassembly({rev:1,record:{...blank(),values:{...data.values,findings:'Rod is worn.'},parts:data.parts}});out.order=['Piston inspection','Photo and video record','<span>09</span>Findings<','<span>10</span>Parts &amp; repairs','Technician sign-off'].map(x=>html.indexOf(x));out.listed=html.split('>Spherical bearing<').length-1;
  data=keep;return JSON.stringify(out)})()`));
 for(const [v,add,wantAdd,maybe,wantMaybe] of smart.cases){assert.equal(add,wantAdd,'adds for '+v);assert.equal(maybe,wantMaybe,'suggests for '+v)}
 assert.deepEqual([smart.kit,smart.mark],[['Seal kit'],['Gland bushing']]);assert.deepEqual([smart.added,smart.one,smart.gone,smart.kept,smart.removed,smart.old,smart.none],[{14:''},'1',false,'2',false,['0'],[]]);
@@ -737,3 +737,10 @@ const joined=JSON.parse(run(`(()=>{const keep=[data,index,view,assemblyStep,shop
 assert.equal(joined.before,false);assert.equal(joined.over,true);assert.deepEqual(joined.watch.slice(0,2),['Shop note','Own note']);assert.equal(joined.kept,'9');assert.match(joined.name,/data-act="quick:tech~0"[^>]*>Sam</);
 assert.deepEqual(joined.issues,[]);assert.equal(joined.qcBy,'Kris');
 console.log('PASS: shop settings follow the admin site, and anyone can complete the QC sign-off.');
+const lb=JSON.parse(run(`(()=>{const keep=data;data=blank();const got={tubeEye:{unit:'mm',x:'76.4',y:'76.1'}},work={bore:[{id:'a',bores:['tubeEye'],back:true,by:'Mac',at:'2026-12-22T12:00:00Z',note:'',line:{tubeEye:'Yes'},got}]};
+ const rec=(w,none)=>({rev:1,reason:'',record:recordOf({...blank(),values:{job:'91001-01'},none,parts:none?{}:{0:'1'},work:w})}),again={bore:[...work.bore,{...work.bore[0],id:'b',line:{tubeEye:'No'}}]},old={bore:[{id:'a',bores:['tube'],back:true,by:'Mac',at:'2026-12-22T12:00:00Z',note:'Fine'}]};
+ const out={none:styledDisassembly(rec(work,true)),plain:disassemblyHTML(rec(work,true)),asm:asmParts(rec(work,false)).map(l=>l.k+' '+l.name),again:asmParts(rec(again,false)).length,old:styledDisassembly(rec(old,false)),none0:asmParts(rec(undefined,true)).length,steps:stepOrder().includes(8)};
+ data.values={retracted:'860'};out.kept=stepOrder().includes(8);data=keep;return JSON.stringify(out)})()`));
+assert.match(lb.none,/Line boring: tube-eye bore/);assert.match(lb.none,/76\.4 mm/);assert.match(lb.plain,/Line boring: tube-eye bore/);assert.doesNotMatch(lb.none,/Critical dimensions|No replacement parts were selected/);assert.match(lb.none,/<span>10<\/span>Parts/);
+assert.deepEqual(lb.asm,['0 Seal kit','line-tubeEye Line boring: tube-eye bore']);assert.equal(lb.again,1,'a later inspection replaces the answer');assert.match(lb.old,/Bore inspection: Tube bore/);assert.equal(lb.none0,0);assert.deepEqual([lb.steps,lb.kept],[false,true]);
+console.log('PASS: line boring the machinist confirms is always in the report, the parts list and the assembly check.');
