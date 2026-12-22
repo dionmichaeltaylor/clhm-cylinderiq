@@ -53,7 +53,8 @@ jobs:
           path: build/report-pages
           retention-days: 7
   opening-screen:
-    # Pictures only, so the app never waits for them. The Intel Macs have no graphics chip to draw with.
+    # Pictures only, when asked for. The Intel Macs have no graphics chip to draw with, and the others are often short.
+    if: inputs.report_pages
     runs-on: macos-15
     timeout-minutes: 15
     continue-on-error: true
