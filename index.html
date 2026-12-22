@@ -933,7 +933,10 @@ function shopChecks(d=data){
  }
  const bulged=x=>/\b(bulg|balloon)/i.test(x);
  tip(found('tubeNote',bulged),5,[11].some(k=>Object.hasOwn(d.parts??{},k))||/\b(re-?tube|replac|new (tube|barrel))/i.test(all),'A bulged tube is recorded. Honing does not fix a bulge. Consider a new tube.');
- tip(found('tubeNote',x=>/\b(scor|pit(s|t|\b)|corro|rust)/i.test(x)&&!/\b(eye|bush|bearing|thread)/i.test(x)),5,/\b(hon(e|ed|ing)|re-?tube|replac|new (tube|barrel))\b/i.test(all)||Object.hasOwn(d.parts??{},11),'Bore damage is recorded. After honing, measure the bore again. Standard seals usually allow up to about 0.010 in (0.25 mm) over the original size.');
+ // Light scoring inside the tube is a honing job. The tube itself is never line bored.
+ const tubeFixed=/\b(hon(e|ed|ing)|re-?tube|replac|new (tube|barrel))\b/i.test(all)||Object.hasOwn(d.parts??{},11),light=clauses(v.tubeNote).some(x=>MINOR.test(x)&&/\b(scor|scratch)/i.test(x)&&!/\b(no|not|none|without|eye|bush\w*|bearing|thread\w*|outside|exterior|paint|pin)\b/i.test(x));
+ tip(light,5,tubeFixed,'Light scoring is recorded inside the tube. Honing is recommended. Measure the bore again after honing.');
+ tip(!light&&found('tubeNote',x=>/\b(scor|pit(s|t|\b)|corro|rust)/i.test(x)&&!/\b(eye|bush|bearing|thread)/i.test(x)),5,/\b(hon(e|ed|ing)|re-?tube|replac|new (tube|barrel))\b/i.test(all)||Object.hasOwn(d.parts??{},11),'Bore damage is recorded. After honing, measure the bore again. Standard seals usually allow up to about 0.010 in (0.25 mm) over the original size.');
  tip(found('tearNote',x=>/\b(stuck|seized|frozen|(won.?t|will not|would not) (move|come|budge))/i.test(x)&&/\b(gland|head|rod|piston)\b/i.test(x)),3,/\b(hydraulic|hand pump|oil pressure)/i.test(v.tearNote??''),'Do not push a stuck gland or rod out with shop air, and do not heat the tube. Follow the approved removal procedure.');
  follow(found('tearNote',x=>/\b(contamina|dirty|metal|shaving|debris|water|milky)/i.test(x)),3,10,/\b(flush|filter|clean the system|system clean|contamina|oil sample)/i.test(v.findings??''),'Contamination was found during teardown. Consider asking the customer to flush the system and check the filters before refitting.');
  tip(/\b(drift|creep|settl|sink|won.?t hold)/i.test(v.symptom??''),10,/\bvalve/i.test(v.findings??''),'Drift is not always the piston seal. Consider asking the customer to check the holding and control valves too.');
@@ -1931,6 +1934,8 @@ async function bringBack(n){
 const WORK='clhm-work-v1',WORK_LOST='clhm-work-lost',WORK_OUT='clhm-work-out',BORE_DRAFT='work-bore:',USUAL_DUTIES=['receiving','disassembly'];
 const BORES={rodEye:{i:4,name:'Rod-eye bore',note:'rodNote',unit:'rodUnit',ids:{x:'rodX',y:'rodY'}},tube:{i:5,name:'Tube bore',note:'tubeNote',unit:'tubeUnit',ids:{x:'tubeX',y:'tubeY',ra1:'tubeRa1',ra2:'tubeRa2'}},
  tubeEye:{i:5,name:'Tube-eye bore',note:'tubeNote',unit:'tubeUnit',ids:{x:'tubeEyeX',y:'tubeEyeY'}},gland:{i:6,name:'Gland rod bore',note:'headNote',unit:'headUnit',ids:{x:'headX',y:'headY'}}};
+// Only the eyes are line bored, never the inside of the tube.
+const lineBored=k=>k==='rodEye'||k==='tubeEye';
 let workInfo=null,workAsking=false,workAgain=false,sendFor='',looking=null,boring=null,workNote='';
 try{const x=JSON.parse(localStorage.getItem(WORK));if(x&&Array.isArray(x.todo)&&Array.isArray(x.people))workInfo=x}catch{}
 const savedWork=k=>{try{const x=JSON.parse(localStorage.getItem(k));return Array.isArray(x)?x:[]}catch{return []}},storeWork=(k,list)=>localStorage.setItem(k,JSON.stringify(list));
@@ -2023,9 +2028,10 @@ const isLine=l=>String(l.k).startsWith('line-');
 const boreResults=(w,i)=>(w?.bore??[]).filter(b=>b.got).map(b=>{
  const mine=b.bores.filter(k=>BORES[k]?.i===i);if(!mine.length)return '';
  const size=(x,g)=>reportValue(x)+(num(x)&&g.unit?' '+g.unit:'');
- return '<div class="rKeep"><h3>Bore inspection: '+esc(listed(mine.map(k=>BORES[k].name.toLowerCase())))+'</h3>'+reportTable(['Bore','X','Y','Line boring'],mine.map(k=>{
+ const lined=mine.some(k=>lineBored(k)||b.line?.[k]);
+ return '<div class="rKeep"><h3>Bore inspection: '+esc(listed(mine.map(k=>BORES[k].name.toLowerCase())))+'</h3>'+reportTable(['Bore','X','Y',...(lined?['Line boring']:[])],mine.map(k=>{
   const g=b.got[k]??{},ra=[g.ra1,g.ra2].filter(num);
-  return [BORES[k].name+(ra.length?', roughness '+ra.join(' / ')+' µm':''),size(g.x,g),size(g.y,g),b.line?.[k]==='Yes'?'Needed':b.line?.[k]==='No'?'Not needed':'—'];
+  return [BORES[k].name+(ra.length?', roughness '+ra.join(' / ')+' µm':''),size(g.x,g),size(g.y,g),...(lined?[b.line?.[k]==='Yes'?'Needed':b.line?.[k]==='No'?'Not needed':'—']:[])];
  }))+reportFacts([{label:'Inspected by',value:b.by+', '+dateOf(b.at)},...(b.note?[{label:'Machinist’s notes',value:b.note,remark:true}]:[])])+'</div>';
 }).join('');
 const qcFacts=w=>w?.qc?[{label:'Disassembly QC check',value:w.qc.by+', '+dateOf(w.qc.at)}]:[];
@@ -2144,7 +2150,7 @@ function openBore(item){
   if(keepBore()){view='bore';banner='';scrollTop()}
  });
 }
-const boreGaps=()=>boring.bores.flatMap(k=>[...(boring.units[k]?[]:['inches or mm for the '+BORES[k].name.toLowerCase()]),...['x','y'].filter(a=>!num(boring.values[k][a])&&boring.values[k][a]!==NOT_MEASURED).map(a=>BORES[k].name.toLowerCase()+' '+a.toUpperCase()),...(boring.line[k]?[]:['line boring, yes or no, for the '+BORES[k].name.toLowerCase()])]);
+const boreGaps=()=>boring.bores.flatMap(k=>[...(boring.units[k]?[]:['inches or mm for the '+BORES[k].name.toLowerCase()]),...['x','y'].filter(a=>!num(boring.values[k][a])&&boring.values[k][a]!==NOT_MEASURED).map(a=>BORES[k].name.toLowerCase()+' '+a.toUpperCase()),...(!lineBored(k)||boring.line[k]?[]:['line boring, yes or no, for the '+BORES[k].name.toLowerCase()])]);
 const jobLine=item=>esc([cylType(item.about.cyl)&&cylType(item.about.cyl)+' cylinder',item.about.customer,item.about.unit,item.about.brand].filter(Boolean).join(' · '));
 function boreForm(){
  const {item,bores,units,values}=boring,names={x:['X','Measure straight across.'],y:['Y','Quarter turn from X, then measure again.'],ra1:['Roughness 1 (µm)','Only if you measure it.'],ra2:['Roughness 2 (µm)','A second spot in the bore.']};
@@ -2152,14 +2158,14 @@ function boreForm(){
  bores.map(k=>'<section class="card"><h2>'+BORES[k].name+'</h2><div class="choice" role="group" aria-label="Inches or mm for the '+BORES[k].name.toLowerCase()+'">'+['mm','in'].map(u=>'<button type="button" data-act="boreUnit:'+k+'~'+u+'" aria-pressed="'+(units[k]===u)+'">'+u+'</button>').join('')+'</div><div class="pair">'+
   Object.keys(BORES[k].ids).map(a=>{const id='b-'+k+'-'+a,skip=values[k][a]===NOT_MEASURED,xy=a==='x'||a==='y';return '<div class="field'+(a==='x'||a==='ra1'?' first':'')+'"><div class="fieldTop"><label for="'+id+'">'+names[a][0]+'</label>'+(xy&&!skip?'<button type="button" class="cant" data-act="boreSkip:'+k+'~'+a+'">Can’t measure</button>':'')+'</div><small class="hint">'+names[a][1]+'</small>'+
    (skip?'<div class="choice skipped"><button type="button" id="'+id+'" data-act="boreSkip:'+k+'~'+a+'" aria-pressed="true">'+NOT_MEASURED+' · tap to enter one</button></div>':'<input id="'+id+'" data-bore="'+k+'~'+a+'" type="number" min="0" step="any" inputmode="decimal" value="'+esc(values[k][a])+'">')+'</div>'}).join('')+'</div>'+
-  '<h3 id="b-line-'+k+'">Does it need line boring?</h3><div class="choice" role="group" aria-labelledby="b-line-'+k+'">'+['Yes','No'].map(x=>'<button type="button" data-act="boreLine:'+k+'~'+x+'" aria-pressed="'+(boring.line[k]===x)+'">'+x+'</button>').join('')+'</div>'+(boring.line[k]==='Yes'?'<p class="muted">It goes on the parts list by itself.</p>':'')+
+  (!lineBored(k)?'':'<h3 id="b-line-'+k+'">Does it need line boring?</h3><div class="choice" role="group" aria-labelledby="b-line-'+k+'">'+['Yes','No'].map(x=>'<button type="button" data-act="boreLine:'+k+'~'+x+'" aria-pressed="'+(boring.line[k]===x)+'">'+x+'</button>').join('')+'</div>'+(boring.line[k]==='Yes'?'<p class="muted">It goes on the parts list by itself.</p>':''))+
   '<div class="gallery">'+boring.photos.map((p,n)=>p.key===k?'<div class="media"><img src="'+esc(p.url)+'" alt="'+BORES[k].name+' photo">'+btn('Remove','borePhotoOff:'+n,'link')+'</div>':'').join('')+addButton('+ Add photos','multiple data-borephoto="'+k+'"')+'</div></section>').join('')+
  '<section class="card"><div class="field"><label for="bore-notes">What did you find, and what does it need?</label><textarea id="bore-notes" data-borenote maxlength="2000">'+esc(boring.note)+'</textarea></div></section><p class="left" id="bore-left" role="status">'+boreLeft()+'</p><div class="actions">'+btn('Close for now','home','link')+btn('Put it back for someone else','boreLeave','link')+btn('Done, send it back','boreDone','primary')+'</div>';
 }
 const boreLeft=()=>{const g=boreGaps();return g.length?'Still needed: '+esc(g.join(', ')):'✓ Ready to send'};
 function boreDone(){
  const gaps=boreGaps();if(gaps.length){banner='Still needed: '+gaps.join(', ')+'.';return}
- const b=boring;sendAnswer(b.item,b.photos,{units:b.units,values:b.values,line:b.line,note:b.note.trim()},()=>{boring=null},'Sent back to '+b.item.from+'.');
+ const b=boring;sendAnswer(b.item,b.photos,{units:b.units,values:b.values,line:Object.fromEntries(Object.entries(b.line).filter(([k])=>lineBored(k))),note:b.note.trim()},()=>{boring=null},'Sent back to '+b.item.from+'.');
 }
 async function addBorePhotos(key,files){
  const b=view==='labour'?labour:boring,open=()=>b===(view==='labour'?labour:boring),keep=()=>b===labour?keepLabour():keepBore();
@@ -2406,7 +2412,7 @@ function mergeBore(d,bore,result,photos){
  for(const [key,url] of photos){const at=BORES[key].i+'-x';let n=1;while(d.photos[at+n]!==undefined)n++;d.photos[at+n]='Photo · Bore inspection';d.photoImages[at+n]=url;d.photoNotes[at+n]=BORES[key].name+', bore inspection'}
  Object.assign(bore,{back:true,by:result.by,at:result.at,note:String(result.note??'')});
  // An iPad on an older build doesn't send an answer about line boring.
- const line=Object.fromEntries(bore.bores.filter(k=>['Yes','No'].includes(result.line?.[k])).map(k=>[k,result.line[k]]));
+ const line=Object.fromEntries(bore.bores.filter(k=>lineBored(k)&&['Yes','No'].includes(result.line?.[k])).map(k=>[k,result.line[k]]));
  if(Object.keys(line).length)bore.line=line;
  bore.got=Object.fromEntries(bore.bores.map(k=>[k,{unit:String(result.units?.[k]??''),...Object.fromEntries(Object.keys(BORES[k].ids).map(a=>[a,String(result.values?.[k]?.[a]??'')]).filter(x=>x[1]))}]));
 }
@@ -2473,7 +2479,7 @@ function workAct(cmd,arg){
  if(cmd==='jobBack'){const row=shopRow(arg);if(row?.away)void busyWith('Taking it back…',async()=>{try{await askBackup('work/cancel',{id:row.away.id})}catch(e){if(e.code!=='gone')throw e}updateRow(arg,r=>{delete r.away});banner='Job '+arg+' is back with you.'});return true}
  if(cmd==='send'){const row=shopRow(arg);if(row&&canSend(row)){sendFor=arg;view='shopSend';scrollTop()}render();return true}
  if(cmd==='boreUnit'&&boring){const [k,u]=arg.split('~');if(boring.units[k]!==undefined)boring.units[k]=u;keepBore();render();return true}
- if(cmd==='boreLine'&&boring){const [k,x]=arg.split('~');if(boring.values[k]&&['Yes','No'].includes(x))boring.line[k]=x;keepBore();render();return true}
+ if(cmd==='boreLine'&&boring){const [k,x]=arg.split('~');if(boring.values[k]&&lineBored(k)&&['Yes','No'].includes(x))boring.line[k]=x;keepBore();render();return true}
  if(cmd==='boreSkip'&&boring){const [k,a]=arg.split('~'),v=boring.values[k];if(v)v[a]=v[a]===NOT_MEASURED?'':NOT_MEASURED;keepBore();render();return true}
  if(cmd==='borePhotoOff'&&boring){if(window.confirm('Remove this photo?'))boring.photos.splice(+arg,1);keepBore();render();return true}
  if(cmd==='boreDone'&&boring){boreDone();if(!bringing){render();showBanner()}return true}
