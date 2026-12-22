@@ -49,7 +49,7 @@ Each admin pastes their own Monday API token on the **Monday** page. It is tried
 
 A board is used when it has an **E2 Order#** column (text or numbers) and a **Documents** files column. New ones join by themselves. People without their own connection use the admin they are set to, or the only one there is.
 
-Technicians do not get quotes. A file counts as a quote when its name says so, or carries the number in the item's **E2 Quote#** column.
+Technicians do not get quotes, purchase orders or invoices. A file counts as one when its name says so, or carries the number in the item's **E2 Quote#** or **Customer PO#** column.
 
 ## Work on it
 

@@ -229,7 +229,7 @@ export function createShop({db,setupCode='',now=Date.now,mail=null,web=null,room
   });
  }
  async function search(m,find){
-  const look=async()=>{const on=m.boards.filter(b=>b.on);return (await find(on)).map(x=>({...x,files:on.find(b=>b.id===x.board).files,quote:on.find(b=>b.id===x.board).quote,place:on.find(b=>b.id===x.board).name}))};
+  const look=async()=>{const on=m.boards.filter(b=>b.on);return (await find(on)).map(x=>({...x,files:on.find(b=>b.id===x.board).files,office:on.find(b=>b.id===x.board).office,place:on.find(b=>b.id===x.board).name}))};
   let found;try{found=await look()}catch(e){if(e?.code!=='changed')throw e;await refreshBoards(m);return look()}
   if(!found.length&&now()-m.checked>10*MIN){const had=JSON.stringify(m.boards.filter(b=>b.on));await refreshBoards(m);if(JSON.stringify(m.boards.filter(b=>b.on))!==had)found=await look()}
   return found;
@@ -238,14 +238,14 @@ export function createShop({db,setupCode='',now=Date.now,mail=null,web=null,room
  const itemView=x=>({id:x.id,name:tidyName(x.name),place:x.place,e2:x.e2,received:x.received,...readName(x.name,x.place,unitOf)});
  const ONMONDAY=/^\d{4,6}(-\d{1,2})?$/,mondayJob=v=>{const job=String(v??'').trim();need(ONMONDAY.test(job)&&jobParts(job),400,'Check the job number.');return job};
  // One item, picked from a search. It has to be on a board that is in use.
- async function pickedItem(m,id){need(/^\d{1,24}$/.test(id),400,'Choose a job.');const x=await readItem(web,m.token,id),b=x&&m.boards.find(b=>b.on&&b.id===x.board);need(b,404,'That job is no longer on Monday.');return [{...x,files:b.files,quote:b.quote}]}
- // Prices are for the office. A technician never gets a quote, not in the list and not by asking for it.
+ async function pickedItem(m,id){need(/^\d{1,24}$/.test(id),400,'Choose a job.');const x=await readItem(web,m.token,id),b=x&&m.boards.find(b=>b.on&&b.id===x.board);need(b,404,'That job is no longer on Monday.');return [{...x,files:b.files,office:b.office}]}
+ // Prices are for the office. A technician never gets a quote, purchase order or invoice, not in the list and not by asking for it.
  async function filesFor(p,m,items){
   const all=await readFiles(web,m.token,items);if(SITE.includes(p.role))return all.map(x=>({...x,hidden:0}));
-  return all.map(x=>({...x,files:x.files.filter(f=>!f.quote),hidden:x.files.filter(f=>f.quote).length}));
+  return all.map(x=>({...x,files:x.files.filter(f=>!f.office),hidden:x.files.filter(f=>f.office).length}));
  }
- // Boards saved before quote numbers were read are read once more.
- const upToDate=async m=>{if(m.boards.some(b=>b.quote===undefined))await refreshBoards(m)};
+ // Boards saved before those columns were known are read once more.
+ const upToDate=async m=>{if(m.boards.some(b=>!Array.isArray(b.office)))await refreshBoards(m)};
  const reportItems=async(m,b)=>b.item===undefined?(await lookUp(m,mondayJob(b.job))).slice(0,20):pickedItem(m,String(b.item));
  const connected=p=>{const m=mondayFor(p);need(usable(m),409,'Monday is not connected for you yet. Ask your admin.');return m};
  const filing=new Map();
@@ -392,7 +392,7 @@ export function createShop({db,setupCode='',now=Date.now,mail=null,web=null,room
   // The old reports are in the same files column.
   async 'app/monday/files'(b,{bearer}){
    const {p}=await onShift(bearer),m=connected(p);
-   return monday(m,async()=>{await upToDate(m);const found=await reportItems(m,b),files=await filesFor(p,m,found);return {items:found.map((x,i)=>({name:tidyName(x.name),hidden:files[i].hidden,files:files[i].files.slice(0,60).map(({quote,...f})=>f)}))}});
+   return monday(m,async()=>{await upToDate(m);const found=await reportItems(m,b),files=await filesFor(p,m,found);return {items:found.map((x,i)=>({name:tidyName(x.name),hidden:files[i].hidden,files:files[i].files.slice(0,60).map(({office,...f})=>f)}))}});
   },
   // The link opens without a Monday sign-in, so it is given only for a file that really is on that job.
   async 'app/monday/open'(b,{bearer}){

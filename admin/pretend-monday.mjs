@@ -34,13 +34,13 @@ export function pretendMonday({token='pretend-monday-token-0001',boards=[],name=
    return json({data});
   }
   const single=/^query\{items\(ids:\[(\d+)\]\)\{id name board\{id\}\}\}$/.exec(q);if(single)return json({data:{items:itemsOf().filter(x=>x.id===single[1]).map(x=>({id:x.id,name:x.name,board:{id:x.board.id}}))}});
-  const ids=/^query\{items\(ids:\[([\d,]+)\],limit:100\)/.exec(q);if(ids)return json({data:{items:itemsOf().filter(x=>ids[1].split(',').includes(x.id)).map(x=>({id:x.id,column_values:[{id:x.board.columns.find(c=>c.type==='file').id,files:[...x.files.map(({bytes,...f})=>f),{}]},{id:'quote',text:x.quote??''}]}))}});
+  const ids=/^query\{items\(ids:\[([\d,]+)\],limit:100\)/.exec(q);if(ids)return json({data:{items:itemsOf().filter(x=>ids[1].split(',').includes(x.id)).map(x=>({id:x.id,column_values:[{id:x.board.columns.find(c=>c.type==='file').id,files:[...x.files.map(({bytes,...f})=>f),{}]},{id:'quote',text:x.quote??''},{id:'po',text:x.po??''}]}))}});
   const asset=/^query\{assets\(ids:\[(\d+)\]\)/.exec(q);if(asset)return json({data:{assets:[{public_url:'https://files.example.test/'+asset[1]+'.pdf'}]}});
   return error('InvalidArgumentException');
  };
  return m;
 }
-const columns=(job='text')=>[{id:'name',title:'Name',type:'name'},{id:'date4',title:'Date Received',type:'date'},{id:'e2x',title:'E2 Order#',type:job},{id:'quote',title:'E2 Quote#',type:'text'},{id:'docs',title:'Documents',type:'file'}];
+const columns=(job='text')=>[{id:'name',title:'Name',type:'name'},{id:'date4',title:'Date Received',type:'date'},{id:'e2x',title:'E2 Order#',type:job},{id:'quote',title:'E2 Quote#',type:'text'},{id:'po',title:'Customer PO#',type:'text'},{id:'docs',title:'Documents',type:'file'}];
 export const shopBoards=()=>[
  {id:'101',name:'North Pit',columns:columns(),items:[
   {id:'1',name:'North Pit - 3m9917 395 bucket cylinder (copy)',e2:'58123',received:'2026-12-10',files:[{asset_id:'501',name:'Old GoCanvas report.pdf',created_at:'2025-03-01T00:00:00Z'}]},

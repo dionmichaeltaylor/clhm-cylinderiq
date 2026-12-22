@@ -466,7 +466,7 @@ async function mondayFiles(at){
   const {items}=await askBackup('monday/files',mondayAsk(at)),files=items.flatMap(x=>x.files.map(f=>({...f,item:x.name})));
   // The report is what people come for, so it is on top. Photos are folded away.
   const photo=f=>/\.(jpe?g|png|heic|heif|gif|webp|mp4|mov)$/i.test(f.name),report=f=>/inspection|disassembly|assembly|job package|gocanvas|report/i.test(f.name),newest=(a,b)=>String(b.at).localeCompare(String(a.at));
-  const papers=files.filter(f=>!photo(f)).sort((a,b)=>report(b)-report(a)||newest(a,b)),photos=files.filter(photo).sort(newest),hidden=items.some(x=>x.hidden)?'<p><small>Quotes are only shown to admins.</small></p>':'';
+  const papers=files.filter(f=>!photo(f)).sort((a,b)=>report(b)-report(a)||newest(a,b)),photos=files.filter(photo).sort(newest),hidden=items.some(x=>x.hidden)?'<p><small>Quotes, purchase orders and invoices are only shown to admins.</small></p>':'';
   const row=f=>'<button type="button" class="mondayFile" data-act="mondayOpen:'+esc(at)+'~'+esc(f.id)+'"><b>'+esc(f.name)+'</b><small>'+esc([items.length>1?f.item:'',f.at?dayOf(f.at):''].filter(Boolean).join(' · '))+'</small></button>';
   mondayBox(at,files.length||hidden?papers.map(row).join('')+(photos.length?'<details class="photosThere"><summary>'+photos.length+(photos.length===1?' photo or video':' photos and videos')+'</summary>'+photos.map(row).join('')+'</details>':'')+hidden+'<p role="alert"></p>':
    '<p>'+(items.length?'This job is on Monday, but it has no files.':'No job '+esc(at)+' on the Monday boards. It may have been archived there.')+'</p>');

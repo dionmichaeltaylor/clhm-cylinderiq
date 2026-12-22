@@ -25,7 +25,7 @@ export function readBoard(b){
  const columns=Array.isArray(b?.columns)?b.columns:[],jobs=columns.filter(c=>JOB_TITLE.test(plain(c.title))&&JOB_TYPES.includes(c.type)),files=columns.filter(c=>c.type==='file');
  const job=jobs.find(c=>/^e2order/.test(plain(c.title)))??jobs[0],docs=files.find(c=>plain(c.title)==='documents')??files.find(c=>/^(files?|docs?|reports?)$/.test(plain(c.title)))??(files.length===1?files[0]:null);
  const got=columns.find(c=>c.type==='date'&&/^(date)?received(date)?$/.test(plain(c.title)));
- return b?.type&&b.type!=='board'||!job||!docs||!/^\d+$/.test(String(b.id))?null:{id:String(b.id),name:String(b.name??'').slice(0,120),space:String(b.workspace?.name??'').slice(0,80),job:job.id,number:job.type==='numbers',files:docs.id,quote:columns.find(c=>/^e2quote/.test(plain(c.title))&&JOB_TYPES.includes(c.type))?.id??'',...(got&&{received:got.id})};
+ return b?.type&&b.type!=='board'||!job||!docs||!/^\d+$/.test(String(b.id))?null:{id:String(b.id),name:String(b.name??'').slice(0,120),space:String(b.workspace?.name??'').slice(0,80),job:job.id,number:job.type==='numbers',files:docs.id,office:columns.filter(c=>/^(e2quote|quote|(customer|client)?(po|purchaseorder)|invoice)(no|num|number)?$/.test(plain(c.title))&&JOB_TYPES.includes(c.type)).map(c=>c.id).slice(0,4),...(got&&{received:got.id})};
 }
 export async function readAccount(web,token){const {me}=await ask(web,token,'query{me{name account{name}}}');if(!me)throw problem('refused');return {name:String(me.name??'').slice(0,80),account:String(me.account?.name??'').slice(0,80)}}
 export async function readBoards(web,token){
@@ -82,16 +82,16 @@ export async function findUnit(web,token,boards,units){
 export async function readItem(web,token,id){const {items}=await ask(web,token,'query{items(ids:['+id+']){id name board{id}}}'),x=items?.[0];return x&&{id:String(x.id),name:String(x.name??'').slice(0,200),board:String(x.board?.id??'')}}
 // Monday adds "(copy)" each time an item is duplicated.
 export const tidyName=name=>String(name??'').replace(/\s*\((copy|copie)[^)]*\)/gi,' ').replace(/\s+/g,' ').trim();
-/* A quote says so in its name, or carries the quote number the board has for that job. An inspection report is never taken for one. */
-export function isQuote(name,numbers=''){
- if(/inspection|disassembly|assembly|job package/i.test(name))return false;
- return /quot(e|ation)|(?<!\p{L})(estimate|soumission|devis|pric(e|es|ing))(?!\p{L})/iu.test(name)||[...String(numbers).matchAll(/\d{4,}/g)].some(([n])=>new RegExp('(?<!\\d)'+n+'(?!\\d)').test(name));
+/* Quotes, purchase orders and invoices. The name says so, or it carries the quote or order number the board has for that job. */
+export function isOffice(name,numbers=''){
+ if(/quot(e|ation)|purchase.?order|bon de commande|(?<!\p{L})(estimate|soumission|devis|pric(e|es|ing)|inv(oices?)?|factures?)(?!\p{L})|(?<![\p{L}\p{N}])p\.?o\.?s?(?!\p{L})/iu.test(name))return true;
+ return !/inspection|disassembly|assembly|job package/i.test(name)&&[...String(numbers).matchAll(/\d{4,}/g)].some(([n])=>new RegExp('(?<!\\d)'+n+'(?!\\d)').test(name));
 }
 export async function readFiles(web,token,items){
  if(!items.length)return [];
- const columns=[...new Set(items.flatMap(x=>[x.files,x.quote]).filter(Boolean))];
+ const columns=[...new Set(items.flatMap(x=>[x.files,...x.office]))];
  const {items:rows}=await ask(web,token,'query{items(ids:['+items.map(x=>x.id).join(',')+'],limit:100){id column_values(ids:['+columns.map(x=>q(x)).join(',')+']){id text ... on FileValue{files{... on FileAssetValue{asset_id name created_at}}}}}}');
- return items.map(x=>{const row=(rows??[]).find(r=>String(r.id)===x.id);if(!row)throw problem('changed');const numbers=x.quote?row.column_values?.find(c=>c.id===x.quote)?.text??'':'';return {item:x.id,files:(row.column_values?.find(c=>c.id===x.files)?.files??[]).filter(f=>f?.asset_id).map(f=>({id:String(f.asset_id),name:String(f.name??'').slice(0,200),at:String(f.created_at??'').slice(0,10),quote:isQuote(String(f.name??''),numbers)}))}});
+ return items.map(x=>{const row=(rows??[]).find(r=>String(r.id)===x.id);if(!row)throw problem('changed');const numbers=(row.column_values??[]).filter(c=>x.office.includes(c.id)).map(c=>c.text??'').join(' ');return {item:x.id,files:(row.column_values?.find(c=>c.id===x.files)?.files??[]).filter(f=>f?.asset_id).map(f=>({id:String(f.asset_id),name:String(f.name??'').slice(0,200),at:String(f.created_at??'').slice(0,10),office:isOffice(String(f.name??''),numbers)}))}});
 }
 // Good for an hour, without a Monday sign-in.
 export async function fileLink(web,token,id){const {assets}=await ask(web,token,'query{assets(ids:['+id+']){public_url}}'),url=assets?.[0]?.public_url;if(!/^https:\/\//.test(url??''))throw problem('changed');return url}

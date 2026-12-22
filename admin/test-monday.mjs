@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {createHash,randomBytes} from 'node:crypto';
 import {createShop} from './shop.mjs';
-import {fits,hasUnit,isQuote,readName} from './monday.mjs';
+import {fits,hasUnit,isOffice,readName} from './monday.mjs';
 import {pretendMonday,shopBoards} from './pretend-monday.mjs';
 for(const [text,job,want] of [['58123','58123-01',1],['58123-01','58123-01',2],['58123-1','58123-01',2],['58123-02','58123-01',0],['158123','58123-01',0],['581231','58123-01',0],['E2 58123, 58124','58124-01',1],['58123-02','58123',1],['',  '58123',0]])assert.equal(fits(text,job),want,text+' '+job);
 for(const [name,unit,want] of [['NPC - 3m9917 395 bucket','3M9917',true],['NPC - 3M-9917 bucket','3m9917',true],['EX 07 stick','EX-07',true],['EX-071 stick','EX-07',false],['13M9917 lift','3M9917',false],['x','',false]])assert.equal(hasUnit(name,unit),want,name);
 assert.deepEqual(readName('NPC - 3M9917 THUMB CYLINDER (copy) (copy)','NPC'),{customer:'NPC',unit:'3M9917',cyl:'Thumb',isCylinder:true});assert.equal(readName('NPC - 3M9917 PINS (copy)','NPC').isCylinder,undefined);
-for(const [name,number,want] of [['Quotation #70001.pdf','',true],['quote_final.pdf','',true],['Customer Estimate.pdf','',true],['70002-1.pdf','70002',true],['170002.pdf','70002',false],['58123 - Inspection 01549 - thumb.pdf','58123',false],['Price list.xlsx','',true],['photo.jpg','70002',false],['Enterprise.pdf','',false]])assert.equal(isQuote(name,number),want,name);
+for(const [name,number,want] of [['Quotation #70001.pdf','',true],['quote_final.pdf','',true],['Customer Estimate.pdf','',true],['70002-1.pdf','70002',true],['170002.pdf','70002',false],['58123 - Inspection 01549 - thumb.pdf','58123',false],['Price list.xlsx','',true],['photo.jpg','70002',false],['Enterprise.pdf','',false],['Quotation - cylinder assembly.pdf','',true],['PO 5.pdf','',true],['PO#4500.pdf','',true],['NPC_P.O._4500.pdf','',true],['Purchase Order.pdf','',true],['Invoice 88.pdf','',true],['INV-88.pdf','',true],['facture.pdf','',true],['4500123.pdf','PO 4500123',true],['Port seals.pdf','',false],['Inventory.pdf','',false],['Depot photo.jpg','',false],['Job 58123-01 - Complete job package - 2026-12-22 093000.pdf','2026',false],['SAMPLE Job 91395-01 - Disassembly inspection.pdf','91395',false]])assert.equal(isOffice(name,number),want,name);
 const unit=(c,w)=>w==='EX-07';
 assert.deepEqual(readName('NPC - 3m9917 395 bucket cylinder (copy)','NPC'),{customer:'NPC',unit:'3M9917',model:'395',cyl:'Bucket',isCylinder:true});
 assert.deepEqual(readName('NPC - 7M9912 16M steering Cylinder (copy)','NPC'),{customer:'NPC',unit:'7M9912',model:'16M',cyl:'Steering',isCylinder:true});
@@ -71,11 +71,11 @@ assert.equal((await pad('sam','monday/files',{item:'30'})).items[0].files[0].nam
 assert.equal((await pad('sam','monday/open',{item:'30',file:'501'},false)).status,404);assert.equal((await pad('sam','monday/files',{item:'7'},false)).status,404,'not from a board that is left out');for(const x of ['','1]','a'])assert.equal((await pad('sam','monday/files',{item:x},false)).status,400);for(const u of ['','abc','7'])assert.equal((await pad('sam','monday/unit',{unit:u},false)).status,400);
 
 /* Quotes are for the office. */
-Object.assign(one.boards[0].items.find(x=>x.id==='30'),{quote:'70002'}).files.push({asset_id:'531',name:'Quotation 2024.pdf',created_at:'2024-02-21T00:00:00Z'},{asset_id:'532',name:'70002-1.pdf',created_at:'2024-02-21T00:00:00Z'});
-const seen=async who=>{const [x]=(await pad(who,'monday/files',{item:'30'})).items;return [x.files.map(f=>f.name),x.hidden]};assert.deepEqual(await seen('sam'),[['Boom 2024.pdf'],2]);assert.deepEqual(await seen('dion'),[['Boom 2024.pdf','Quotation 2024.pdf','70002-1.pdf'],0]);
-for(const f of ['531','532'])assert.equal((await pad('sam','monday/open',{item:'30',file:f},false)).status,404,'a technician cannot open one by its number');assert((await pad('dion','monday/open',{item:'30',file:'532'})).url);
-// A connection saved by an older version learns the quote column by itself.
-db.all("UPDATE monday SET boards=? WHERE person='dion'",JSON.stringify(JSON.parse(db.all("SELECT boards FROM monday WHERE person='dion'")[0].boards).map(({quote,...b})=>b)));assert.equal((await seen('sam'))[1],2);
+Object.assign(one.boards[0].items.find(x=>x.id==='30'),{quote:'70002',po:'4500123'}).files.push({asset_id:'531',name:'Quotation 2024.pdf',created_at:'2024-02-21T00:00:00Z'},{asset_id:'532',name:'70002-1.pdf',created_at:'2024-02-21T00:00:00Z'},{asset_id:'533',name:'4500123.pdf',created_at:'2024-02-21T00:00:00Z'});
+const seen=async who=>{const [x]=(await pad(who,'monday/files',{item:'30'})).items;return [x.files.map(f=>f.name),x.hidden]};assert.deepEqual(await seen('sam'),[['Boom 2024.pdf'],3]);assert.deepEqual(await seen('dion'),[['Boom 2024.pdf','Quotation 2024.pdf','70002-1.pdf','4500123.pdf'],0]);
+for(const f of ['531','532','533'])assert.equal((await pad('sam','monday/open',{item:'30',file:f},false)).status,404,'a technician cannot open one by its number');assert((await pad('dion','monday/open',{item:'30',file:'532'})).url);
+// A connection saved by an older version learns the quote and order columns by itself.
+db.all("UPDATE monday SET boards=? WHERE person='dion'",JSON.stringify(JSON.parse(db.all("SELECT boards FROM monday WHERE person='dion'")[0].boards).map(({office,...b})=>b)));assert.equal((await seen('sam'))[1],3);
 
 /* Boards change. */
 m=(await call('dion','all')).monday[0];await call('dion','monday/boards',{on:['101'],off:['102','103'],version:m.version});assert.equal((await call('dion','monday/boards',{on:[],off:[],version:m.version},false)).status,409);assert.equal((await pad('sam','monday/find',{job:'60001'})).items.length,0);
