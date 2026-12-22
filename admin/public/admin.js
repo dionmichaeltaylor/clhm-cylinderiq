@@ -37,9 +37,9 @@ function entry(error=''){
  if(invite){$('#app').innerHTML=shell('<h1>Set up your sign-in</h1><p>This device’s fingerprint, face or PIN will be your key. There is no password to remember.</p>'+bad+'<button class="primary" data-do="invited">Set up on this device</button>');return}
  $('#app').innerHTML=shell('<h1>Shop admin</h1><p>Use your fingerprint, face or device PIN.</p>'+bad+'<button class="primary" data-do="signin">Sign in</button><details><summary>Lost your device?</summary><form data-form="recover" class="field"><label for="rec">Recovery code</label><input id="rec" autocomplete="off" required><p></p><button>Use code</button></form></details>');
 }
-function setup(ready){
+function setup(ready,issue){
  $('#app').innerHTML=shell(ready?'<h1>First-time setup</h1><p>You’ll be the owner. This device’s fingerprint, face or PIN becomes your key.</p><p class="error" role="alert"></p><form data-form="setup"><div class="field"><label for="su-name">Your name</label><input id="su-name" required maxlength="60" autocomplete="name"></div><div class="field"><label for="su-code">Setup code</label><input id="su-code" type="password" required autocomplete="off"><small>The one you typed in at the hosting company.</small></div><button class="primary">Create my sign-in</button></form>':
-  '<h1>Almost there</h1><p>Add a secret named <b>SETUP_CODE</b>, at least 12 characters long, at the hosting company. Then refresh this page.</p>');
+  '<h1>Almost there</h1><p>'+(issue==='short'?'Your <b>SETUP_CODE</b> arrived, but it’s too short. Change it to at least 12 characters in Cloudflare, then refresh this page.':'This site can’t see a <b>SETUP_CODE</b> yet. In Cloudflare, add it as a secret under <b>Settings</b>, <b>Variables and Secrets</b>. Don’t use the list inside the Build section. Then refresh this page.')+'</p>');
 }
 function showCodes(codes,then){
  openBox('<h2>Save your recovery codes</h2><p>If you lose this device, one of these gets you back in. Each works once. Print them and keep them somewhere safe. They won’t be shown again.</p><div class="codes">'+codes.map(c=>'<div>'+c+'</div>').join('')+'</div><div class="row"><button data-do="copycodes">Copy</button><button data-do="savecodes">Download</button><button class="primary" data-do="closebox">I’ve saved them</button></div>');
@@ -142,5 +142,5 @@ document.addEventListener('input',e=>{const k=e.target.dataset.limit;if(k)$('#in
 
 (async()=>{
  if(/^\/join/.test(location.pathname)){$('#app').innerHTML=shell('<h1>One more step</h1><p>This code is for the Carol Lake Inspects app. Open the app, tap <b>Connect this iPad</b>, and scan the code there.</p>');return}
- try{const s=await call('state');if(invite)entry();else if(s.setup)setup(s.setupReady);else if(s.me)await refresh();else entry()}catch(e){entry(e.message)}
+ try{const s=await call('state');if(invite)entry();else if(s.setup)setup(s.setupReady,s.setupIssue);else if(s.me)await refresh();else entry()}catch(e){entry(e.message)}
 })();

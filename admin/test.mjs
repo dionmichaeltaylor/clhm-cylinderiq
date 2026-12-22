@@ -20,6 +20,7 @@ function key(rsa=false){
   make:(o,flags=0x45)=>({ticket:o.id,id:b64(id),clientData:b64(data('webauthn.create',o.challenge)),authData:b64(auth(flags,Buffer.concat([Buffer.alloc(16),Buffer.from([0,16]),id,randomBytes(70)]))),publicKey:b64(publicKey.export({type:'spki',format:'der'})),alg:rsa?-257:-7,label:'Test laptop'}),
   sign(o,{flags=5,from,site}={}){const c=data('webauthn.get',o.challenge,from),a=auth(flags,undefined,site),s=createSign('sha256').update(Buffer.concat([a,sha(c)])).sign(privateKey);return {ticket:o.id,id:b64(id),clientData:b64(c),authData:b64(a),signature:b64(s)}}};
 }
+for(const [setupCode,why] of [['','missing'],['short','short']]){const r=await createShop({db,setupCode,now:()=>clock})(new Request(origin+'/v1/state',{method:'POST',headers:{'content-type':'application/json',origin},body:'{}'}));assert.equal((await r.json()).setupIssue,why)}
 const dion=client(),k1=key();
 assert.deepEqual(await dion('state'),{setup:true,setupReady:true,me:null});
 assert.equal((await dion('state',{},{from:'https://evil.test',ok:false})).status,403);assert.equal((await dion('state',{},{from:null,ok:false})).status,403);

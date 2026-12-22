@@ -11,7 +11,7 @@ A private site for deciding who can use the app. It holds names, roles, connecte
    - Root directory: `admin`
    - Build command: leave empty
    - Deploy command: `npx wrangler deploy`
-4. Start a build. When it finishes, open the project's **Settings**, then **Variables and Secrets**. Add a **Secret** named `SETUP_CODE` with at least 12 characters that only you know. Save and deploy.
+4. Start a build. When it finishes, open the project's **Settings**, then **Variables and Secrets**. Do not use the list of the same name inside the **Build** section; the site cannot see that one. Add a **Secret** named `SETUP_CODE` with at least 12 characters that only you know. Save and deploy.
 5. Open the site address it gives you **right away**, enter your name and the setup code, and confirm with your fingerprint, face or device PIN.
 6. Print the recovery codes. Add a second owner.
 7. Once you can sign in, the setup code does nothing. It can be deleted.

@@ -106,7 +106,7 @@ export function createShop({db,setupCode='',now=Date.now}){
  function target(me,id){const p=person(id);need(p,404,'That person is no longer on the list. Refresh the page.');need(mayManage(me,p.role),403,'Only an owner can change an admin or owner.');return p}
 
  const api={
-  async state(_,{token}){const me=await who(token);return {setup:!hasOwner(),setupReady:setupCode.length>=12,me:me&&{id:me.id,name:me.name,role:me.role}}},
+  async state(_,{token}){const me=await who(token);return {setup:!hasOwner(),setupReady:setupCode.length>=12,...(!hasOwner()&&setupCode.length<12&&{setupIssue:setupCode?'short':'missing'}),me:me&&{id:me.id,name:me.name,role:me.role}}},
 
   /* Passkeys */
   async 'passkey/options'(b,{token,rpId}){
