@@ -1492,12 +1492,12 @@ function styledDisassembly(x,record=true){
  const closing=sectionFacts(10,v),symptomFact=closing.filter(r=>r.label==='Reported symptom / failure'),signoff=closing.filter(r=>!['Findings and recommendation','Reported symptom / failure'].includes(r.label)).concat(d.template?.fieldLabel?[{label:d.template.fieldLabel,value:reportValue(v.extra)}]:[]).concat(qcFacts(d.work));
  const gap=dimsUsed(d)?0:1;
  // Drawn in the order of the sections, so photo and video numbers match the files.
- const sectionsHTML=steps.slice(0,9).map((s,i)=>reportCard(s[0],reportFacts(sectionFacts(i,v).filter(f=>!f.ndt).concat(i===3?sealFacts(v):i===1?[...(plugged(v)?[{label:'Plugged by us with',value:(qty(v.plugQty)?v.plugQty+' × ':'')+v.plugWith}]:[]),...(v.colour?[{label:'Cylinder colour',value:v.colour}]:[])]:[],boreFacts(d.work,i)))+(NDT[i]?'<h3>NDT results</h3>'+reportFacts(sectionFacts(i,v).filter(f=>f.ndt)):'')+media(i),reportNumber(i+1))).join('');
+ const sectionsHTML=steps.slice(0,9).map((s,i)=>reportCard(s[0],reportFacts(sectionFacts(i,v).filter(f=>!f.ndt).concat(i===3?sealFacts(v):i===1?[...(plugged(v)?[{label:'Plugged by us with',value:(qty(v.plugQty)?v.plugQty+' × ':'')+v.plugWith}]:[]),...(v.colour?[{label:'Cylinder colour',value:v.colour}]:[])]:[],boreFacts(d.work,i)))+(NDT[i]?'<h3>NDT results</h3>'+reportFacts(sectionFacts(i,v).filter(f=>f.ndt)):'')+media(i)+boreResults(d.work,i),reportNumber(i+1))).join('');
  // The report ends with what was found, the one parts list, and the sign-off, so nobody has to look back for them.
  const partsHTML=reportCard(sections[9][0],partsBody+media(9),reportNumber(11-gap));
  const findingsHTML=reportCard('Findings',reportFacts(symptomFact)+(findings?'<div class="rFinding"><b>Findings and recommendation</b><p>'+esc(findings)+'</p></div>':'')+media(10),reportNumber(10-gap));
  return reportLead(cylType(v.cyl)?cylType(v.cyl)+' cylinder inspection':'Hydraulic cylinder inspection','Disassembly inspection',v,sampleRecord(d),'')+
-  openHTML+damageCard(seq.damage)+attentionCard(flagged)+heroHTML+sectionsHTML+boreCard(d.work)+(record?evidenceRecord(disassemblyRecord(x)):'')+findingsHTML+partsHTML+
+  openHTML+damageCard(seq.damage)+attentionCard(flagged)+heroHTML+sectionsHTML+(record?evidenceRecord(disassemblyRecord(x)):'')+findingsHTML+partsHTML+
   reportCard('Technician sign-off',reportFacts(signoff)+'<p class="rNote">Recorded measurements and findings are not a repair authorization or equipment release.</p>',reportNumber(12-gap),true);
 }
 function styledAssembly(r,record=true){
@@ -1988,13 +1988,15 @@ function lineBoring(w){
  return Object.keys(BORES).filter(k=>last[k]?.need).map(k=>({k:'line-'+k,q:'1',name:'Line boring: '+BORES[k].name.toLowerCase(),by:last[k].by}));
 }
 const isLine=l=>String(l.k).startsWith('line-');
-/* The machinist's own readings and answers, always in the report as they were sent. */
-function boreCard(w){
- return reportCard('Bore inspection',(w?.bore??[]).filter(b=>b.got).map(b=>reportTable(['Bore','X','Y','Line boring'],b.bores.filter(k=>BORES[k]).map(k=>{
-  const g=b.got[k]??{},size=x=>reportValue(x)+(num(x)&&g.unit?' '+g.unit:''),ra=[g.ra1,g.ra2].filter(num);
-  return [BORES[k].name+(ra.length?', roughness '+ra.join(' / ')+' µm':''),size(g.x),size(g.y),b.line?.[k]==='Yes'?'Needed':b.line?.[k]==='No'?'Not needed':'—'];
- }))+reportFacts([{label:'Inspected by',value:b.by+', '+dateOf(b.at)},...(b.note?[{label:'Machinist’s notes',value:b.note,remark:true}]:[])])).join(''),'',true);
-}
+/* The machinist's own readings and answers, always in the report as they were sent, at the end of the section the bore belongs to. */
+const boreResults=(w,i)=>(w?.bore??[]).filter(b=>b.got).map(b=>{
+ const mine=b.bores.filter(k=>BORES[k]?.i===i);if(!mine.length)return '';
+ const size=(x,g)=>reportValue(x)+(num(x)&&g.unit?' '+g.unit:'');
+ return '<div class="rKeep"><h3>Bore inspection: '+esc(listed(mine.map(k=>BORES[k].name.toLowerCase())))+'</h3>'+reportTable(['Bore','X','Y','Line boring'],mine.map(k=>{
+  const g=b.got[k]??{},ra=[g.ra1,g.ra2].filter(num);
+  return [BORES[k].name+(ra.length?', roughness '+ra.join(' / ')+' µm':''),size(g.x,g),size(g.y,g),b.line?.[k]==='Yes'?'Needed':b.line?.[k]==='No'?'Not needed':'—'];
+ }))+reportFacts([{label:'Inspected by',value:b.by+', '+dateOf(b.at)},...(b.note?[{label:'Machinist’s notes',value:b.note,remark:true}]:[])])+'</div>';
+}).join('');
 const qcFacts=w=>w?.qc?[{label:'Disassembly QC check',value:w.qc.by+', '+dateOf(w.qc.at)}]:[];
 
 /* Sending. A send that may not have arrived is taken back later, so nothing is left waiting that nobody is tracking. */
