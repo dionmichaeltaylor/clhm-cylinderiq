@@ -44,34 +44,26 @@ o=await again('signin/options');clock+=6*60000;assert.equal((await client()('sig
 await again('signout');assert.equal((await again('all',{},{ok:false})).status,401);
 
 /* People and roles. */
-const sam=(await dion('people/add',{name:'Sam',role:'technician'})).id,kris=(await dion('people/add',{name:'Kris',role:'qc'})).id,ray=(await dion('people/add',{name:'Ray',role:'admin'})).id;
-assert.equal((await dion('people/add',{name:'sam',role:'technician'},{ok:false})).status,409);assert.equal((await dion('people/add',{name:'Z',role:'boss'},{ok:false})).status,400);
+const sam=(await dion('people/add',{name:'Sam',role:'technician'})).id,ray=(await dion('people/add',{name:'Ray',role:'admin'})).id;
+assert.equal((await dion('people/add',{name:'sam',role:'technician'},{ok:false})).status,409);assert.equal((await dion('people/add',{name:'Z',role:'qc'},{ok:false})).status,400);
 const me=all.me.id;for(const change of [{role:'technician'},{active:false}])assert.equal((await dion('people/update',{id:me,...change},{ok:false})).status,409);
 assert.equal((await dion('people/invite',{id:sam,kind:'site'},{ok:false})).status,409);
 const link=await dion('people/invite',{id:ray,kind:'site'}),rayC=client(),k2=key(true);
 o=await rayC('passkey/options',{via:'invite',code:link.code.toLowerCase()});await rayC('passkey/save',k2.make(o));assert.equal((await client()('passkey/options',{via:'invite',code:link.code},{ok:false})).status,403);
 await signin(client(),k2);
 // An admin looks after the shop floor and nothing above it.
-for(const [name,body] of [['people/add',{name:'Q',role:'admin'}],['people/update',{id:me,name:'Q'}],['people/update',{id:sam,role:'owner'}],['people/invite',{id:me,kind:'site'}],['people/pin',{id:me}]])assert.equal((await rayC(name,body,{ok:false})).status,403,name);
+for(const [name,body] of [['people/add',{name:'Q',role:'admin'}],['people/update',{id:me,name:'Q'}],['people/update',{id:sam,role:'owner'}],['people/invite',{id:me,kind:'site'}]])assert.equal((await rayC(name,body,{ok:false})).status,403,name);
 await rayC('people/update',{id:sam,name:'Sam S'});
 
 /* iPads: scan once, check in, lock, unlock, release. */
 const none=client(),app=(name,body,bearer,ok=true)=>none(name,body,{bearer,from:null,ok}),join=async(id,ok=true)=>app('app/join',{code:(await dion('people/invite',{id,kind:'device'})).code,device:'Shop iPad',build:'60'},undefined,ok);
 const late=await dion('people/invite',{id:sam,kind:'device'});clock+=16*60000;assert.equal((await app('app/join',{code:late.code},undefined,false)).status,403);
 const replaced=await dion('people/invite',{id:sam,kind:'device'}),pad=await join(sam);assert.equal((await app('app/join',{code:replaced.code},undefined,false)).status,403);
-assert.deepEqual([pad.state,pad.person.name,pad.can.qc,pad.settings.recipients],['on','Sam S',false,null]);
+assert.deepEqual([pad.state,pad.person.name,pad.settings.recipients],['on','Sam S',null]);
 assert.equal((await app('app/join',{code:link.code},undefined,false)).status,403);assert.equal((await none('all',{},{bearer:pad.token,ok:false})).status,401,'an iPad key cannot open the admin site');
 const check=()=>app('app/check',{build:'61'},pad.token).then(r=>r.state);assert.equal(await check(),'on');assert.equal((await app('app/check',{},'x'.repeat(43))).state,'off');assert.equal((await app('app/check',{})).state,'off');
 await dion('people/update',{id:sam,active:false});assert.equal(await check(),'off');assert.equal((await dion('people/invite',{id:sam,kind:'device'},{ok:false})).status,409);await dion('people/update',{id:sam,active:true});assert.equal(await check(),'on');
 all=await dion('all');const d=all.people.find(p=>p.id===sam).devices[0];assert.equal(d.build,'61');await dion('devices/set',{id:d.id,state:'off'});assert.equal(await check(),'off');await dion('devices/set',{id:d.id,state:'on'});assert.equal(await check(),'on');
-
-/* QC: the reviewer's own PIN, with a limit on guessing. */
-assert.equal((await dion('people/pin',{id:sam},{ok:false})).status,409);const {pin}=await dion('people/pin',{id:kris});assert.match(pin,/^\d{6}$/);
-assert.deepEqual((await app('app/check',{},pad.token)).approvers.map(p=>p.name),['Kris']);assert.deepEqual(await app('app/qc',{person:kris,pin},pad.token),{id:kris,name:'Kris'});
-assert.equal((await app('app/qc',{person:sam,pin},pad.token,false)).status,403);assert.equal((await app('app/qc',{person:kris,pin},undefined,false)).status,403);
-const wrong=pin==='000000'?'000001':'000000';for(let i=0;i<5;i++)assert.equal((await app('app/qc',{person:kris,pin:wrong},pad.token,false)).status,403);
-assert.equal((await app('app/qc',{person:kris,pin},pad.token,false)).status,429);clock+=16*60000;await app('app/qc',{person:kris,pin},pad.token);
-await dion('people/update',{id:kris,role:'technician'});await dion('people/update',{id:kris,role:'qc'});assert.equal((await app('app/qc',{person:kris,pin},pad.token,false)).status,403,'losing the role loses the PIN');
 
 /* Settings reach the iPads, and two people cannot overwrite each other. */
 await dion('settings',{key:'recipients',value:['a@b.ca','a@b.ca '],version:0});assert.equal((await rayC('settings',{key:'recipients',value:[],version:0},{ok:false})).status,409);
@@ -88,5 +80,5 @@ const lost=client();await lost('recover',{code:first.codes[0].toLowerCase().repl
 const fresh=await lost('recovery/new');assert.equal((await client()('recover',{code:first.codes[1]},{ok:false})).status,403);await client()('recover',{code:fresh.codes[0]});
 assert.equal((await lost('passkeys/remove',{id:k1.id},{ok:false})).status,409);
 clock+=13*3600000;assert.equal((await dion('all',{},{ok:false})).status,401,'sessions end after 12 hours');
-const dump=JSON.stringify(['people','devices','invites','recovery','sessions','log'].map(t=>db.all('SELECT * FROM '+t)));for(const x of [pad.token,pin,fresh.codes[1].replaceAll('-','')])assert.ok(!dump.includes(x),'secrets are stored only as fingerprints');
-console.log('PASS: admin sign-in, roles, iPads, QC PINs, settings and recovery follow the rules.');
+const dump=JSON.stringify(['people','devices','invites','recovery','sessions','log'].map(t=>db.all('SELECT * FROM '+t)));for(const x of [pad.token,fresh.codes[1].replaceAll('-','')])assert.ok(!dump.includes(x),'secrets are stored only as fingerprints');
+console.log('PASS: admin sign-in, roles, iPads, settings and recovery follow the rules.');

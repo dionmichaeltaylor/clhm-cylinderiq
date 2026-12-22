@@ -15,7 +15,7 @@ import Foundation
         check(ShopInvite("https://evil.test/join#" + code, only: own) == nil, "another site")
 
         // Exactly what the admin server sends (see admin/test.mjs), including fields this app does not know yet.
-        let json = #"{"state":"on","token":"t","person":{"id":"1","name":"Sam","role":"technician","roleName":"Technician"},"can":{"qc":false},"approvers":[{"id":"2","name":"Kris"}],"settings":{"recipients":null,"limits":{"tubeOval":"0.2"},"watch":[{"id":"n","cyl":"","brand":"","i":4,"text":"Check"}],"offlineDays":7},"later":true}"#
+        let json = #"{"state":"on","token":"t","person":{"id":"1","name":"Sam","role":"technician","roleName":"Technician"},"settings":{"recipients":null,"limits":{"tubeOval":"0.2"},"watch":[{"id":"n","cyl":"","brand":"","i":4,"text":"Check"}],"offlineDays":7},"later":true}"#
         let view = try JSONDecoder().decode(ShopPass.View.self, from: Data(json.utf8)), now = Date()
         var pass = ShopPass(site: own, token: "t", view: view, checked: now.addingTimeInterval(-6 * 86_400))
         check(!pass.needsInternet(now: now), "six days offline is fine")

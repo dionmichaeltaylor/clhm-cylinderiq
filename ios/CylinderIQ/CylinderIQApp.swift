@@ -585,7 +585,6 @@ private struct CylinderWorkbench: UIViewRepresentable {
         bridge.add(context.coordinator, name: "checkpointCylinderIQ")
         bridge.add(context.coordinator, name: "videoCylinderIQ")
         bridge.add(context.coordinator, name: "writerCylinderIQ")
-        bridge.add(context.coordinator, name: "qcCylinderIQ")
         context.coordinator.access = access
         if localShop {
             bridge.add(context.coordinator, name: "openShopReport")
@@ -657,7 +656,6 @@ private struct CylinderWorkbench: UIViewRepresentable {
         view.configuration.userContentController.removeScriptMessageHandler(forName: "checkpointCylinderIQ")
         view.configuration.userContentController.removeScriptMessageHandler(forName: "videoCylinderIQ")
         view.configuration.userContentController.removeScriptMessageHandler(forName: "writerCylinderIQ")
-        view.configuration.userContentController.removeScriptMessageHandler(forName: "qcCylinderIQ")
         view.configuration.userContentController.removeScriptMessageHandler(forName: "openShopReport")
         view.stopLoading()
         view.uiDelegate = nil
@@ -842,16 +840,6 @@ private struct CylinderWorkbench: UIViewRepresentable {
             }
             if message.name == "writerCylinderIQ", let payload = message.body as? [String: Any], let view = reportWebView {
                 handleWriter(payload, view: view)
-                return
-            }
-            if message.name == "qcCylinderIQ", let payload = message.body as? [String: String], let view = reportWebView,
-               let person = payload["person"], let pin = payload["pin"] {
-                Task {
-                    var name = "", problem = ""
-                    do { name = try await ShopAccess.shared.approveQC(person: person, pin: pin) } catch { problem = error.localizedDescription }
-                    view.callAsyncJavaScript("window.qcResult(name, problem)", arguments: ["name": name, "problem": problem],
-                                             in: nil, in: .page, completionHandler: nil)
-                }
                 return
             }
             if message.name == "videoCylinderIQ", let payload = message.body as? [String: Any], let view = reportWebView {

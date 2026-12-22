@@ -1,7 +1,7 @@
 'use strict';
 const $=s=>document.querySelector(s),esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''),unb64=t=>Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
-const ROLES={technician:['Technician','Does inspections and assembly. Can’t sign off QC without a QC reviewer’s PIN.'],qc:['QC reviewer','Everything a technician does, plus QC sign-off.'],admin:['Admin','Everything above, plus this site: adding techs and changing shop settings.'],owner:['Owner','Everything, including adding admins and other owners.']};
+const ROLES={technician:['Technician','Uses the app: inspections, assembly, QC sign-off and reports.'],admin:['Admin','Everything above, plus this site: adding techs and changing shop settings.'],owner:['Owner','Everything, including adding admins and other owners.']};
 const SECTIONS=['Job & equipment (start of job)','Receiving','Wash & prep','Disassembly','Rod inspection','Tube inspection','Head / gland','Piston inspection','Critical dimensions','Parts & repairs'];
 const LIMITS=[['eyeOval','Rod-eye and tube-eye bore, X to Y difference','mm'],['bearingOval','Bearing ID, X to Y difference','mm'],['tubeOval','Tube bore, X to Y difference','mm'],['headOval','Gland rod bore, X to Y difference','mm'],['pistonOval','Piston OD, X to Y difference','mm'],['rodGap','Rod to gland clearance','mm'],['pistonGap','Piston to tube clearance','mm'],['rodRa','Rod surface roughness','µm'],['tubeRa','Tube surface roughness','µm'],['torque','Torque difference from specified','%']];
 let all=null,tab='people',busy=false;
@@ -62,7 +62,7 @@ function draw(){
 }
 const pages={
  people(){
-  const row=p=>'<div class="person'+(p.active?'':' off')+'"><div><h3>'+esc(p.name)+(p.id===all.me.id?' <small>(you)</small>':'')+'</h3><span class="role">'+ROLES[p.role][0]+(p.active?'':' · turned off')+'</span>'+(p.active&&p.role==='qc'&&!p.pin?'<br><small>No QC PIN yet. Tap Edit to make one.</small>':'')+'</div><div>'+
+  const row=p=>'<div class="person'+(p.active?'':' off')+'"><div><h3>'+esc(p.name)+(p.id===all.me.id?' <small>(you)</small>':'')+'</h3><span class="role">'+ROLES[p.role][0]+(p.active?'':' · turned off')+'</span>'+'</div><div>'+
    (!p.active?'<small>Every iPad they used is locked. Saved jobs stay on it.</small>':(p.devices.length?p.devices.map(d=>'<div class="pad"><span>'+esc(d.name)+'<small>'+(d.state==='off'?'Turned off':'Last seen '+ago(d.seen)+(d.build?' · build '+esc(d.build):''))+'</small></span>'+(p.editable||p.id===all.me.id?btn('Change','device','link',d.id):'')+'</div>').join(''):'<small>No iPad connected yet.</small>'))+'</div><div class="row">'+
    (p.active&&(p.editable||p.id===all.me.id)?btn('Connect iPad','qr',p.devices.length?'':'primary',p.id):'')+(p.editable?btn('Edit','edit','',p.id):'')+'</div></div>';
   const on=all.people.filter(p=>p.active),off=all.people.filter(p=>!p.active);
@@ -100,11 +100,10 @@ const doing={
  role(id,el){for(const b of box.querySelectorAll('[data-do=role]'))b.setAttribute('aria-pressed',b===el)},
  add(role){openBox('<h2>Add person</h2><form data-form="add"><p class="error" role="alert"></p><div class="field"><label for="p-name">Name</label><input id="p-name" required maxlength="60" autocomplete="off"></div>'+rolePicker(role||'technician')+'<div class="row"><button class="primary">Add</button>'+btn('Cancel','closebox','link')+'</div></form>');$('#p-name').focus()},
  edit(id){const p=personOf(id),me=id===all.me.id;openBox('<h2>'+esc(p.name)+'</h2><form data-form="edit" data-id="'+esc(id)+'"><p class="error" role="alert"></p><div class="field"><label for="p-name">Name</label><input id="p-name" required maxlength="60" value="'+esc(p.name)+'" autocomplete="off"></div>'+(p.active&&!me?rolePicker(p.role):'')+'<div class="row"><button class="primary">Save</button>'+btn('Cancel','closebox','link')+'</div></form><p></p><div class="row">'+
-  (p.active&&p.role!=='technician'?btn(p.pin?'New QC PIN':'Make a QC PIN','pin','',id):'')+(p.active&&['admin','owner'].includes(p.role)&&!me?btn('Link to this site','sitelink','',id):'')+(me?'':p.active?btn('Turn off access','turnoff','danger',id):btn('Turn access back on','turnon','',id))+'</div>')},
+  (p.active&&['admin','owner'].includes(p.role)&&!me?btn('Link to this site','sitelink','',id):'')+(me?'':p.active?btn('Turn off access','turnoff','danger',id):btn('Turn access back on','turnon','',id))+'</div>')},
  turnoff(id){const p=personOf(id);openBox('<h2>Turn off '+esc(p.name)+'?</h2><p>Their iPad locks the next time it’s online, or after '+all.settings.offlineDays+' days without internet. Jobs saved on it are kept. You can turn them back on any time.</p><p class="error" role="alert"></p><div class="row"><button class="primary" data-do="turnoffnow" data-id="'+esc(id)+'">Turn off</button>'+btn('Cancel','closebox','link')+'</div>')},
  async turnoffnow(id){await call('people/update',{id,active:false});closeBox();await refresh();toast('Access turned off')},
  async turnon(id){await call('people/update',{id,active:true});closeBox();await refresh();toast('Access turned on')},
- async pin(id){const r=await call('people/pin',{id});openBox('<h2>QC PIN for '+esc(personOf(id).name)+'</h2><p class="big">'+r.pin+'</p><p>Give it to them privately. They type it on a technician’s iPad to sign off QC. It won’t be shown again.</p><button class="primary" data-do="closebox">Done</button>');await refresh()},
  async qr(id){
   const r=await call('people/invite',{id,kind:'device'}),p=personOf(id),link=location.origin+'/join#'+r.code,q=qrcode(0,'M');q.addData(link);q.make();
   openBox('<h2>Connect '+esc(p.name)+'’s iPad</h2><p>In the app, tap <b>Connect this iPad</b> and point the camera here.</p><canvas class="qr" role="img" aria-label="Connection code for '+esc(p.name)+'"></canvas><p class="muted">Works once, for 15 minutes. No camera? Copy the link and paste it in the app.</p><div class="linkbox">'+esc(link)+'</div><button class="primary" data-do="closebox">Done</button>');

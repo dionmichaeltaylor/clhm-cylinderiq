@@ -27,19 +27,17 @@ Changing the site's address later means every person sets up their sign-in again
 
 ## Roles
 
-| | Technician | QC reviewer | Admin | Owner |
-|---|---|---|---|---|
-| Inspections and assembly | Yes | Yes | Yes | Yes |
-| QC sign-off | With a reviewer's PIN | Yes | Yes | Yes |
-| This site: techs, QC reviewers, shop settings | | | Yes | Yes |
-| This site: admins and owners | | | | Yes |
+| | Technician | Admin | Owner |
+|---|---|---|---|
+| The app: inspections, assembly, QC sign-off, reports | Yes | Yes | Yes |
+| This site: technicians and shop settings | | Yes | Yes |
+| This site: admins and owners | | | Yes |
 
 ## How it behaves
 
 - An iPad code works once, for 15 minutes. An admin sign-in link works once, for 24 hours.
 - Turning someone off locks their iPad at its next check: on opening the app, on returning to it, or within about 15 minutes. Offline, it locks after the number of days set on the site (7 to start). Jobs saved on it are kept.
-- QC sign-off on a technician's iPad needs an internet connection, because the PIN is checked by the site and never kept on the iPad.
-- Five wrong PINs or codes in a row pause that sign-in for 15 minutes.
+- Five wrong codes in a row pause that sign-in for 15 minutes.
 - The app's rules stop ordinary misuse. They are not protection against someone who takes an iPad apart.
 
 ## Work on it

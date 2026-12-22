@@ -9,8 +9,6 @@ import UIKit
 /// What the admin site says about the person using this device. It never holds job data.
 struct ShopPass: Codable, Equatable {
     struct Person: Codable, Equatable { let id: String, name: String, role: String, roleName: String }
-    struct Rights: Codable, Equatable { let qc: Bool }
-    struct Approver: Codable, Equatable { let id: String, name: String }
     struct Note: Codable, Equatable { let id: String, cyl: String, brand: String, i: Int, text: String }
     struct Settings: Codable, Equatable {
         let recipients: [String]?
@@ -18,7 +16,7 @@ struct ShopPass: Codable, Equatable {
         let watch: [Note]
         let offlineDays: Int
     }
-    struct View: Codable, Equatable { let person: Person, can: Rights, approvers: [Approver], settings: Settings }
+    struct View: Codable, Equatable { let person: Person, settings: Settings }
 
     let site: URL
     let token: String
@@ -131,15 +129,6 @@ final class ShopAccess: ObservableObject {
             throw Problem(text: "The admin site’s answer could not be read. Update the app and ask for a new code.")
         }
         try keep(ShopPass(site: invite.site, token: token, view: view, checked: Date()))
-    }
-
-    /// The reviewer's own PIN, checked by the admin site. The PIN is never kept.
-    func approveQC(person: String, pin: String) async throws -> String {
-        struct Reply: Decodable { let name: String }
-        guard let pass, gate == .ready else { throw Problem(text: "This iPad is not connected to the shop.") }
-        let data = try await post("app/qc", ["person": person, "pin": pin], site: pass.site, token: pass.token)
-        guard let reply = try? JSONDecoder().decode(Reply.self, from: data) else { throw Problem(text: "Something went wrong. Try again.") }
-        return reply.name
     }
 
     /// What the inspection page needs, without the device token.

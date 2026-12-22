@@ -682,18 +682,14 @@ const close=JSON.parse(run(`(()=>{const keep=[data,limits];limits={};const c=v=>
 assert.equal(close.near,'');assert.match(close.thou,/within a few thou/);assert.match(close.fit,/not smaller/);assert.doesNotMatch(close.fit,/few thou/);assert.match(close.xy,/apart/);assert.match(close.len,/but the stroke/);assert.match(close.bent,/bent rod/);
 console.log('PASS: small measuring differences are allowed for, and real mismatches still show.');
 
-/* Connected to the admin site: shop settings win, and QC sign-off needs a QC reviewer. */
-const joined=JSON.parse(run(`(()=>{const keep=[data,view,assemblyStep,shopAccess,limits,watchNotes],out={};limits={tubeOval:'9'};watchNotes=[{id:'own',cyl:'',brand:'',i:4,text:'Own note'}];
+/* Connected to the admin site: shop settings win, and the person's own name is one tap. */
+const joined=JSON.parse(run(`(()=>{const keep=[data,index,view,assemblyStep,shopAccess,limits,watchNotes],out={};limits={tubeOval:'9'};watchNotes=[{id:'own',cyl:'',brand:'',i:4,text:'Own note'}];
  data=blank();data.values={cyl:'Bucket',job:'91001-01',tubeUnit:'mm',tubeX:'100',tubeY:'100.5'};const over=()=>shopChecks().some(c=>/out of round/.test(c.text));out.before=over();
- const person={id:'1',name:'Sam',role:'technician',roleName:'Technician'},make=(qc,extra={})=>({person,can:{qc},approvers:[{id:'2',name:'Kris <K>'}],settings:{recipients:null,limits:{tubeOval:'0.2'},watch:[{id:'n',cyl:'bucket',brand:'',i:4,text:'Shop note'}],offlineDays:7},...extra});
- shopAccess=make(false);out.over=over();out.watch=watchFor().items.map(x=>x.text);out.kept=limits.tubeOval;
+ shopAccess={person:{id:'1',name:'Sam',role:'technician',roleName:'Technician'},settings:{recipients:null,limits:{tubeOval:'0.2'},watch:[{id:'n',cyl:'bucket',brand:'',i:4,text:'Shop note'}],offlineDays:7}};out.over=over();out.watch=watchFor().items.map(x=>x.text);out.kept=limits.tubeOval;
  index=10;out.name=input(steps[10][2].find(f=>f.id==='tech'));
- data.revisions=[{rev:1,reason:'',record:{...blank(),values:{job:'91001-01'}}}];view='assembly';assemblyStep=4;data.assembly={sourceRev:1,values:{tech:'Sam',assemblyDate:'2026-12-22',qcBy:'Forged',date:'2026-12-22',qcResult:'Meets recorded QC criteria',qcNotes:'ok'},parts:{},notes:{}};
- out.locked=asmIssues(4);out.tap=asmAnswer('as','qcResult~0');out.field=asmField(asmFields[4].find(f=>f[0]==='qcResult'));out.gate=qcGate();
- qcApproval={key:qcKey(),name:'Kris'};out.open=asmIssues(4);out.signer=qcSigner();out.by=asmField(asmFields[4].find(f=>f[0]==='qcBy'));data.values.job='91002-01';out.otherJob=qcSigner();data.values.job='91001-01';qcApproval=null;
- shopAccess=make(true);out.own=[qcSigner(),asmIssues(4).length,qcGate()];shopAccess=null;out.alone=[qcSigner(),asmIssues(4).length,qcGate(),qcLocked()];
- [data,view,assemblyStep,shopAccess,limits,watchNotes]=keep;return JSON.stringify(out)})()`));
+ data.revisions=[{rev:1,reason:'',record:{...blank(),values:{job:'91001-01'}}}];view='assembly';assemblyStep=4;data.assembly={sourceRev:1,values:{tech:'Sam',assemblyDate:'2026-12-22',qcBy:'Kris',date:'2026-12-22',qcNotes:'ok'},parts:{},notes:{}};
+ asmAnswer('as','qcResult~0');out.issues=asmIssues(4);out.qcBy=data.assembly.values.qcBy;
+ [data,index,view,assemblyStep,shopAccess,limits,watchNotes]=keep;return JSON.stringify(out)})()`));
 assert.equal(joined.before,false);assert.equal(joined.over,true);assert.deepEqual(joined.watch,['Shop note','Own note']);assert.equal(joined.kept,'9');assert.match(joined.name,/data-act="quick:tech~0"[^>]*>Sam</);
-assert.deepEqual(joined.locked,['A QC reviewer needs to sign off.']);assert.equal(joined.tap,false);assert.match(joined.field,/disabled/);assert.match(joined.gate,/Kris &lt;K&gt;/);
-assert.deepEqual(joined.open,[]);assert.equal(joined.signer,'Kris');assert.match(joined.by,/disabled/);assert.equal(joined.otherJob,'');assert.deepEqual(joined.own,['Sam',0,'']);assert.deepEqual(joined.alone,['',0,'',false]);
-console.log('PASS: shop settings and QC sign-off follow the admin site, and nothing changes without it.');
+assert.deepEqual(joined.issues,[]);assert.equal(joined.qcBy,'Kris');
+console.log('PASS: shop settings follow the admin site, and anyone can complete the QC sign-off.');

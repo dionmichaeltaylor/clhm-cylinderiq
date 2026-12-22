@@ -2,9 +2,9 @@
 // This holds no jobs, photos or reports. `db` is synchronous SQL: all(query, ...values) and tx(fn).
 const enc=new TextEncoder(),dec=new TextDecoder();
 const MIN=60_000,HOUR=60*MIN,DAY=24*HOUR;
-export const ROLES={technician:'Technician',qc:'QC reviewer',admin:'Admin',owner:'Owner'};
+export const ROLES={technician:'Technician',admin:'Admin',owner:'Owner'};
 export const LIMITS=['eyeOval','bearingOval','tubeOval','headOval','pistonOval','rodGap','pistonGap','rodRa','tubeRa','torque'];
-const SECTIONS=11,SITE=['admin','owner'],QC=['qc','admin','owner'];
+const SECTIONS=11,SITE=['admin','owner'];
 const fail=(status,message)=>Object.assign(new Error(message),{status});
 const need=(ok,status,message)=>{if(!ok)throw fail(status,message)};
 
@@ -22,12 +22,11 @@ const LETTERS='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const wordy=n=>{let s='';while(s.length<n)for(const x of crypto.getRandomValues(new Uint8Array(n*2)))if(x<LETTERS.length*8&&s.length<n)s+=LETTERS[x%LETTERS.length];return s};
 const groups=s=>s.match(/.{1,5}/g).join('-');
 const plainCode=s=>typeof s==='string'?s.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,60):'';
-const digits=n=>{const top=10**n,room=Math.floor(2**32/top)*top;for(;;){const x=crypto.getRandomValues(new Uint32Array(1))[0];if(x<room)return String(x%top).padStart(n,'0')}};
 const cleanName=v=>{const s=typeof v==='string'?v.normalize('NFC').replace(/[\p{C}]/gu,'').replace(/\s+/g,' ').trim():'';need(s&&s.length<=60,400,'Enter a name of up to 60 letters.');return s};
 const short=(v,n=60)=>typeof v==='string'?v.replace(/[\p{C}]/gu,'').trim().slice(0,n):'';
 
 const SCHEMA=[
- `CREATE TABLE IF NOT EXISTS people(id TEXT PRIMARY KEY,name TEXT NOT NULL,role TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 1,pin TEXT,created INTEGER NOT NULL)`,
+ `CREATE TABLE IF NOT EXISTS people(id TEXT PRIMARY KEY,name TEXT NOT NULL,role TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 1,created INTEGER NOT NULL)`,
  `CREATE TABLE IF NOT EXISTS passkeys(id TEXT PRIMARY KEY,person TEXT NOT NULL,spki TEXT NOT NULL,alg INTEGER NOT NULL,counter INTEGER NOT NULL,label TEXT NOT NULL,created INTEGER NOT NULL,used INTEGER)`,
  `CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY,person TEXT NOT NULL,expires INTEGER NOT NULL)`,
  `CREATE TABLE IF NOT EXISTS challenges(id TEXT PRIMARY KEY,kind TEXT NOT NULL,challenge TEXT NOT NULL,data TEXT NOT NULL,expires INTEGER NOT NULL)`,
@@ -159,7 +158,7 @@ export function createShop({db,setupCode='',now=Date.now}){
    cleared('recover');note(p.name,'signed in with a recovery code');return {session:await session(p)};
   },
 
-  /* The iPad app. A device token does nothing except these three calls. */
+  /* The iPad app. A device token does nothing except these two calls. */
   async 'app/join'(b){
    const h=await hash(plainCode(b.code)),token=secret(),th=await hash(token),id=secret(12);
    return db.tx(()=>{
@@ -175,19 +174,12 @@ export function createShop({db,setupCode='',now=Date.now}){
    if(!d||d.state!=='on'||!p?.active)return {state:'off'};
    db.all('UPDATE devices SET seen=?,build=? WHERE id=?',now(),short(b.build,20),d.id);return appView(p);
   },
-  async 'app/qc'(b,{bearer}){
-   const d=await device(bearer),holder=d&&person(d.person);need(d?.state==='on'&&holder?.active,403,'This iPad’s access is turned off.');
-   const p=person(b.person),key='pin:'+String(b.person??'').slice(0,40);need(p?.active&&QC.includes(p.role)&&p.pin,403,'That person cannot sign off QC.');
-   guard(key);const [salt,want]=p.pin.split('.');
-   if(!same(await hash(salt+String(b.pin??'')),want)){missed(key);throw fail(403,'That PIN is not right.')}
-   cleared(key);note(p.name,'entered their QC PIN on '+holder.name+'’s '+d.name);return {id:p.id,name:p.name};
-  }
+
  };
  const device=async token=>token?one('SELECT * FROM devices WHERE hash=?',await hash(token)):null;
  function appView(p){
   const {values}=settings();
-  return {state:'on',person:{id:p.id,name:p.name,role:p.role,roleName:ROLES[p.role]},can:{qc:QC.includes(p.role)},
-   approvers:db.all("SELECT id,name FROM people WHERE active=1 AND pin IS NOT NULL AND role IN ('qc','admin','owner') ORDER BY name"),
+  return {state:'on',person:{id:p.id,name:p.name,role:p.role,roleName:ROLES[p.role]},
    settings:{recipients:values.recipients?.length?values.recipients:null,limits:values.limits&&Object.keys(values.limits).length?values.limits:null,watch:values.watch??[],offlineDays:values.offlineDays}};
  }
 
@@ -196,7 +188,7 @@ export function createShop({db,setupCode='',now=Date.now}){
   async all(me){
    const {values,versions}=settings(),keys=db.all('SELECT person,COUNT(*) AS n FROM passkeys GROUP BY person');
    return {me:{id:me.id,name:me.name,role:me.role},settings:values,versions,
-    people:db.all('SELECT * FROM people ORDER BY active DESC,name COLLATE NOCASE').map(p=>({id:p.id,name:p.name,role:p.role,active:!!p.active,pin:!!p.pin,canSignIn:keys.some(k=>k.person===p.id),editable:mayManage(me,p.role),devices:db.all("SELECT id,name,build,state,created,seen FROM devices WHERE person=? AND state<>'released' ORDER BY seen DESC",p.id)})),
+    people:db.all('SELECT * FROM people ORDER BY active DESC,name COLLATE NOCASE').map(p=>({id:p.id,name:p.name,role:p.role,active:!!p.active,canSignIn:keys.some(k=>k.person===p.id),editable:mayManage(me,p.role),devices:db.all("SELECT id,name,build,state,created,seen FROM devices WHERE person=? AND state<>'released' ORDER BY seen DESC",p.id)})),
     passkeys:db.all('SELECT id,label,created,used FROM passkeys WHERE person=? ORDER BY created',me.id),recoveryLeft:one('SELECT COUNT(*) AS n FROM recovery WHERE person=?',me.id).n,owners:owners().length,
     log:db.all('SELECT at,who,what FROM log ORDER BY id DESC LIMIT 200')};
   },
@@ -215,7 +207,7 @@ export function createShop({db,setupCode='',now=Date.now}){
      if(p.role==='owner'&&owners().every(o=>o.id===p.id))throw fail(409,'Keep at least one owner who can sign in.');
     }
     need(name===p.name||!db.all('SELECT id,name FROM people WHERE active=1').some(x=>x.id!==p.id&&x.name.toLowerCase()===name.toLowerCase()),409,'Someone with that name is already on the list.');
-    db.all('UPDATE people SET name=?,role=?,active=?,pin=? WHERE id=?',name,role,active?1:0,active&&QC.includes(role)?p.pin:null,p.id);
+    db.all('UPDATE people SET name=?,role=?,active=? WHERE id=?',name,role,active?1:0,p.id);
     if(!active||!SITE.includes(role)){for(const t of ['sessions','passkeys','recovery'])db.all(`DELETE FROM ${t} WHERE person=?`,p.id)}
     if(!active||role!==p.role)db.all('DELETE FROM invites WHERE person=?',p.id);
     if(name!==p.name)note(me.name,'renamed '+p.name+' to '+name);if(role!==p.role)note(me.name,'changed '+name+' from '+ROLES[p.role]+' to '+ROLES[role]);if(active!==!!p.active)note(me.name,(active?'turned on ':'turned off ')+name);
@@ -227,10 +219,6 @@ export function createShop({db,setupCode='',now=Date.now}){
    const p=b.id===me.id?person(me.id):target(me,b.id);need(p.active,409,'Turn this person on first.');need(kind==='device'||SITE.includes(p.role),409,'Only admins and owners can sign in here.');
    db.tx(()=>{db.all('DELETE FROM invites WHERE person=? AND kind=?',p.id,kind);db.all('INSERT INTO invites VALUES(?,?,?,?,?)',h,p.id,kind,me.id,expires);note(me.name,kind==='site'?'made an admin site link for '+p.name:'made an iPad code for '+p.name)});
    return {code:groups(code),expires};
-  },
-  async 'people/pin'(me,b){
-   const p=b.id===me.id?person(me.id):target(me,b.id);need(p.active&&QC.includes(p.role),409,'Only QC reviewers, admins and owners have a QC PIN.');
-   const pin=digits(6),salt=secret(12);db.all('UPDATE people SET pin=? WHERE id=?',salt+'.'+await hash(salt+pin),p.id);cleared('pin:'+p.id);note(me.name,'made a new QC PIN for '+p.name);return {pin};
   },
   async 'devices/set'(me,b){
    const d=one('SELECT * FROM devices WHERE id=?',String(b.id??''));need(d,404,'That iPad is no longer on the list.');const p=d.person===me.id?person(me.id):target(me,d.person);
