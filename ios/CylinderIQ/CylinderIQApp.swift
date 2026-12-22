@@ -74,7 +74,7 @@ private struct InspectionLaunch: View {
         ZStack {
             inspectionNavy.ignoresSafeArea()
             if booting {
-                InspectionBootScreen()
+                InspectionBootScreen { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { booting = false } }
                     .transition(reduceMotion ? .identity : .opacity)
             } else if shop.gate != .open && shop.gate != .ready {
                 ShopGateView(shop: shop) { signingIn = true }
@@ -95,14 +95,6 @@ private struct InspectionLaunch: View {
             } else {
                 chooser
             }
-        }
-        .task {
-            if !reduceMotion {
-                // This is a very short brand reveal, never a fake network progress indicator.
-                try? await Task.sleep(for: .milliseconds(880))
-            }
-            guard !Task.isCancelled else { return }
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) { booting = false }
         }
         // Attached here, not to a screen below, so the app opening behind it cannot close it early.
         .sheet(isPresented: $signingIn) { ShopSignInView(shop: shop) }
@@ -258,72 +250,6 @@ private struct DivisionLogo: View {
                 .frame(height: height)
                 .background(.white.opacity(0.075), in: RoundedRectangle(cornerRadius: 8))
                 .accessibilityLabel(division.name)
-        }
-    }
-}
-
-private struct InspectionBootScreen: View {
-    @State private var aligned = false
-    @State private var scan = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    // CLMW identity palette: red #CD1F3B, graphite #212121, steel #63656B, silver #BCBEC0.
-    private let brandRed = Color(red: 205.0 / 255, green: 31.0 / 255, blue: 59.0 / 255)
-    private let graphite = Color(red: 33.0 / 255, green: 33.0 / 255, blue: 33.0 / 255)
-    private let steel = Color(red: 100.0 / 255, green: 101.0 / 255, blue: 107.0 / 255)
-    private let silver = Color(red: 187.0 / 255, green: 189.0 / 255, blue: 191.0 / 255)
-
-    var body: some View {
-        GeometryReader { geometry in
-            let travel = min(geometry.size.width * 0.55, 230)
-            ZStack {
-                LinearGradient(colors: [graphite, .black], startPoint: .topLeading, endPoint: .bottomTrailing)
-                LinearGradient(colors: [brandRed.opacity(0.24), .clear], startPoint: .topTrailing, endPoint: .center)
-                    .accessibilityHidden(true)
-                VStack(spacing: 15) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 20)
-                            .strokeBorder(brandRed.opacity(0.92), lineWidth: 1.5)
-                            .frame(width: 76, height: 76)
-                            .rotationEffect(.degrees(aligned || reduceMotion ? 0 : -32))
-                        Image(systemName: "checkmark.shield")
-                            .font(.system(size: 36, weight: .semibold))
-                            .foregroundStyle(silver)
-                            .scaleEffect(aligned || reduceMotion ? 1 : 0.72)
-                    }
-                    Text("Carol Lake Inspects")
-                        .font(.system(.largeTitle, design: .rounded, weight: .bold))
-                        .multilineTextAlignment(.center)
-                        .foregroundStyle(.white)
-                        .offset(y: aligned || reduceMotion ? 0 : 12)
-                    ZStack {
-                        Capsule().fill(steel.opacity(0.6)).frame(width: 230, height: 2)
-                        if !reduceMotion {
-                            Capsule().fill(brandRed)
-                                .frame(width: 56, height: 2)
-                                .offset(x: scan ? 142 : -142)
-                                .frame(width: 230, height: 2)
-                                .clipped()
-                        }
-                    }
-                    .accessibilityHidden(true)
-                    HStack(spacing: 11) {
-                        DivisionLogo(division: .clmw, height: 44)
-                            .offset(x: aligned || reduceMotion ? 0 : -travel)
-                        DivisionLogo(division: .clhm, height: 44)
-                            .offset(x: aligned || reduceMotion ? 0 : travel)
-                    }.frame(maxWidth: 286)
-                }
-                .padding(18)
-            }
-        }
-        .ignoresSafeArea()
-        .accessibilityElement(children: .combine)
-        .task {
-            guard !reduceMotion else { return }
-            withAnimation(.spring(response: 0.42, dampingFraction: 0.72)) { aligned = true }
-            try? await Task.sleep(for: .milliseconds(120))
-            guard !Task.isCancelled else { return }
-            withAnimation(.easeInOut(duration: 0.48)) { scan = true }
         }
     }
 }

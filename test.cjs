@@ -275,8 +275,8 @@ function launchShop(){
  const run=s=>vm.runInContext(s,ctx);run(built);return run;
 }
 let shop=launchShop();
-assert.match(testNodes.main.innerHTML,/Shop job queue/);
-assert.match(testNodes.main.innerHTML,/PRACTICE 91001-01/);
+assert.match(testNodes.main.innerHTML,/All jobs \(\d/);
+shop("act('homeAll')");assert.match(testNodes.main.innerHTML,/PRACTICE 91001-01/);shop("act('homeAll')");assert.doesNotMatch(testNodes.main.innerHTML,/PRACTICE 91001-01/);
 shop("act('shopIntake')");
 for(const [k,v] of Object.entries({customer:'Fictional mine',unit:'TEST-33',serial:'SIM-33',brand:'Test press',cyl:'Hoist',received:'2026-12-04',carrier:'Test carrier'}))testNodes['shop-'+k]={value:v};
 shop("act('shopAdd');act('shopOpen:91003-01')");
@@ -535,7 +535,7 @@ assert.deepEqual(JSON.parse(q(' BUCKET   DEMO-B ','hold')),['91015-01']);
 assert.deepEqual(JSON.parse(q('DEMO-B','filed')),[]);
 const originalRows = shop('JSON.stringify(readShop())');
 shop("view='home';act('shopFilter:hold')");
-assert.match(testNodes.main.innerHTML,/Shop overview/);
+assert.match(testNodes.main.innerHTML,/class="shopHub"/);
 assert.match(testNodes.main.innerHTML,/aria-pressed="true"/);
 assert.match(testNodes.main.innerHTML,/Made-up jobs for trying things out/);
 assert.equal(shop('JSON.stringify(readShop())'),originalRows);
