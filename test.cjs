@@ -472,7 +472,7 @@ bentIn:checks({rodUnit:'in',runout:'0.015',pistonNote:'Wear on one side.'}),
  return JSON.stringify(out);
 })()`));
 assert.deepEqual(helper.fine,[]);assert.deepEqual(helper.inch,[]);
-assert.match(helper.typo.join('|'),/Tube bore: X and Y are 36 mm apart/);assert.match(helper.typo.join('|'),/is 444 mm, but the stroke is 480 mm/);
+assert.match(helper.typo.join('|'),/Tube bore: X and Y are 36 mm apart/);assert.doesNotMatch(helper.typo.join('|'),/but the stroke/);
 assert.deepEqual(helper.parts,['Spherical bearing is in the notes but not selected in Parts & Repairs.']);
 for(const x of [helper.chrome,helper.chromeMark])assert.deepEqual(x,['Chrome damage is recorded on the rod. Inspect the gland bushing for scoring and note its condition.']);
 assert.deepEqual(helper.chromeDone,[]);assert.deepEqual(helper.chromeNone,[]);
@@ -597,7 +597,7 @@ const flags=JSON.parse(run(`(()=>{
  out.asmReport=styledAssembly({sourceRev:1,identity:job,parts:[],entry:{values:av,parts:{},notes:{},photoImages:{}},sampleData:true,outcome:'Meets recorded QC criteria'});
  out.answers=styledDisassembly({rev:1,reason:'',record:{...blank(),values:{...job,plugs:'No'}}});
  data=keep.data;limits=keep.limits;return JSON.stringify(out)})()`));
-for(const x of [/Chrome not damaged”, but scoring is marked on a photo, a photo note says “Recommend rechrome” and Rod rechrome is selected/,/threads need to be repaired”, but the NDT result for the rod thread end is “Threads are ok”/,/^Eye bore X, Eye bore Y, Bearing ID X and Bearing ID Y are recorded as 0\. If you couldn’t measure, tap Can’t measure instead\.$/,/Extended minus retracted is 7 in, but the stroke is 20 in/,/“Damaged threads”, but the piston note does not mention the threads/,/Rod outside diameter .* not smaller/,/Piston .* not smaller/])assert.ok(flags.real.some(t=>x.test(t)),String(x));
+for(const x of [/Chrome not damaged”, but scoring is marked on a photo, a photo note says “Recommend rechrome” and Rod rechrome is selected/,/threads need to be repaired”, but the NDT result for the rod thread end is “Threads are ok”/,/^Eye bore X, Eye bore Y, Bearing ID X and Bearing ID Y are recorded as 0\. If you couldn’t measure, tap Can’t measure instead\.$/,/“Damaged threads”, but the piston note does not mention the threads/,/Rod outside diameter .* not smaller/,/Piston .* not smaller/])assert.ok(flags.real.some(t=>x.test(t)),String(x));
 // The customer sees the entries, never the app's opinion of them. An answer of No is a finding, so it stays.
 for(const text of [flags.report,flags.asmReport]){assert.doesNotMatch(text,/Items to look at|does not mention|not smaller than|recorded as 0|but the|The rod note says|% below|same person/)}
 assert.match(flags.answers,/Items to look at/);assert.match(flags.answers,/Ports plugged as received\?/);assert.doesNotMatch(flags.answers,/The shop treats|stroke is/);
@@ -689,7 +689,8 @@ console.log('PASS: assembly answers are single taps with the same saved words.')
 const close=JSON.parse(run(`(()=>{const keep=[data,limits];limits={};const c=v=>{data={...blank(),values:{rodUnit:'in',tubeUnit:'in',headUnit:'in',pistonUnit:'in',critUnit:'in',...v}};return shopChecks().map(x=>x.text).join('|')};
  const out={near:c({rodOD:'2.998',headX:'3',headY:'3.004',tubeX:'5',tubeY:'5.03',pistonX:'4.995',pistonY:'4.99',stroke:'10',retracted:'20',extended:'30.12',runout:'0.014',chromeL:'30.1',rodOAL:'30'}),
  thou:c({rodOD:'3.002',headX:'3',headY:'3'}),fit:c({rodOD:'3.006',headX:'3',headY:'3'}),xy:c({tubeX:'5',tubeY:'5.2'}),len:c({stroke:'10',retracted:'20',extended:'30.2'}),bent:c({runout:'0.015'})};[data,limits]=keep;return JSON.stringify(out)})()`));
-assert.equal(close.near,'');assert.match(close.thou,/within a few thou/);assert.match(close.fit,/not smaller/);assert.doesNotMatch(close.fit,/few thou/);assert.match(close.xy,/apart/);assert.match(close.len,/but the stroke/);assert.match(close.bent,/bent rod/);
+assert.equal(close.near,'');assert.match(close.thou,/within a few thou/);assert.match(close.fit,/not smaller/);assert.doesNotMatch(close.fit,/few thou/);assert.match(close.xy,/apart/);assert.equal(close.len,'');assert.match(close.bent,/bent rod/);
+assert.equal(close.len,'','the stroke is no longer asked for or compared');
 console.log('PASS: small measuring differences are allowed for, and real mismatches still show.');
 
 /* Smart parts list: clear statements add parts, damage that needs a decision only suggests, and the technician has the last word. */

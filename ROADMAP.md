@@ -42,7 +42,7 @@ Built:
 People are alerted when something reaches them: by email from the admin site straight away, and by a notification on the device. While the app is closed, iOS decides when the device may look. An instant push needs an Apple developer account and a certificate that allows it.
 
 6. **Paint QC** (labourer): starts on its own when the assembly passes QC. Shows the colour to use: Gloss black for a black cylinder, otherwise the colour in the report, otherwise the brand's colour from Shop settings.
-7. **Shipping check**: starts on its own after paint. Blue wrapped (and why not), a sticker with the job #, PO # and customer #, and a last look. The complete package then goes out again with both checks in it.
+7. **Shipping check**: starts on its own after paint. Blue wrapped (and why not), a sticker with the job #, PO # and customer #, strapped to a pallet in good shape, and a last look. The complete package then goes out again with both checks in it.
 
 Practice job 91396-01 runs all of this on one device, already filled in.
 

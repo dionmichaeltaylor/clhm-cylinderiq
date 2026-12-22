@@ -74,7 +74,7 @@ const mediaNames={1:['Overall as received','Ports and unit tag'],2:['Overall aft
 /* NDT is recorded with the part it belongs to. Values and photos keep their original storage keys, and
    `sections` keeps its order, because saved jobs and archived reports depend on both. */
 const NDT={4:{fields:['ndtThread','ndtRod'],photos:[0,1,2,3]},5:{fields:['ndtHead','ndtEye'],photos:[4,5,6,7]}};
-const steps=sections.map(([name,about,fields],i)=>i===8?['Critical dimensions','Record the stroke and pin centres.',fields.filter(f=>!f.id.startsWith('ndt'))]:
+const steps=sections.map(([name,about,fields],i)=>i===8?['Critical dimensions','Record the pin centres.',fields.filter(f=>!f.id.startsWith('ndt'))]:
  [name,about,fields.concat((NDT[i]?.fields??[]).map(id=>sections[8][2].find(f=>f.id===id)))]);
 /* What the old seals looked like. Optional, and kept out of `sections`, so jobs and reports made before this stay as they were. */
 const SEALS=[['sealRod','Rod seal'],['sealPiston','Piston seal']];
@@ -205,8 +205,8 @@ const UNITS=['rodUnit','tubeUnit','headUnit','pistonUnit','critUnit'];
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const NDT_ANSWERS=['No indications found','Indication found','Not tested'],NO_DAMAGE=['No damage seen.'];
 const colourField=field('colour','Cylinder colour'),plugFields=[field('plugWith','What did you plug them with?'),field('plugQty','How many?')],extraFields=[colourField,...plugFields];
-/* Two older receiving questions. Reports that answered them still show them. */
-const RETIRED=new Set(['marked','ports']),plugged=v=>v.plugs==='No'&&!!String(v.plugWith??'').trim();
+/* Questions that are no longer asked. Reports that answered them still show them. */
+const RETIRED=new Set(['marked','ports','stroke']),plugged=v=>v.plugs==='No'&&!!String(v.plugWith??'').trim();
 const plugsUI=()=>data.values.plugs==='No'?plugFields.map(input).join(''):'';
 const partName=(k,v)=>parts[k]+(Number(k)===20&&plugged(v)?' ('+String(v.plugWith).trim()+')':'');
 const QUICK={colour:['Yellow','Black'],cyl:['Bucket','Boom','Stick','Lift','Tilt','Steering'],chromeType:['Hard chrome','Not sure'],ndtThread:NDT_ANSWERS,ndtRod:NDT_ANSWERS,ndtHead:NDT_ANSWERS,ndtEye:NDT_ANSWERS,
@@ -844,10 +844,9 @@ function shopChecks(d=data){
  if(chrome!==null&&rodL!==null&&chrome>rodL+TAPE)say(4,'Chrome length is longer than the rod. Check both readings.');
  if(rod!==null&&glands.length&&most(glands)>rod)over(6,'Rod to gland clearance',most(glands)-rod,'rodGap',v.headUnit);
  if(pistons.length&&bores.length&&most(bores)>least(pistons))over(7,'Piston to tube clearance',most(bores)-least(pistons),'pistonGap',v.pistonUnit);
- const stroke=mm('stroke','critUnit'),closed=mm('retracted','critUnit'),open=mm('extended','critUnit');
+ const closed=mm('retracted','critUnit'),open=mm('extended','critUnit');
  if(closed!==null&&open!==null){
   if(open<=closed)say(8,'Extended length is not longer than retracted length. Check both readings.');
-  else if(stroke!==null&&Math.abs(open-closed-stroke)>Math.max(TAPE,stroke*.01))say(8,'Extended minus retracted is '+size(open-closed,v.critUnit)+', but the stroke is '+size(stroke,v.critUnit)+'.');
  }
  contradictions(d,say);
  // Notes against the parts list, one sentence at a time.
@@ -1383,7 +1382,7 @@ const ASM_UNIT={glandSpec:'glandUnit',glandActual:'glandUnit',pistonSpec:'piston
 const reportPhotoKeys=(d,i)=>{const own=photoSlots(i).map(x=>x.key),all=Object.keys(d.photos??{});return all.filter(k=>k.startsWith(i+'-')&&!(i===8&&slotName(k))).concat(all.filter(k=>own.includes(k)&&!k.startsWith(i+'-')))};
 function sectionFacts(i,v){
  const unit=SECTION_UNIT[i];
- return steps[i][2].filter(f=>f.id!==unit&&!(RETIRED.has(f.id)&&!v[f.id])).flatMap((f,n,all)=>{
+ return steps[i][2].filter(f=>f.id!==unit&&!(RETIRED.has(f.id)&&(!v[f.id]||v[f.id]===NOT_MEASURED))).flatMap((f,n,all)=>{
   // An X and a Y reading of the same bore read as one measurement.
   const other=/ Y$/.test(f.label)?all[n-1]:all[n+1];
   if(/ [XY]$/.test(f.label)&&other?.label.slice(0,-2)===f.label.slice(0,-2)){
@@ -2121,7 +2120,7 @@ async function addBorePhotos(key,files){
    back to the iPad that has the job, and the complete package goes out again with them in it. */
 const FINISH='shop-finish:',BLACK='Gloss black',PAINTS=[{brand:'Komatsu',colour:'Komatsu yellow'},{brand:'Cat',colour:'New Safety Equipment Yellow'}];
 const LABOUR={paint:{name:'Paint QC',ticks:{prep:'Clean, dry and masked before painting',finish:'No runs, bare spots or overspray'}},
- ship:{name:'Shipping check',ticks:{label:'Sticker is on it with the job #, PO # and customer #',ready:'Paint is dry, ports are plugged and nothing is damaged'}}};
+ ship:{name:'Shipping check',ticks:{label:'Sticker is on it with the job #, PO # and customer #',ready:'Paint is dry, ports are plugged and nothing is damaged',pallet:'Strapped to a pallet, and the pallet is in good shape'}}};
 let labour=null,finishing='',autoFinish='';const finishTried=new Set();
 /* A black cylinder is always gloss black. Otherwise the colour in the report wins over the brand's usual one. */
 function paintFor(brand,colour){
@@ -2176,7 +2175,7 @@ function joinFinish(){
 function finishCards(f){
  const seq={prefix:'F',n:0,v:0,damage:[]},done=x=>x.by+', '+dateOf(x.at),pics=(x,label)=>reportEvidence((x.photos??[]).map((url,n)=>({label:label+' '+(n+1),url})),seq),note=x=>x.note?[{label:'Notes',value:x.note,remark:true}]:[];
  return (f.paint?reportCard('Paint QC',reportFacts([{label:'Colour',value:f.paint.colour},{label:LABOUR.paint.ticks.prep,value:'Yes'},{label:LABOUR.paint.ticks.finish,value:'Yes'},{label:'Checked by',value:done(f.paint)},...note(f.paint)])+pics(f.paint,'Painted')):'')+
-  (f.ship?reportCard('Shipping check',reportFacts([{label:'Blue wrapped',value:f.ship.wrapped==='Yes'?'Yes':'No. '+f.ship.why},{label:LABOUR.ship.ticks.label,value:'Yes'},{label:LABOUR.ship.ticks.ready,value:'Yes'},{label:'Checked by',value:done(f.ship)},...note(f.ship)])+pics(f.ship,'Ready to ship')):'');
+  (f.ship?reportCard('Shipping check',reportFacts([{label:'Blue wrapped',value:f.ship.wrapped==='Yes'?'Yes':'No. '+f.ship.why},{label:LABOUR.ship.ticks.label,value:'Yes'},{label:LABOUR.ship.ticks.ready,value:'Yes'},...(f.ship.pallet?[{label:LABOUR.ship.ticks.pallet,value:'Yes'}]:[]),{label:'Checked by',value:done(f.ship)},...note(f.ship)])+pics(f.ship,'Ready to ship')):'');
 }
 const finishRows=f=>[...(f?.paint?[['Paint QC',f.paint.by,f.paint.colour]]:[]),...(f?.ship?[['Shipping check',f.ship.by,'Ready to ship']]:[])];
 
@@ -2237,7 +2236,7 @@ function labourAct(cmd,arg){
  else if(cmd==='labDone'){
   const gaps=labourGaps();if(gaps.length){banner='Still needed: '+gaps.join(', ')+'.';render();showBanner();return true}
   const note=l.note.trim();
-  const result=l.kind==='paint'?{colour:l.other||!labourPaint().name?l.used.trim():labourPaint().name,note}:{wrapped:l.wrapped,why:l.why.trim(),note};
+  const result=l.kind==='paint'?{colour:l.other||!labourPaint().name?l.used.trim():labourPaint().name,note}:{wrapped:l.wrapped,why:l.why.trim(),pallet:true,note};
   if(l.item.sample)fullLabourDone(result);else sendAnswer(l.item,l.photos,result,()=>{labour=null},'Done. Thanks!');return true}
  else return false;
  keepLabour();render();return true;
