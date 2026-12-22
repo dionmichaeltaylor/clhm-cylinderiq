@@ -52,6 +52,23 @@ jobs:
           name: Report-Pages
           path: build/report-pages
           retention-days: 7
+  opening-screen:
+    # Pictures only, so the app never waits for them. The Intel Macs have no graphics chip to draw with.
+    runs-on: macos-15
+    timeout-minutes: 15
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Draw the opening screen for review
+        run: |
+          swiftc -parse-as-library ios/CylinderIQ/BootScreen.swift ios/tests/BootFrames.swift -o /tmp/boot-frames
+          /tmp/boot-frames ios/CylinderIQ/Assets.xcassets/WeldLogo.imageset/Logo.png build/boot-frames
+      - name: Save the opening screen pictures
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Opening-Screen
+          path: build/boot-frames
+          retention-days: 7
   build:
     runs-on: macos-15-intel
     timeout-minutes: 20
@@ -76,16 +93,6 @@ jobs:
           # The shop's own admin site, so the app opens only for people who sign in. The variable is only needed if the site moves.
           CLHM_ADMIN_SITE: ${{ vars.CLHM_ADMIN_SITE || format('https://carol-lake-admin.{0}.workers.dev', github.repository_owner) }}
         run: bash ios/scripts/build-demo.sh
-      - name: Draw the opening screen for review
-        run: |
-          swiftc -parse-as-library ios/CylinderIQ/BootScreen.swift ios/tests/BootFrames.swift -o /tmp/boot-frames
-          /tmp/boot-frames ios/CylinderIQ/Assets.xcassets/WeldLogo.imageset/Logo.png build/boot-frames
-      - name: Save the opening screen pictures
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: Opening-Screen
-          path: build/boot-frames
-          retention-days: 7
       - name: Verify branded universal package
         run: |
           app=build/device/CylinderIQ.app
