@@ -195,7 +195,13 @@ enum DefaultRecipients {
     /// Used until someone edits the list on the device.
     static let starting = ["dtaylor@clmw.ca", "klee@clmw.ca", "mwalsh@clmw.ca"]
 
+    /// The admin site’s list wins when there is one. The device’s own list is kept for later.
+    static var managed: [String] { MailText.addresses(in: UserDefaults.standard.string(forKey: ShopAccess.recipientsKey) ?? "").valid }
+
     static var current: [String] {
+        managed.isEmpty ? own : managed
+    }
+    private static var own: [String] {
         MailText.addresses(in: UserDefaults.standard.string(forKey: key) ?? starting.joined(separator: ", ")).valid
     }
 }
@@ -234,7 +240,11 @@ struct ReportEmailView: View {
                 Text("Any email address works. Separate several with commas. Changes here apply to this report only.")
             }
             Section {
-                NavigationLink("Default recipients") { DefaultRecipientsView() }.disabled(sender.busy)
+                if DefaultRecipients.managed.isEmpty {
+                    NavigationLink("Default recipients") { DefaultRecipientsView() }.disabled(sender.busy)
+                } else {
+                    Text("The usual list is set on the admin site.").foregroundStyle(.secondary)
+                }
             }
             Section {
                 if let account {
@@ -262,7 +272,7 @@ struct ReportEmailView: View {
         .navigationBarBackButtonHidden(sender.busy)
         .interactiveDismissDisabled(sender.busy)
         .onAppear {
-            if recipients.isEmpty { recipients = defaults }
+            if recipients.isEmpty { recipients = DefaultRecipients.managed.isEmpty ? defaults : DefaultRecipients.current.joined(separator: ", ") }
             account = MailAccountStore.load()
             sender.load(report)
         }

@@ -1,0 +1,7 @@
+{
+  "name": "carol-lake-admin",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node test.mjs", "dev": "wrangler dev", "deploy": "wrangler deploy" },
+  "devDependencies": { "wrangler": "4.176.2" }
+}

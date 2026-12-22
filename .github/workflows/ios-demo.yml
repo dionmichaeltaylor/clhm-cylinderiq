@@ -26,10 +26,15 @@ jobs:
           node backend/monday-job-context.test.mjs
           node backend/lookup-connect.test.mjs
           node --test backend/monday-oauth.test.mjs
+          node admin/test.mjs
       - name: Verify offline voice lookup rules
         run: |
           swiftc ios/CylinderIQ/JobVoiceLookup.swift ios/tests/JobVoiceLookupFixtures.swift -o /tmp/cylinderiq-voice
           /tmp/cylinderiq-voice
+      - name: Verify shop sign-in rules
+        run: |
+          swiftc -D SHOP_ACCESS_TESTS -parse-as-library ios/CylinderIQ/ShopAccess.swift ios/tests/ShopAccessFixtures.swift -o /tmp/shop-access
+          /tmp/shop-access
       - name: Verify direct report email against a local fake mail server
         run: bash ios/tests/report-mail.sh
   report-pages:
@@ -55,6 +60,8 @@ jobs:
           ls -d /Applications/Xcode*.app
           echo "DEVELOPER_DIR=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)/Contents/Developer" >> "$GITHUB_ENV"
       - name: Build unsigned universal device app
+        env:
+          CLHM_ADMIN_SITE: ${{ vars.CLHM_ADMIN_SITE }}
         run: bash ios/scripts/build-demo.sh
       - name: Verify branded universal package
         run: |

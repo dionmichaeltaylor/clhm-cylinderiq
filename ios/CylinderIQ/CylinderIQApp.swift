@@ -53,6 +53,8 @@ struct CylinderIQApp: App {
 @MainActor
 private struct InspectionLaunch: View {
     @StateObject private var pilot = DeliveryPilot()
+    @ObservedObject private var shop = ShopAccess.shared
+    @State private var connecting = false
     @State private var booting = true
     @State private var preview = false
     @State private var shopTest = false
@@ -66,6 +68,8 @@ private struct InspectionLaunch: View {
             if booting {
                 InspectionBootScreen()
                     .transition(reduceMotion ? .identity : .opacity)
+            } else if shop.gate != .open && shop.gate != .ready {
+                ShopGateView(shop: shop) { connecting = true }
             } else if scenePhase != .active || (sceneNeedsRecheck && pilot.selectedDivision != nil) {
                 Color.clear.accessibilityHidden(true)
             } else if let division = pilot.selectedDivision, let account = pilot.accessIdentity {
@@ -92,8 +96,17 @@ private struct InspectionLaunch: View {
             guard !Task.isCancelled else { return }
             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) { booting = false }
         }
+        // Attached here, not to a screen below, so the camera question cannot close it.
+        .sheet(isPresented: $connecting) { ShopConnectView(shop: shop) }
+        .task {
+            while !Task.isCancelled {
+                await shop.check()
+                try? await Task.sleep(for: .seconds(900))
+            }
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background && pilot.selectedDivision != nil { sceneNeedsRecheck = true }
+            if phase == .active { Task { await shop.check() } }
             if phase == .active && sceneNeedsRecheck {
                 Task {
                     await pilot.recheckWorkspace()
@@ -115,7 +128,7 @@ private struct InspectionLaunch: View {
                 }
                 VStack(alignment: .leading, spacing: 7) {
                     Text("Choose your company").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
-                    Text(pilot.accessIdentity == nil
+                    Text(shop.pass != nil ? "Signed in as \(shop.pass?.view.person.name ?? ""), \(shop.pass?.view.person.roleName ?? "")." : pilot.accessIdentity == nil
                          ? "Sign in with your work account. Your account determines which company you can open."
                          : "Only companies authorized for your work account can be opened.")
                         .foregroundStyle(.white.opacity(0.75))
@@ -165,8 +178,10 @@ private struct InspectionLaunch: View {
                     }
                 } else {
                     VStack(alignment: .leading, spacing: 12) {
-                        Label("Work sign-in isn’t connected in this build.", systemImage: "lock")
-                            .foregroundStyle(.white.opacity(0.75))
+                        if shop.pass == nil {
+                            Label("This device isn’t connected to the shop yet.", systemImage: "lock")
+                                .foregroundStyle(.white.opacity(0.75))
+                        }
                         Button {
                             shopTest = true
                         } label: {
@@ -176,11 +191,14 @@ private struct InspectionLaunch: View {
                         .buttonStyle(.borderedProminent)
                         .tint(InspectionDivision.clhm.accent)
                         .foregroundStyle(.black)
-                        Text("Try the shop workflow with fictional jobs: intake, inspection, assembly and reports. No sign-in required.")
+                        Text("Try the shop workflow with fictional jobs: intake, inspection, assembly and reports.")
                             .font(.footnote).foregroundStyle(.white.opacity(0.78))
-                        Button("Explore sample inspection") { preview = true }
-                            .buttonStyle(.bordered)
-                            .tint(InspectionDivision.clhm.accent)
+                        HStack {
+                            Button("Explore sample inspection") { preview = true }
+                            Button(shop.pass == nil ? "Connect this \(UIDevice.current.model)" : "Change person") { connecting = true }
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(InspectionDivision.clhm.accent)
                     }
                 }
                 if !pilot.workspaceNotice.isEmpty {
@@ -313,6 +331,7 @@ private struct DivisionWorkspace: View {
     @State private var submittedReport: ArchivedReport?
     @State private var emailsOnSubmit = false
     @StateObject private var submitSender = ReportSender()
+    @ObservedObject private var shop = ShopAccess.shared
     @State private var exportFailed = false
     @State private var selectedMondayJob: MondayJobReadout?
     @StateObject private var reportStore: ReportArchiveStore
@@ -360,7 +379,7 @@ private struct DivisionWorkspace: View {
             if division == .clhm {
                 CylinderWorkbench(requestedJob: $requestedJob, reopenedInspection: $reopenedInspection,
                                    selectedMondayJob: $selectedMondayJob, archiveStore: reportStore,
-                                   webProfile: webProfile, sampleOnly: isPreview, localShop: localShop, onExport: { pdf, report, submitted in
+                                   webProfile: webProfile, sampleOnly: isPreview, localShop: localShop, access: shop.pageJSON, onExport: { pdf, report, submitted in
                     // With a sender set up, Submit emails the PDF and skips the Files window.
                     if submitted, submitSender.sendSubmitted(report, store: reportStore) {
                         readyToEmail = nil
@@ -546,6 +565,7 @@ private struct CylinderWorkbench: UIViewRepresentable {
     let webProfile: UUID?
     let sampleOnly: Bool
     let localShop: Bool
+    let access: String
     let onExport: (Data, ArchivedReport, Bool) -> Void
     let onExportFailure: () -> Void
     func makeCoordinator() -> Coordinator {
@@ -565,6 +585,8 @@ private struct CylinderWorkbench: UIViewRepresentable {
         bridge.add(context.coordinator, name: "checkpointCylinderIQ")
         bridge.add(context.coordinator, name: "videoCylinderIQ")
         bridge.add(context.coordinator, name: "writerCylinderIQ")
+        bridge.add(context.coordinator, name: "qcCylinderIQ")
+        context.coordinator.access = access
         if localShop {
             bridge.add(context.coordinator, name: "openShopReport")
             bridge.addUserScript(WKUserScript(source: "Object.defineProperty(window, 'localShopTest', { value: true })",
@@ -595,6 +617,10 @@ private struct CylinderWorkbench: UIViewRepresentable {
     }
 
     func updateUIView(_ view: WKWebView, context: Context) {
+        if context.coordinator.access != access {
+            context.coordinator.access = access
+            context.coordinator.sendAccess(view)
+        }
         if let snapshot = reopenedInspection {
             DispatchQueue.main.async {
                 guard reopenedInspection == snapshot else { return }
@@ -631,6 +657,7 @@ private struct CylinderWorkbench: UIViewRepresentable {
         view.configuration.userContentController.removeScriptMessageHandler(forName: "checkpointCylinderIQ")
         view.configuration.userContentController.removeScriptMessageHandler(forName: "videoCylinderIQ")
         view.configuration.userContentController.removeScriptMessageHandler(forName: "writerCylinderIQ")
+        view.configuration.userContentController.removeScriptMessageHandler(forName: "qcCylinderIQ")
         view.configuration.userContentController.removeScriptMessageHandler(forName: "openShopReport")
         view.stopLoading()
         view.uiDelegate = nil
@@ -641,6 +668,14 @@ private struct CylinderWorkbench: UIViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
         var bundleRoot: URL?
         weak var reportWebView: WKWebView?
+        var access = "null"
+
+        func sendAccess(_ view: WKWebView) {
+            view.callAsyncJavaScript("window.setShopAccess(JSON.parse(access))", arguments: ["access": access],
+                                     in: nil, in: .page, completionHandler: nil)
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { sendAccess(webView) }
         private let archiveStore: ReportArchiveStore
         private let sampleOnly: Bool
         private let localShop: Bool
@@ -807,6 +842,16 @@ private struct CylinderWorkbench: UIViewRepresentable {
             }
             if message.name == "writerCylinderIQ", let payload = message.body as? [String: Any], let view = reportWebView {
                 handleWriter(payload, view: view)
+                return
+            }
+            if message.name == "qcCylinderIQ", let payload = message.body as? [String: String], let view = reportWebView,
+               let person = payload["person"], let pin = payload["pin"] {
+                Task {
+                    var name = "", problem = ""
+                    do { name = try await ShopAccess.shared.approveQC(person: person, pin: pin) } catch { problem = error.localizedDescription }
+                    view.callAsyncJavaScript("window.qcResult(name, problem)", arguments: ["name": name, "problem": problem],
+                                             in: nil, in: .page, completionHandler: nil)
+                }
                 return
             }
             if message.name == "videoCylinderIQ", let payload = message.body as? [String: Any], let view = reportWebView {

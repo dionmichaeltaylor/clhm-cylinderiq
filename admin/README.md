@@ -1,0 +1,47 @@
+# Carol Lake Inspects admin site
+
+A private site for deciding who can use the app. It holds names, roles, connected iPads, report emails, shop limits and watch-for notes. It holds **no jobs, photos or reports**.
+
+## Put it online (about 15 minutes, no commands)
+
+1. Make a free account at cloudflare.com, in the shop owner's name. Turn on its two-step sign-in.
+2. In the dashboard open **Workers & Pages**, choose **Create**, then connect GitHub and pick this repository.
+3. Use these settings:
+   - Project name: `carol-lake-admin`
+   - Branch: `claude/direct-report-email`
+   - Root directory: `admin`
+   - Build command: leave empty
+   - Deploy command: `npx wrangler deploy`
+4. Deploy. When it finishes, open the project's **Settings**, then **Variables and Secrets**. Add a **Secret** named `SETUP_CODE` with at least 12 characters that only you know. Save and deploy.
+5. Open the site address it gives you **right away**, enter your name and the setup code, and confirm with your fingerprint, face or device PIN.
+6. Print the recovery codes. Add a second owner.
+7. Once you can sign in, the setup code does nothing. It can be deleted.
+
+Do not use anyone else's login, and never put the setup code in the repository or a chat.
+
+## Make the shop version of the app
+
+In GitHub, open **Settings**, **Secrets and variables**, **Actions**, **Variables**. Add `CLHM_ADMIN_SITE` with the site's address, such as `https://carol-lake-admin.example.workers.dev`. Every build after that opens only for people who scan a code from that site. Without it, builds stay open for practice.
+
+Changing the site's address later means every person sets up their sign-in again with a recovery code, and every iPad scans a new code.
+
+## Roles
+
+| | Technician | QC reviewer | Admin | Owner |
+|---|---|---|---|---|
+| Inspections and assembly | Yes | Yes | Yes | Yes |
+| QC sign-off | With a reviewer's PIN | Yes | Yes | Yes |
+| This site: techs, QC reviewers, shop settings | | | Yes | Yes |
+| This site: admins and owners | | | | Yes |
+
+## How it behaves
+
+- An iPad code works once, for 15 minutes. An admin sign-in link works once, for 24 hours.
+- Turning someone off locks their iPad at its next check: on opening the app, on returning to it, or within about 15 minutes. Offline, it locks after the number of days set on the site (7 to start). Jobs saved on it are kept.
+- QC sign-off on a technician's iPad needs an internet connection, because the PIN is checked by the site and never kept on the iPad.
+- Five wrong PINs or codes in a row pause that sign-in for 15 minutes.
+- The app's rules stop ordinary misuse. They are not protection against someone who takes an iPad apart.
+
+## Work on it
+
+`npm test` runs the rules. `npm run dev` starts a local copy; put `SETUP_CODE=...` in `.dev.vars`, which is never committed.

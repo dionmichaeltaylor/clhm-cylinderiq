@@ -14,6 +14,7 @@ header{max-width:1420px;margin:auto;color:white;padding:22px 28px;display:flex;j
 .quick{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}.quick button{min-height:44px;padding:.4rem .75rem;font-size:.84rem;background:#e1ebeb}.quick button[aria-pressed=true]{background:var(--accent);color:#fff}
 .gap input,.gap textarea,.gap .choice button{border-color:#d08a3c;background:#fff6ea}.gap label:after{content:' · needed';color:#8a471c;font-weight:650}.left{margin:14px 0 0;text-align:right;color:#4a6269}
 .issues .group{display:grid;gap:2px}.issues .group span{font-weight:500;font-size:.84rem}
+.qcGate{border:1px solid #a4bcc0;border-radius:12px;padding:16px;margin-bottom:16px;background:#f4faf9}.qcGate .field{max-width:260px;margin-top:12px}.qcProblem{color:#8a471c;font-weight:650;margin:10px 0 0}
 .markupStage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:8px}.markupStage canvas{max-width:100%;max-height:100%;touch-action:none;border-radius:8px}
 .printOnly{display:none}@media(max-width:800px){header{padding:12px}.shell{margin:0;border-width:2px;border-radius:12px;display:block}.rail{display:flex;overflow-x:auto;gap:4px;padding:6px}.rail .intro{display:none}.rail button{flex:0 0 auto;width:auto}.rail button .mark{display:none}.body{padding:17px}}@media(max-width:560px){.workspace,.pair{grid-template-columns:1fr}.heading{display:block}}@media print{body{background:white;color:black;font-size:11pt}header,.shell{display:none}.printOnly{display:block}.printOnly table{border-collapse:collapse;width:100%}.printOnly td{padding:.25rem;border-bottom:1px solid #ddd}.printOnly section{break-inside:avoid}.printOnly img{max-width:160px}}
 .compact{display:none}
@@ -193,6 +194,7 @@ const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth
 const NDT_ANSWERS=['No indications found','Indication found','Not tested'],NO_DAMAGE=['No damage seen.'];
 const QUICK={cyl:['Bucket','Boom','Stick','Lift','Tilt','Steering'],chromeType:['Hard chrome','Not sure'],ndtThread:NDT_ANSWERS,ndtRod:NDT_ANSWERS,ndtHead:NDT_ANSWERS,ndtEye:NDT_ANSWERS,
  receiveNote:NO_DAMAGE,tearNote:['Nothing unusual.'],rodNote:NO_DAMAGE,tubeNote:NO_DAMAGE,headNote:NO_DAMAGE,pistonNote:NO_DAMAGE};
+const quickFor=id=>id==='tech'?(shopAccess?[shopAccess.person.name]:[]):QUICK[id]??[];
 const HINTS={runout:'Turn the rod on rollers. Highest dial reading minus the lowest.',chromeL:'Only the chrome part.',
  rodRa:'From the finish gauge, set to µm.',tubeRa1:'From the finish gauge, set to µm.',tubeRa2:'A second spot in the bore.',
  stroke:'Extended minus retracted.',retracted:'Pin centre to pin centre, all the way in.',extended:'Pin centre to pin centre, all the way out.',
@@ -215,7 +217,7 @@ function input(f){
  else if(skipped)ctl='<div class="choice skipped" id="'+id+'" tabindex="-1"><button type="button" data-act="measure:'+f.id+'" aria-pressed="true"'+disabled+'>'+NOT_MEASURED+(off?'':' · tap to enter one')+'</button></div>';
  else ctl=f.type==='textarea'?'<textarea'+attrs+'>'+v+'</textarea>':'<input'+attrs+' type="'+f.type+'" '+(number?'min="0" step="any" inputmode="decimal"':'')+' value="'+v+'">';
  if(!off&&number&&!skipped)tools='<button type="button" class="cant" data-act="measure:'+f.id+'" aria-label="Can’t measure '+esc(f.label)+'">Can’t measure</button>';
- const quick=off?[]:f.id==='received'?[['Today',today()]]:(QUICK[f.id]??[]).map(x=>[x,x]);
+ const quick=off?[]:f.id==='received'?[['Today',today()]]:quickFor(f.id).map(x=>[x,x]);
  return '<div class="field'+(/ X$/.test(f.label)?' first':'')+(isGap(id)?' gap':'')+'" data-field="'+f.id+'"><div class="fieldTop"><label'+(f.type==='select'||skipped?'':' for="'+id+'"')+'>'+esc(askFor(f))+'</label>'+tools+'</div>'+(hint?'<small class="hint">'+esc(hint)+'</small>':'')+ctl+
   (quick.length&&(f.type!=='textarea'||!String(raw??'').trim())?'<div class="quick">'+quick.map(([name,value],n)=>'<button type="button" data-act="quick:'+f.id+'~'+n+'" aria-pressed="'+(value===raw)+'">'+esc(name)+'</button>').join('')+'</div>':'')+(f.type==='textarea'?helperUI('d~'+f.id):'')+'</div>';
 }
@@ -243,7 +245,7 @@ function answer(cmd,arg){
   if(f.type!=='number')return false;
   if(data.values[id]===NOT_MEASURED)delete data.values[id];else data.values[id]=NOT_MEASURED;
  }else if(cmd==='quick'){
-  const value=id==='received'?today():QUICK[id]?.[+n];if(!value)return false;
+  const value=id==='received'?today():quickFor(id)[+n];if(!value)return false;
   data.values[id]=value;
  }
  save();if(!redrawField(id))return false;
@@ -373,7 +375,7 @@ function watchFor(){
   for(const h of jobs)for(const x of [...h.issues,...h.parts.filter(name=>!ROUTINE_PARTS.has(name)).map(name=>({i:9,label:name+' needed'}))]){const t=seen.get(x.i+x.label)??{...x,count:0};t.count++;seen.set(x.i+x.label,t)}
   return [...seen.values()].filter(x=>x.count>=least).sort((a,b)=>b.count-a.count).slice(0,8).map(x=>({i:x.i,text:x.label,why:'Found on '+x.count+' of '+jobs.length+' past '+(jobs.length===1?'job':'jobs')+' for '+who,again:x.count>1}));
  };
- const notes=watchNotes.filter(n=>(!n.cyl||plainText(cylType(n.cyl))===cyl)&&(!n.brand||(brand&&brand.includes(plainText(n.brand))))).map(n=>({i:n.i,text:n.text,why:'Shop note for '+([n.brand,n.cyl].filter(Boolean).join(' ')||'every')+' cylinders'}));
+ const notes=[...(shopSettings().watch??[]),...watchNotes].filter(n=>(!n.cyl||plainText(cylType(n.cyl))===cyl)&&(!n.brand||(brand&&brand.includes(plainText(n.brand))))).map(n=>({i:n.i,text:n.text,why:'Shop note for '+([n.brand,n.cyl].filter(Boolean).join(' ')||'every')+' cylinders'}));
  return {items:[...notes,...tally(same,1,'this cylinder'),...tally(similar,2,'similar cylinders')],same:[...same].sort((a,b)=>String(b.date).localeCompare(String(a.date)))};
 }
 function watchUI(i){
@@ -441,7 +443,11 @@ const LIMITS=[
  ['rodRa','Rod surface roughness','µm'],['tubeRa','Tube surface roughness','µm'],['torque','Torque difference from specified','%']
 ];
 let limits={};try{limits=JSON.parse(localStorage.getItem(LIMIT_STORE))??{}}catch{}
-const limitFor=id=>num(limits[id])&&Number(limits[id])>0?Number(limits[id]):null;
+/* Who is using this device, from the admin site. Empty until the device is connected, and then nothing here changes. */
+let shopAccess=null,qcApproval=null,qcProblem='',qcPick='';
+const shopSettings=()=>shopAccess?.settings??{};
+const activeLimits=()=>shopSettings().limits??limits;
+const limitFor=id=>{const v=activeLimits()[id];return num(v)&&Number(v)>0?Number(v):null};
 const shown=(n,digits=3)=>String(Number(n.toFixed(digits)));
 /* Compared in mm, shown in the unit the technician chose. */
 const size=(n,unit)=>unit==='in'?shown(n/25.4,4)+' in':shown(n)+' mm';
@@ -733,7 +739,8 @@ function renderHelpers(){
  }
  if(view==='watch'){$('main').innerHTML=watchEditor()+back;return}
  if(view==='limits'){
-  $('main').innerHTML='<div class="overline">Shop assistant</div><h1>Shop limits</h1><p>Enter the largest value your shop accepts. The assistant points out anything over it. Leave a box empty to skip that check. Inch readings are converted.</p><section class="card"><div class="pair limits">'+LIMITS.map(([id,label,unit])=>'<div class="field"><label for="limit-'+id+'">'+label+' ('+unit+')</label><input id="limit-'+id+'" data-limit="'+id+'" type="number" min="0" step="any" inputmode="decimal" value="'+esc(limits[id])+'"></div>').join('')+'</div><p class="muted">Use limits approved by your shop. They are saved on this device, are not OEM limits, and never pass or fail a job.</p></section>'+back;return
+  const set=!!shopSettings().limits;
+  $('main').innerHTML='<div class="overline">Shop assistant</div><h1>Shop limits</h1><p>Enter the largest value your shop accepts. The assistant points out anything over it. Leave a box empty to skip that check. Inch readings are converted.</p><section class="card"><div class="pair limits">'+LIMITS.map(([id,label,unit])=>'<div class="field"><label for="limit-'+id+'">'+label+' ('+unit+')</label><input id="limit-'+id+'" data-limit="'+id+'" type="number" min="0" step="any" inputmode="decimal" value="'+esc(activeLimits()[id])+'" '+(set?'disabled':'')+'></div>').join('')+'</div><p class="muted">'+(set?'These are set on the admin site.':'Use limits approved by your shop. They are saved on this device, are not OEM limits, and never pass or fail a job.')+'</p></section>'+back;return
  }
  const b=blueprint();
  $('main').innerHTML='<div class="overline">Coordinator area · local template</div><h1>Form designer preview</h1><p>The base inspection stays intact. This pilot lets you publish one extra note field for the next draft.</p><section class="card"><h2>Published version '+b.rev+'</h2><div class="field"><label for="designerLabel">Extra field label</label><input id="designerLabel" value="'+esc(b.fieldLabel)+'" maxlength="60"></div><label><input type="checkbox" id="designerRequired" '+(b.required?'checked':'')+'> Required</label><div class="actions">'+btn('Publish template version','publishForm','primary')+'</div>'+(banner?'<p role="status">'+esc(banner)+'</p>':'')+'</section>'+back;
@@ -754,6 +761,7 @@ function reviewGaps(issues){
   issues.map((v,i)=>v.i===11?btn(esc(v.text)+' →','fix:'+i):'').join('');
 }
 function render(){
+ if(view!=='assembly')qcApproval=null;
  if(view==='shopIntake'){renderShop();return}
  if(view==='home'){renderHome();return}
  if(['queue','designer','limits','watch','recipients'].includes(view)){renderHelpers();return}
@@ -820,6 +828,30 @@ function openAssembly(){
  if(shopTest()&&!isAsmSaveLocked())shopStage('assembly');
  view='assembly';scrollTop();
 }
+/* QC sign-off belongs to a QC reviewer. On anyone else's device the reviewer enters their own PIN, once per sign-off. */
+const QC_FIELDS=['qcBy','date','qcResult','qcNotes'];
+const qcKey=()=>data.localID+':'+data.values.job+':'+data.assembly?.sourceRev;
+const qcSigner=()=>!shopAccess?'':shopAccess.can?.qc?shopAccess.person.name:qcApproval?.key===qcKey()?qcApproval.name:'';
+const qcLocked=()=>!!shopAccess&&!qcSigner();
+function qcGate(){
+ if(!qcLocked()||isAsmSaveLocked())return '';
+ const people=shopAccess.approvers??[];
+ return '<section class="qcGate"><h2>QC sign-off</h2>'+(people.length?'<p>Fill in your name and date below, then hand this to a QC reviewer.</p>'+tapChoice('qc-person','QC reviewer','qcwho:',people.map(p=>p.id),qcPick,'',people.map(p=>p.name))+
+  (people.some(p=>p.id===qcPick)?'<div class="field"><label for="qc-pin">'+esc(people.find(p=>p.id===qcPick).name)+'’s PIN</label><input id="qc-pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></div>'+btn('Unlock sign-off','qcgo','primary'):''):'<p>No QC reviewer has a PIN yet. Ask your admin to make one.</p>')+
+  (qcProblem?'<p class="qcProblem" role="alert">'+esc(qcProblem)+'</p>':'')+'</section>';
+}
+window.setShopAccess=next=>{
+ next=next&&next.person&&next.settings?next:null;
+ if(JSON.stringify(next)===JSON.stringify(shopAccess))return;
+ shopAccess=next;
+ // Someone typing is not interrupted; the next screen picks the change up.
+ const at=document.activeElement;if(!at||!/^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName))render();
+};
+window.qcResult=(name,problem)=>{
+ if(view!=='assembly'||!data.assembly)return;
+ if(name){qcApproval={key:qcKey(),name};qcProblem=qcPick=''}else qcProblem=problem||'That PIN is not right.';
+ render();
+};
 function asmIssues(stage){
  const a=data.assembly,x=currentInspection(), bad=[];
  if(!assemblyMatches())return ['Current disassembly revision must be confirmed before assembly.'];
@@ -827,7 +859,9 @@ function asmIssues(stage){
   const rows=asmParts(x);if(!rows.length&&!a.parts.none)bad.push('Confirm no replacement parts were listed.');
   for(const l of rows){const state=a.parts[l.k];if(!state)bad.push('Record physical verification: '+l.name);if(state==='Exception'&&!String(a.notes[l.k]??'').trim())bad.push('Describe the parts exception: '+l.name)}
  }
+ if(stage===4&&qcLocked())bad.push('A QC reviewer needs to sign off.');
  for(const [id,label,kind] of asmFields[stage]){
+  if(QC_FIELDS.includes(id)&&qcLocked())continue;
   const v=a.values[id];
   if(insideApp()&&!sampleRecord(x.record)&&asmPhotos[id]&&((a.photoImages?.[id]??[]).length<asmPhotos[id])){bad.push('Attach '+asmPhotos[id]+' photos for '+label);continue}
   if(kind==='number'?(asmPhotos[id]?!(/^\d+$/.test(String(v))&&Number(v)>=asmPhotos[id]):!num(v)||Number(v)<=0):!String(v??'').trim())bad.push('Complete '+label);
@@ -852,8 +886,8 @@ const tapChoice=(id,label,cmd,choices,v,off,names=choices)=>'<div class="choice"
 function asmAnswer(cmd,arg){
  const [id,n]=arg.split('~'),a=data.assembly;if(view!=='assembly'||isAsmSaveLocked()||!assemblyMatches())return false;
  if(cmd==='aspart'){if(!PART_CHECKS[+n]||!asmParts(currentInspection()).some(l=>String(l.k)===id))return false;a.parts[id]=PART_CHECKS[+n];return false}
- const f=asmFields[assemblyStep].find(x=>x[0]===id);if(!f)return false;
- const value=f[2]==='date'?today():f[2]==='select'?asmOptions(id)[+n]:null;if(!value)return false;
+ const f=asmFields[assemblyStep].find(x=>x[0]===id);if(!f||(QC_FIELDS.includes(id)&&qcLocked()))return false;
+ const value=f[2]==='date'?today():id==='tech'?shopAccess?.person.name:f[2]==='select'?asmOptions(id)[+n]:null;if(!value)return false;
  a.values[id]=value;
  // Both torques are nearly always read on the same wrench, so the unit is asked once.
  const twin=id==='glandUnit'?'pistonUnit':id==='pistonUnit'?'glandUnit':'',ids=twin&&!a.values[twin]?[id,twin]:[id];
@@ -863,12 +897,12 @@ function asmAnswer(cmd,arg){
  drawAsmRail();refreshChecks();document.querySelector('[data-act="as:'+arg+'"]')?.focus({preventScroll:true});return true;
 }
 function asmField(f){
- const [id,label,type]=f,v=data.assembly.values[id],off=isAsmSaveLocked()?'disabled':'',att=' id="as-'+id+'" data-asmvalue="'+id+'" '+off;
+ const [id,label,type]=f,v=data.assembly.values[id],off=isAsmSaveLocked()||(QC_FIELDS.includes(id)&&(qcLocked()||(id==='qcBy'&&!!shopAccess)))?'disabled':'',att=' id="as-'+id+'" data-asmvalue="'+id+'" '+off;
  let control;
  if(type==='select')control=tapChoice('as-'+id,label,'as:'+id,asmOptions(id),v,off);
  else if(type==='textarea')control='<textarea'+att+'>'+esc(v)+'</textarea>';
  else control='<input'+att+' type="'+type+'" '+(type==='number'?'min="0" step="'+(asmPhotos[id]?'1':'any')+'" inputmode="decimal"':'')+' value="'+esc(v)+'">';
- if(!asmPhotos[id])return '<div class="field" data-asmfield="'+id+'"><label'+(type==='select'?'':' for="as-'+id+'"')+'>'+esc(label)+'</label>'+control+(type==='date'&&!off&&!v?'<div class="quick"><button type="button" data-act="as:'+id+'~0">Today</button></div>':'')+(type==='textarea'?helperUI('a~'+id):'')+'</div>';
+ if(!asmPhotos[id])return '<div class="field" data-asmfield="'+id+'"><label'+(type==='select'?'':' for="as-'+id+'"')+'>'+esc(label)+'</label>'+control+((type==='date'||(id==='tech'&&shopAccess))&&!off&&!v?'<div class="quick"><button type="button" data-act="as:'+id+'~0">'+(type==='date'?'Today':esc(shopAccess.person.name))+'</button></div>':'')+(type==='textarea'?helperUI('a~'+id):'')+'</div>';
  // The count follows the photos. It is only typed when there is no camera behind it, such as a practice job.
  const photos=data.assembly.photoImages?.[id]??[],typed=!photos.length&&(!insideApp()||sampleRecord(currentInspection().record)),name=label.replace(/ \(count\)$/,'');
  return '<div class="photoGroup"><div class="photoHead"><h3>'+esc(name)+'</h3>'+photoCount([Number(v)||0,asmPhotos[id]])+'</div><div class="gallery">'+
@@ -897,10 +931,12 @@ function drawAsmRail(){
 function renderAssembly(){
  if(!assemblyMatches()){view='form';review=true;render();return}
  const a=data.assembly,x=currentInspection(),off=isAsmSaveLocked()?'disabled':'',stage=assemblyStep;
+ if(stage!==4){qcApproval=null;qcProblem=qcPick=''}
+ else if(qcSigner()&&!isAsmSaveLocked()&&a.values.qcBy!==qcSigner()){a.values.qcBy=qcSigner();save()}
  drawAsmRail();
  $('compact').innerHTML='<label for="asmPicker">Assembly stages</label><select id="asmPicker">'+asmStages.map((n,i)=>'<option value="'+i+'" '+(i===stage?'selected':'')+'>'+n+'</option>').join('')+'</select>';
  const rows=asmParts(x);
- const list=stage!==0?'':('<h2>Counter-verify parts before assembly</h2><p class="muted">Carried forward from disassembly revision '+x.rev+'. Check actual parts against old parts before assembly.</p>'+(rows.length?rows.map(l=>'<div class="field"><label>'+esc(l.q+' × '+l.name)+'</label>'+tapChoice('aspart-'+l.k,l.name,'aspart:'+l.k,PART_CHECKS,a.parts[l.k],off,['Matches old part','Problem'])+(a.parts[l.k]==='Exception'?'<input data-asnote="'+l.k+'" aria-label="Describe the problem" placeholder="What is wrong with it?" value="'+esc(a.notes[l.k])+'" '+off+'>':'')+'</div>').join(''):'<label><input type="checkbox" data-asnone '+(a.parts.none?'checked':'')+' '+off+'> Confirm no replacement parts were selected</label>'));
+ const list=stage===4?qcGate():stage!==0?'':('<h2>Counter-verify parts before assembly</h2><p class="muted">Carried forward from disassembly revision '+x.rev+'. Check actual parts against old parts before assembly.</p>'+(rows.length?rows.map(l=>'<div class="field"><label>'+esc(l.q+' × '+l.name)+'</label>'+tapChoice('aspart-'+l.k,l.name,'aspart:'+l.k,PART_CHECKS,a.parts[l.k],off,['Matches old part','Problem'])+(a.parts[l.k]==='Exception'?'<input data-asnote="'+l.k+'" aria-label="Describe the problem" placeholder="What is wrong with it?" value="'+esc(a.notes[l.k])+'" '+off+'>':'')+'</div>').join(''):'<label><input type="checkbox" data-asnone '+(a.parts.none?'checked':'')+' '+off+'> Confirm no replacement parts were selected</label>'));
  let reviewCard='';
  if(stage===4){
  const remaining=asmStages.flatMap((n,j)=>asmIssues(j).map(b=>({j,b})));
@@ -1537,6 +1573,8 @@ function act(a){
  else if(cmd==='shopReturn'&&shopTest()&&locked()){if(assemblyDraftOpen()||pendingFor(data.localID+':')||shopMissingReports().length)banner='Finish saving submitted reports or pause assembly before switching jobs.';else if(!exitLocalShop())banner='Could not return to the queue. The current job is still open.';}
  else if(cmd==='markup'){openMarkup(arg);return}
  else if(['pick','measure','quick'].includes(cmd)){if(answer(cmd,a.slice(cmd.length+1)))return}
+ else if(cmd==='qcwho'){qcPick=shopAccess?.approvers?.[+arg.slice(1)]?.id??'';qcProblem=''}
+ else if(cmd==='qcgo'){const pin=$('qc-pin')?.value.trim()??'',send=window.webkit?.messageHandlers?.qcCylinderIQ;if(!qcLocked()||!shopAccess.approvers?.some(p=>p.id===qcPick))return;if(!/^\d{6}$/.test(pin))qcProblem='Enter the 6-digit PIN.';else if(!send)qcProblem='QC sign-off needs the app.';else{send.postMessage({person:qcPick,pin});qcProblem='Checking…'}}
  else if(['as','aspart'].includes(cmd)){if(asmAnswer(cmd,a.slice(cmd.length+1)))return}
  else if(cmd==='gaps'){go(+arg);gaps=index;render();const first=missing(index)[0],spot=first&&$(first.id);(spot?.closest?.('.field,.media')??spot)?.scrollIntoView?.({block:'center'});return}
  else if(cmd==='seal'){const [id,n]=arg.split('~');pickSeal(id,+n);
@@ -1799,7 +1837,7 @@ document.addEventListener('change',e=>{
  save();if(d.fault!==undefined||d.part!==undefined||d.none!==undefined||d.media)render();
 });
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)askWriter()});
-document.addEventListener('input',e=>{const t=e.target,d=t.dataset;if(view==='assembly'&&pendingAssemblyDraft)return;if(d.photonote!==undefined){const slot=photoSlot(d.photonote);if(slot?.open()){slot.setNote(t.value.slice(0,140));save()}return}if(view==='assembly'&&!isAsmSaveLocked()&&assemblyMatches()){if(d.asmvalue!==undefined){data.assembly.values[d.asmvalue]=t.value;save();refreshChecks();return}if(d.asnote!==undefined){data.assembly.notes[d.asnote]=t.value;save();return}}
+document.addEventListener('input',e=>{const t=e.target,d=t.dataset;if(view==='assembly'&&pendingAssemblyDraft)return;if(d.photonote!==undefined){const slot=photoSlot(d.photonote);if(slot?.open()){slot.setNote(t.value.slice(0,140));save()}return}if(view==='assembly'&&!isAsmSaveLocked()&&assemblyMatches()){if(d.asmvalue!==undefined&&QC_FIELDS.includes(d.asmvalue)&&(qcLocked()||(d.asmvalue==='qcBy'&&shopAccess)))return;if(d.asmvalue!==undefined){data.assembly.values[d.asmvalue]=t.value;save();refreshChecks();return}if(d.asnote!==undefined){data.assembly.notes[d.asnote]=t.value;save();return}}
  if(d.shopQuery!==undefined&&shopTest()&&view==='home'){shopQuery=t.value.slice(0,120);const results=$('shop-results');if(results)results.innerHTML=renderShopRows();return}
  if(d.limit!==undefined){limits[d.limit]=t.value;try{localStorage.setItem(LIMIT_STORE,JSON.stringify(limits))}catch{}return}
  if(d.manual!==undefined){manualNumber=t.value;return}if(locked()||(insideApp()&&d.val==='job'&&(shopTest()||data.revisions.length)))return;if(d.val!==undefined)data.values[d.val]=t.value;else if(d.qty!==undefined)data.parts[d.qty]=t.value;else if(d.other!==undefined)data.other=t.value;else if(d.reason!==undefined)data.reason=t.value;else return;save();if(!review){refreshChecks();const left=$('left');if(left)left.innerHTML=leftHere();const box=t.closest?.('.gap');if(box&&!isGap(t.id))box.classList.remove('gap');if(index===0&&['cyl','brand','serial'].includes(d.val)){const w=$('watch');if(w)w.innerHTML=watchUI(0)}}if(!review&&prior[index]&&d.val!==undefined){const a=$('comparison');if(a)a.innerHTML=comparison(index)}if(d.val==='priorJob'){const state=$('priorState');if(state)state.textContent=priorState(data.values);const open=document.querySelector('[data-act="prior"]');if(open)open.disabled=!priorMatches(data.values)}if(review){const b=document.querySelector('[data-act="submit"]');if(b)b.disabled=!!allIssues().length}});

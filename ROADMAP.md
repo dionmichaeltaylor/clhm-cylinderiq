@@ -48,3 +48,7 @@ Rules it must follow:
 - Who the demo is for, and when.
 - Whether customers ever receive these reports.
 - Whether Metal Works uses the same inspection or a different form.
+
+## Admin site and staff access
+
+Built, not yet online: `admin/` is a private site for people, roles, iPads and shop settings, with its own sign-in. The app connects by QR code. See `admin/README.md`. It replaces the unused Microsoft sign-in plan in `backend/staff-access.mjs` unless the company asks for that later.

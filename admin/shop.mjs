@@ -1,0 +1,273 @@
+// People, iPads and shop settings for Carol Lake Inspects.
+// This holds no jobs, photos or reports. `db` is synchronous SQL: all(query, ...values) and tx(fn).
+const enc=new TextEncoder(),dec=new TextDecoder();
+const MIN=60_000,HOUR=60*MIN,DAY=24*HOUR;
+export const ROLES={technician:'Technician',qc:'QC reviewer',admin:'Admin',owner:'Owner'};
+export const LIMITS=['eyeOval','bearingOval','tubeOval','headOval','pistonOval','rodGap','pistonGap','rodRa','tubeRa','torque'];
+const SECTIONS=11,SITE=['admin','owner'],QC=['qc','admin','owner'];
+const fail=(status,message)=>Object.assign(new Error(message),{status});
+const need=(ok,status,message)=>{if(!ok)throw fail(status,message)};
+
+const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const unb64=(text,max=4096)=>{
+ need(typeof text==='string'&&text.length<=max*2&&/^[\w-]*$/.test(text),400,'That sign-in could not be read. Try again.');
+ return Uint8Array.from(atob(text.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+};
+const secret=(bytes=32)=>b64(crypto.getRandomValues(new Uint8Array(bytes)));
+const hash=async text=>b64(await crypto.subtle.digest('SHA-256',enc.encode(text)));
+const same=(a,b)=>{let d=a.length^b.length;for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i%b.length);return d===0};
+const same8=(a,b)=>same(b64(a),b64(b));
+// Codes people may have to type leave out letters that look alike.
+const LETTERS='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const wordy=n=>{let s='';while(s.length<n)for(const x of crypto.getRandomValues(new Uint8Array(n*2)))if(x<LETTERS.length*8&&s.length<n)s+=LETTERS[x%LETTERS.length];return s};
+const groups=s=>s.match(/.{1,5}/g).join('-');
+const plainCode=s=>typeof s==='string'?s.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,60):'';
+const digits=n=>{const top=10**n,room=Math.floor(2**32/top)*top;for(;;){const x=crypto.getRandomValues(new Uint32Array(1))[0];if(x<room)return String(x%top).padStart(n,'0')}};
+const cleanName=v=>{const s=typeof v==='string'?v.normalize('NFC').replace(/[\p{C}]/gu,'').replace(/\s+/g,' ').trim():'';need(s&&s.length<=60,400,'Enter a name of up to 60 letters.');return s};
+const short=(v,n=60)=>typeof v==='string'?v.replace(/[\p{C}]/gu,'').trim().slice(0,n):'';
+
+const SCHEMA=[
+ `CREATE TABLE IF NOT EXISTS people(id TEXT PRIMARY KEY,name TEXT NOT NULL,role TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 1,pin TEXT,created INTEGER NOT NULL)`,
+ `CREATE TABLE IF NOT EXISTS passkeys(id TEXT PRIMARY KEY,person TEXT NOT NULL,spki TEXT NOT NULL,alg INTEGER NOT NULL,counter INTEGER NOT NULL,label TEXT NOT NULL,created INTEGER NOT NULL,used INTEGER)`,
+ `CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY,person TEXT NOT NULL,expires INTEGER NOT NULL)`,
+ `CREATE TABLE IF NOT EXISTS challenges(id TEXT PRIMARY KEY,kind TEXT NOT NULL,challenge TEXT NOT NULL,data TEXT NOT NULL,expires INTEGER NOT NULL)`,
+ `CREATE TABLE IF NOT EXISTS invites(hash TEXT PRIMARY KEY,person TEXT NOT NULL,kind TEXT NOT NULL,by TEXT NOT NULL,expires INTEGER NOT NULL)`,
+ `CREATE TABLE IF NOT EXISTS recovery(hash TEXT PRIMARY KEY,person TEXT NOT NULL)`,
+ `CREATE TABLE IF NOT EXISTS devices(id TEXT PRIMARY KEY,person TEXT NOT NULL,hash TEXT NOT NULL UNIQUE,name TEXT NOT NULL,build TEXT NOT NULL,state TEXT NOT NULL,created INTEGER NOT NULL,seen INTEGER NOT NULL)`,
+ `CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL,version INTEGER NOT NULL)`,
+ `CREATE TABLE IF NOT EXISTS tries(key TEXT PRIMARY KEY,count INTEGER NOT NULL,until INTEGER NOT NULL)`,
+ `CREATE TABLE IF NOT EXISTS log(id INTEGER PRIMARY KEY AUTOINCREMENT,at INTEGER NOT NULL,who TEXT NOT NULL,what TEXT NOT NULL)`
+];
+
+const SETTINGS={
+ recipients(v){
+  need(Array.isArray(v)&&v.length<=20,400,'Use up to 20 report emails.');
+  const out=[...new Set(v.map(x=>String(x).trim()).filter(Boolean))];
+  for(const x of out)need(x.length<=254&&/^[^\s@,;<>"()]+@[^\s@,;<>"()]+\.[^\s@,;<>"()]+$/.test(x),400,'Check this email address: '+x.slice(0,80));
+  return out;
+ },
+ limits(v){
+  need(v&&typeof v==='object'&&!Array.isArray(v),400,'Check the shop limits.');const out={};
+  for(const k of LIMITS){if(v[k]===undefined||v[k]===null||String(v[k]).trim()==='')continue;const n=Number(v[k]);need(Number.isFinite(n)&&n>0&&n<=1000,400,'Shop limits must be numbers above 0.');out[k]=String(n)}
+  return out;
+ },
+ watch(v){
+  need(Array.isArray(v)&&v.length<=200,400,'Use up to 200 notes.');
+  return v.map(n=>{const text=short(n?.text,300),i=Number(n?.i);need(text&&Number.isInteger(i)&&i>=0&&i<SECTIONS,400,'Each note needs some text and a section.');return {id:/^[\w-]{1,40}$/.test(n.id??'')?n.id:secret(9),cyl:short(n.cyl),brand:short(n.brand),i,text}});
+ },
+ offlineDays(v){const n=Number(v);need(Number.isInteger(n)&&n>=1&&n<=30,400,'Choose from 1 to 30 days.');return n}
+};
+const SETTING_NAMES={recipients:'the report emails',limits:'the shop limits',watch:'the watch-for notes',offlineDays:'how long an iPad can stay offline'};
+
+/* One passkey check for both registering and signing in. The person must prove it is them with a fingerprint, face or PIN. */
+async function readAuthenticator({clientData,authData,challenge,type,origin,rpId}){
+ let c;try{c=JSON.parse(dec.decode(clientData))}catch{throw fail(400,'That sign-in could not be read. Try again.')}
+ need(c.type===type&&typeof c.challenge==='string'&&same(c.challenge,challenge)&&c.origin===origin&&!c.crossOrigin,400,'That sign-in did not match this page. Try again.');
+ need(authData.length>=37&&same8(authData.slice(0,32),await crypto.subtle.digest('SHA-256',enc.encode(rpId))),400,'That sign-in was for another site.');
+ need((authData[32]&5)===5,400,'Confirm it’s you with your fingerprint, face or PIN.');
+ return new DataView(authData.buffer,authData.byteOffset).getUint32(33);
+}
+const KEYS={[-7]:[{name:'ECDSA',namedCurve:'P-256'},{name:'ECDSA',hash:'SHA-256'}],[-257]:[{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},{name:'RSASSA-PKCS1-v1_5'}]};
+const importKey=(spki,alg)=>crypto.subtle.importKey('spki',spki,KEYS[alg][0],false,['verify']);
+// Authenticators send ECDSA signatures as DER; WebCrypto wants the two numbers side by side.
+export function rawSignature(der){
+ const bad=()=>fail(401,'That sign-in was not accepted.');let p=2;
+ if(der[0]!==0x30||der[1]!==der.length-2)throw bad();
+ const part=()=>{if(der[p++]!==2)throw bad();const n=der[p++];let v=der.slice(p,p+n);p+=n;while(v.length>32&&v[0]===0)v=v.slice(1);if(!n||v.length>32)throw bad();const out=new Uint8Array(32);out.set(v,32-v.length);return out};
+ const r=part(),s=part();if(p!==der.length)throw bad();const out=new Uint8Array(64);out.set(r);out.set(s,32);return out;
+}
+
+export function createShop({db,setupCode='',now=Date.now}){
+ for(const q of SCHEMA)db.all(q);
+ const one=(q,...v)=>db.all(q,...v)[0]??null;
+ const note=(who,what)=>{db.all('INSERT INTO log(at,who,what) VALUES(?,?,?)',now(),who,what);db.all('DELETE FROM log WHERE id<=(SELECT MAX(id) FROM log)-2000')};
+ const person=id=>one('SELECT * FROM people WHERE id=?',String(id??''));
+ const owners=()=>db.all("SELECT * FROM people WHERE role='owner' AND active=1 AND id IN (SELECT person FROM passkeys)");
+ const hasOwner=()=>!!one("SELECT id FROM people WHERE role='owner'");
+ const sweep=()=>{for(const t of ['sessions','challenges','invites'])db.all(`DELETE FROM ${t} WHERE expires<=?`,now())};
+ // A wrong guess counts. Five in a row pauses that one thing for 15 minutes.
+ function guard(key){const t=one('SELECT * FROM tries WHERE key=?',key);if(t&&t.until<=now()){db.all('DELETE FROM tries WHERE key=?',key);return}need(!t||t.count<5,429,'Too many wrong tries. Wait 15 minutes and try again.')}
+ const missed=key=>db.all('INSERT INTO tries(key,count,until) VALUES(?,1,?) ON CONFLICT(key) DO UPDATE SET count=count+1,until=excluded.until',key,now()+15*MIN);
+ const cleared=key=>db.all('DELETE FROM tries WHERE key=?',key);
+
+ const settings=()=>{const out={recipients:null,limits:null,watch:null,offlineDays:7},versions={};for(const k of Object.keys(SETTINGS))versions[k]=0;for(const r of db.all('SELECT * FROM settings')){out[r.key]=JSON.parse(r.value);versions[r.key]=r.version}return {values:out,versions}};
+
+ async function session(p){const token=secret(),h=await hash(token);sweep();db.all('INSERT INTO sessions VALUES(?,?,?)',h,p.id,now()+12*HOUR);return token}
+ async function who(token){
+  if(!token)return null;const h=await hash(token);
+  const row=one('SELECT p.*,s.hash AS session FROM sessions s JOIN people p ON p.id=s.person WHERE s.hash=? AND s.expires>?',h,now());
+  return row&&row.active&&SITE.includes(row.role)?row:null;
+ }
+ async function newRecovery(id){const codes=Array.from({length:8},()=>wordy(20)),hashes=await Promise.all(codes.map(hash));db.tx(()=>{db.all('DELETE FROM recovery WHERE person=?',id);for(const h of hashes)db.all('INSERT INTO recovery VALUES(?,?)',h,id)});return codes.map(groups)}
+ function challenge(kind,data){sweep();const id=secret(16),value=secret(32);db.all('INSERT INTO challenges VALUES(?,?,?,?,?)',id,kind,value,JSON.stringify(data),now()+5*MIN);return {id,challenge:value}}
+ const takeChallenge=(id,kind)=>{const row=db.all('DELETE FROM challenges WHERE id=? AND kind=? AND expires>? RETURNING *',String(id??''),kind,now())[0];need(row,400,'That took too long. Try again.');return {...row,data:JSON.parse(row.data)}};
+
+ // Who may change whom. Admins look after the shop floor; only owners look after admins and owners.
+ const mayManage=(me,role)=>me.role==='owner'||!SITE.includes(role);
+ function target(me,id){const p=person(id);need(p,404,'That person is no longer on the list. Refresh the page.');need(mayManage(me,p.role),403,'Only an owner can change an admin or owner.');return p}
+
+ const api={
+  async state(_,{token}){const me=await who(token);return {setup:!hasOwner(),setupReady:setupCode.length>=12,me:me&&{id:me.id,name:me.name,role:me.role}}},
+
+  /* Passkeys */
+  async 'passkey/options'(b,{token,rpId}){
+   let p,data;
+   if(b.via==='setup'){
+    need(!hasOwner(),409,'This site is already set up. Sign in instead.');need(setupCode.length>=12,503,'The setup code has not been added at the hosting company yet.');
+    guard('setup');if(!same(await hash(String(b.code??'').trim()),await hash(setupCode))){missed('setup');throw fail(403,'That setup code is not right.')}
+    cleared('setup');p={id:secret(12),name:cleanName(b.name)};data={via:'setup',person:p.id,name:p.name};
+   }else if(b.via==='invite'){
+    const h=await hash(plainCode(b.code)),row=one("SELECT * FROM invites WHERE hash=? AND kind='site' AND expires>?",h,now());p=row&&person(row.person);
+    need(p?.active&&SITE.includes(p.role),403,'That link has been used or has expired. Ask for a new one.');data={via:'invite',person:p.id,invite:h};
+   }else{p=await who(token);need(p,401,'Sign in first.');data={via:'self',person:p.id}}
+   const known=db.all('SELECT id FROM passkeys WHERE person=?',p.id).map(r=>({type:'public-key',id:r.id}));
+   return {...challenge('register',data),rp:{id:rpId,name:'Carol Lake Inspects admin'},user:{id:b64(enc.encode(p.id)),name:p.name,displayName:p.name},exclude:known};
+  },
+  async 'passkey/save'(b,ctx){
+   const c=takeChallenge(b.ticket,'register'),clientData=unb64(b.clientData),authData=unb64(b.authData),spki=unb64(b.publicKey),id=unb64(b.id,1024),alg=Number(b.alg);
+   need(KEYS[alg],400,'This device’s sign-in type is not supported. Try your phone instead.');
+   const counter=await readAuthenticator({clientData,authData,challenge:c.challenge,type:'webauthn.create',origin:ctx.origin,rpId:ctx.rpId});
+   const size=authData.length>=55?authData[53]*256+authData[54]:0;need((authData[32]&64)&&size>0&&same8(authData.slice(55,55+size),id),400,'That sign-in could not be read. Try again.');
+   try{await importKey(spki,alg)}catch{throw fail(400,'This device’s sign-in type is not supported. Try your phone instead.')}
+   const via=c.data.via,me=via==='self'?await who(ctx.token):null;
+   const p=db.tx(()=>{
+    if(via==='setup'){need(!hasOwner(),409,'This site is already set up. Sign in instead.');db.all("INSERT INTO people(id,name,role,active,created) VALUES(?,?,'owner',1,?)",c.data.person,c.data.name,now())}
+    if(via==='invite')need(db.all("DELETE FROM invites WHERE hash=? AND kind='site' AND expires>? RETURNING hash",c.data.invite,now()).length,403,'That link has been used or has expired. Ask for a new one.');
+    if(via==='self')need(me?.id===c.data.person,401,'Sign in first.');
+    const p=person(c.data.person);need(p?.active&&SITE.includes(p.role),403,'That sign-in is no longer allowed.');
+    need(!one('SELECT id FROM passkeys WHERE id=?',b64(id)),409,'That sign-in is already saved.');
+    db.all('INSERT INTO passkeys VALUES(?,?,?,?,?,?,?,NULL)',b64(id),p.id,b64(spki),alg,counter,short(b.label)||'Sign-in',now());
+    note(p.name,via==='setup'?'set up this site':'added a sign-in: '+(short(b.label)||'Sign-in'));return p;
+   });
+   const codes=one('SELECT hash FROM recovery WHERE person=?',p.id)?null:await newRecovery(p.id);
+   return {codes,session:via==='self'?undefined:await session(p)};
+  },
+  async 'signin/options'(_,{rpId}){return {...challenge('signin',{}),rpId}},
+  async signin(b,ctx){
+   const c=takeChallenge(b.ticket,'signin'),key=one('SELECT * FROM passkeys WHERE id=?',b64(unb64(b.id,1024))),p=key&&person(key.person);
+   need(p?.active&&SITE.includes(p.role),401,'That sign-in is not allowed here. Ask an owner.');
+   const clientData=unb64(b.clientData),authData=unb64(b.authData),counter=await readAuthenticator({clientData,authData,challenge:c.challenge,type:'webauthn.get',origin:ctx.origin,rpId:ctx.rpId});
+   const signed=new Uint8Array(authData.length+32);signed.set(authData);signed.set(new Uint8Array(await crypto.subtle.digest('SHA-256',clientData)),authData.length);
+   const sig=unb64(b.signature),ok=await crypto.subtle.verify(KEYS[key.alg][1],await importKey(unb64(key.spki),key.alg),key.alg===-7?rawSignature(sig):sig,signed);
+   need(ok,401,'That sign-in was not accepted.');need(!(key.counter||counter)||counter>key.counter,401,'That sign-in was already used. Ask an owner for help.');
+   db.all('UPDATE passkeys SET counter=?,used=? WHERE id=?',counter,now(),key.id);return {session:await session(p)};
+  },
+  async recover(b){
+   guard('recover');const h=await hash(plainCode(b.code)),row=one('SELECT * FROM recovery WHERE hash=?',h),p=row&&person(row.person);
+   if(!(p?.active&&SITE.includes(p.role))){missed('recover');throw fail(403,'That recovery code is not right, or it was already used.')}
+   need(db.all('DELETE FROM recovery WHERE hash=? RETURNING hash',h).length,403,'That recovery code was already used.');
+   cleared('recover');note(p.name,'signed in with a recovery code');return {session:await session(p)};
+  },
+
+  /* The iPad app. A device token does nothing except these three calls. */
+  async 'app/join'(b){
+   const h=await hash(plainCode(b.code)),token=secret(),th=await hash(token),id=secret(12);
+   return db.tx(()=>{
+    const row=db.all("DELETE FROM invites WHERE hash=? AND kind='device' AND expires>? RETURNING *",h,now())[0],p=row&&person(row.person);
+    need(p?.active,403,'That code has been used or has expired. Ask for a new one.');
+    db.all("INSERT INTO devices VALUES(?,?,?,?,?,'on',?,?)",id,p.id,th,short(b.device)||'iPad',short(b.build,20),now(),now());
+    note(p.name,'connected '+(short(b.device)||'iPad'));return {token,...appView(p)};
+   });
+  },
+  async 'app/check'(b,{bearer}){
+   const d=await device(bearer),p=d&&person(d.person);
+   if(d?.state==='released')return {state:'released'};
+   if(!d||d.state!=='on'||!p?.active)return {state:'off'};
+   db.all('UPDATE devices SET seen=?,build=? WHERE id=?',now(),short(b.build,20),d.id);return appView(p);
+  },
+  async 'app/qc'(b,{bearer}){
+   const d=await device(bearer),holder=d&&person(d.person);need(d?.state==='on'&&holder?.active,403,'This iPad’s access is turned off.');
+   const p=person(b.person),key='pin:'+String(b.person??'').slice(0,40);need(p?.active&&QC.includes(p.role)&&p.pin,403,'That person cannot sign off QC.');
+   guard(key);const [salt,want]=p.pin.split('.');
+   if(!same(await hash(salt+String(b.pin??'')),want)){missed(key);throw fail(403,'That PIN is not right.')}
+   cleared(key);note(p.name,'entered their QC PIN on '+holder.name+'’s '+d.name);return {id:p.id,name:p.name};
+  }
+ };
+ const device=async token=>token?one('SELECT * FROM devices WHERE hash=?',await hash(token)):null;
+ function appView(p){
+  const {values}=settings();
+  return {state:'on',person:{id:p.id,name:p.name,role:p.role,roleName:ROLES[p.role]},can:{qc:QC.includes(p.role)},
+   approvers:db.all("SELECT id,name FROM people WHERE active=1 AND pin IS NOT NULL AND role IN ('qc','admin','owner') ORDER BY name"),
+   settings:{recipients:values.recipients?.length?values.recipients:null,limits:values.limits&&Object.keys(values.limits).length?values.limits:null,watch:values.watch??[],offlineDays:values.offlineDays}};
+ }
+
+ /* Everything below needs a signed-in admin or owner. */
+ const site={
+  async all(me){
+   const {values,versions}=settings(),keys=db.all('SELECT person,COUNT(*) AS n FROM passkeys GROUP BY person');
+   return {me:{id:me.id,name:me.name,role:me.role},settings:values,versions,
+    people:db.all('SELECT * FROM people ORDER BY active DESC,name COLLATE NOCASE').map(p=>({id:p.id,name:p.name,role:p.role,active:!!p.active,pin:!!p.pin,canSignIn:keys.some(k=>k.person===p.id),editable:mayManage(me,p.role),devices:db.all("SELECT id,name,build,state,created,seen FROM devices WHERE person=? AND state<>'released' ORDER BY seen DESC",p.id)})),
+    passkeys:db.all('SELECT id,label,created,used FROM passkeys WHERE person=? ORDER BY created',me.id),recoveryLeft:one('SELECT COUNT(*) AS n FROM recovery WHERE person=?',me.id).n,owners:owners().length,
+    log:db.all('SELECT at,who,what FROM log ORDER BY id DESC LIMIT 200')};
+  },
+  async signout(me){db.all('DELETE FROM sessions WHERE hash=?',me.session);return {signedOut:true}},
+  async 'people/add'(me,b){
+   const name=cleanName(b.name),role=String(b.role);need(Object.hasOwn(ROLES,role),400,'Choose a role.');need(mayManage(me,role),403,'Only an owner can add an admin or owner.');
+   need(!db.all('SELECT name FROM people WHERE active=1').some(p=>p.name.toLowerCase()===name.toLowerCase()),409,'Someone with that name is already on the list. Add a last name or initial.');
+   const id=secret(12);db.all('INSERT INTO people(id,name,role,active,created) VALUES(?,?,?,1,?)',id,name,role,now());note(me.name,'added '+name+' as '+ROLES[role]);return {id};
+  },
+  async 'people/update'(me,b){
+   return db.tx(()=>{
+    const p=target(me,b.id),name=b.name===undefined?p.name:cleanName(b.name),role=b.role===undefined?p.role:String(b.role),active=b.active===undefined?!!p.active:b.active===true;
+    need(Object.hasOwn(ROLES,role),400,'Choose a role.');need(mayManage(me,role),403,'Only an owner can make someone an admin or owner.');
+    if(role!==p.role||active!==!!p.active){
+     need(p.id!==me.id,409,'You can’t change your own access. Another owner has to do that.');
+     if(p.role==='owner'&&owners().every(o=>o.id===p.id))throw fail(409,'Keep at least one owner who can sign in.');
+    }
+    need(name===p.name||!db.all('SELECT id,name FROM people WHERE active=1').some(x=>x.id!==p.id&&x.name.toLowerCase()===name.toLowerCase()),409,'Someone with that name is already on the list.');
+    db.all('UPDATE people SET name=?,role=?,active=?,pin=? WHERE id=?',name,role,active?1:0,active&&QC.includes(role)?p.pin:null,p.id);
+    if(!active||!SITE.includes(role)){for(const t of ['sessions','passkeys','recovery'])db.all(`DELETE FROM ${t} WHERE person=?`,p.id)}
+    if(!active||role!==p.role)db.all('DELETE FROM invites WHERE person=?',p.id);
+    if(name!==p.name)note(me.name,'renamed '+p.name+' to '+name);if(role!==p.role)note(me.name,'changed '+name+' from '+ROLES[p.role]+' to '+ROLES[role]);if(active!==!!p.active)note(me.name,(active?'turned on ':'turned off ')+name);
+    return {saved:true};
+   });
+  },
+  async 'people/invite'(me,b){
+   const kind=b.kind==='site'?'site':'device',code=wordy(20),h=await hash(code),expires=now()+(kind==='site'?DAY:15*MIN);
+   const p=b.id===me.id?person(me.id):target(me,b.id);need(p.active,409,'Turn this person on first.');need(kind==='device'||SITE.includes(p.role),409,'Only admins and owners can sign in here.');
+   db.tx(()=>{db.all('DELETE FROM invites WHERE person=? AND kind=?',p.id,kind);db.all('INSERT INTO invites VALUES(?,?,?,?,?)',h,p.id,kind,me.id,expires);note(me.name,kind==='site'?'made an admin site link for '+p.name:'made an iPad code for '+p.name)});
+   return {code:groups(code),expires};
+  },
+  async 'people/pin'(me,b){
+   const p=b.id===me.id?person(me.id):target(me,b.id);need(p.active&&QC.includes(p.role),409,'Only QC reviewers, admins and owners have a QC PIN.');
+   const pin=digits(6),salt=secret(12);db.all('UPDATE people SET pin=? WHERE id=?',salt+'.'+await hash(salt+pin),p.id);cleared('pin:'+p.id);note(me.name,'made a new QC PIN for '+p.name);return {pin};
+  },
+  async 'devices/set'(me,b){
+   const d=one('SELECT * FROM devices WHERE id=?',String(b.id??''));need(d,404,'That iPad is no longer on the list.');const p=d.person===me.id?person(me.id):target(me,d.person);
+   const words={on:'turned on ',off:'turned off ',released:'removed '};need(Object.hasOwn(words,b.state)&&d.state!=='released',400,'Choose what to do with that iPad.');
+   db.all('UPDATE devices SET state=? WHERE id=?',b.state,d.id);note(me.name,words[b.state]+p.name+'’s '+d.name);return {saved:true};
+  },
+  async settings(me,b){
+   const key=String(b.key);need(Object.hasOwn(SETTINGS,key),400,'That setting does not exist.');const value=SETTINGS[key](b.value);
+   return db.tx(()=>{
+    const old=one('SELECT version FROM settings WHERE key=?',key)?.version??0;need(Number(b.version)===old,409,'Someone else changed this while you had it open. Check the new version and save again.');
+    db.all('INSERT INTO settings VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,version=excluded.version',key,JSON.stringify(value),old+1);note(me.name,'changed '+SETTING_NAMES[key]);return {saved:true};
+   });
+  },
+  async 'passkeys/remove'(me,b){
+   return db.tx(()=>{need(db.all('SELECT id FROM passkeys WHERE person=?',me.id).length>1,409,'Add another sign-in before removing this one.');
+    need(db.all('DELETE FROM passkeys WHERE id=? AND person=? RETURNING id',String(b.id??''),me.id).length,404,'That sign-in is already gone.');note(me.name,'removed one of their sign-ins');return {saved:true}});
+  },
+  async 'recovery/new'(me){const codes=await newRecovery(me.id);note(me.name,'made new recovery codes');return {codes}}
+ };
+
+ const HEADERS={'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'};
+ const COOKIE='__Host-shop';
+ return async function handle(request){
+  const url=new URL(request.url),name=url.pathname.replace(/^\/v1\//,'');
+  const reply=(status,body,extra={})=>new Response(JSON.stringify(body),{status,headers:{...HEADERS,...extra}});
+  try{
+   need(request.method==='POST',405,'Not available.');need(/^application\/json\b/.test(request.headers.get('content-type')??''),415,'Not available.');
+   const app=name.startsWith('app/');if(!app)need(request.headers.get('origin')===url.origin,403,'Open the admin site directly and try again.');
+   const text=await request.text();need(text.length<=200_000,413,'That is too much to save at once.');
+   let body;try{body=JSON.parse(text||'{}')}catch{throw fail(400,'That could not be read.')}need(body&&typeof body==='object'&&!Array.isArray(body),400,'That could not be read.');
+   const token=new RegExp('(?:^|; )'+COOKIE+'=([\\w-]{20,80})').exec(request.headers.get('cookie')??'')?.[1],bearer=/^Bearer ([\w-]{20,80})$/.exec(request.headers.get('authorization')??'')?.[1];
+   let result;
+   if(Object.hasOwn(api,name))result=await api[name](body,{token,bearer,origin:url.origin,rpId:url.hostname});
+   else{need(Object.hasOwn(site,name),404,'Not available.');const me=await who(token);need(me,401,'You’ve been signed out. Sign in again.');result=await site[name](me,body)}
+   const extra={};if(result.session){extra['set-cookie']=`${COOKIE}=${result.session}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=43200`;delete result.session}
+   if(result.signedOut)extra['set-cookie']=`${COOKIE}=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0`;
+   return reply(200,result,extra);
+  }catch(e){if(!e.status)console.error('shop',name,e?.name??'error');return reply(e.status??500,{error:e.status?e.message:'Something went wrong. Try again.'})}
+ };
+}
