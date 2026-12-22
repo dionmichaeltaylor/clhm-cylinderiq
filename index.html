@@ -1991,8 +1991,8 @@ function boreRows(i){
  return boresIn(i).map(k=>{
   const out=boreOut(k),done=boreList().filter(b=>b.back&&b.bores.includes(k)).at(-1),name=BORES[k].name,hint=out||done?'':boreHint(k);
   if(done&&!out)return '<p class="branchDone"><b>✓ '+name+'</b><span>Measured by '+esc(done.by)+', '+dateOf(done.at)+(done.line?.[k]==='Yes'?'<br><b>Needs line boring.</b> It’s on the parts list.':'')+(done.note?'<br>'+esc(done.note):'')+'</span></p>';
-  // The gland isn't sent out any more. One that already was still shows.
-  if(!out&&(k==='gland'||!staff.length&&!mine))return '';
+  // Only the eyes are sent out. The tech measures the inside of the tube in this section, and one that already went out still shows.
+  if(!out&&(!lineBored(k)||!staff.length&&!mine))return '';
   return '<label class="branchTick'+(out?' on':hint?' hinted':'')+'"><input type="checkbox" data-borepick="'+k+'"'+(out?' checked':'')+'><span><b>'+name+'</b><small>'+(out?(queued.includes(out.id)?'Sends as soon as there’s a connection.':out.by?'With '+esc(out.by)+'.':(mine?'Waiting for you on the home screen.':'Sent to the machinist.'))+' Carry on with the rest, the readings fill in here.':hint?esc(hint)+' Worth having it measured?':'Tick to send it to the machinist')+'</small></span></label>';
  }).join('');
 }
