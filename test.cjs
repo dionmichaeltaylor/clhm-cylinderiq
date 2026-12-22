@@ -557,6 +557,13 @@ for(const file of fs.readdirSync('ios/tests').filter(f=>/^saved-jobs-build-\d+\.
  r("act('shopOpen:91001-01')");assert.equal(opened.at(-1).job,'91001-01');
  r('window.reopenCylinderInspection('+JSON.stringify(saved.checkpoint)+',true)');assert.equal(r('assemblyStep'),2);assert.ok(r('data.assembly.values.boreNotes'));
  r("act('discardAsm')");r('window.assemblyCheckpointResult('+JSON.stringify(out.at(-1).key)+',true)');
+ // A correction waits while another job is open, comes back as it was, and can be cancelled without touching the report.
+ r("act('edit');data.values.tearNote='Corrected';act('home');act('shopOpen:91002-01')");assert.equal(r('data.values.job'),'91002-01');assert.equal(r("correcting('91001-01')"),true);
+ r("act('home');act('shopOpen:91001-01')");assert.equal(r('data.editing&&data.values.tearNote'),'Corrected');
+ const marks=r('JSON.stringify(data.photoMarks)');assert.match(marks,/Near eye/);
+ r("data.photoMarks={};act('cancelEdit')");assert.equal(r('JSON.stringify(data.photoMarks)'),marks);assert.equal(r("'beforeEdit' in data"),false);
+ r("act('edit');delete data.beforeEdit;act('cancelEdit')");assert.equal(r('JSON.stringify(data.photoMarks)'),marks);
+ assert.equal(r('locked()&&data.revisions.length===1&&data.values.tearNote===currentInspection().record.values.tearNote'),true);
  r("act('edit');data.reason='Resubmitted';data.values.tech='Me';data.parts[0]='2';act('submit')");
  assert.equal(r('data.revisions.length'),2);
  const sent=out.at(-1);assert.equal(sent.kind,'disassembly');assert.match(sent.html,/Weld note/);assert.match(sent.html,/Near eye/);assert.equal(sent.html.includes(Buffer.from('saved photo weld').toString('base64')),true);
