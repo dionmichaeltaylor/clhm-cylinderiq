@@ -27,6 +27,24 @@ The order below is a proposal. No dates are set.
 5. **Monday.com.** Built and filing on the real board (see below).
 6. **Metal Works.** Its own side of the app, with its own colours and forms.
 
+## Planned: the whole job, passed from person to person
+
+Asked for by the shop on 2026-12-22. Not built yet. Every new step must be short and quick.
+
+1. **Receiving** (coordinator): opens the job, takes photos and notes what they see. Sends it to the technician.
+2. **Disassembly** (technician): as today. A tick box sends a bore inspection to the machinist, and the technician keeps working meanwhile.
+3. **Bore inspection** (machinist, only when ticked): becomes part of the disassembly report.
+4. **Disassembly QC check**: the report cannot be submitted until every part is in and this is done.
+5. **Assembly** (technician): as today.
+6. **Paint QC** (labourer): shows the colour to use, from the cylinder's brand or the colour recorded in the report.
+7. **Shipping check**: confirms what is leaving.
+
+Needed first: one shared copy of a job. Today every iPad has its own copy and only backs it up. Each step should have one person working on it at a time, so nobody overwrites anyone, and a step must still work without a connection.
+
+Later: shipping and receiving staff, sandblasting, and Metal Works (large buckets, blades). The list of steps should belong to the type of job, so a bucket can have different steps from a cylinder without a second app. Jobs made before this keep opening, editing and resubmitting as they do now.
+
+Monday stays the shop's job board. The app does not need its own.
+
 ## Shop assistant
 Built from two free parts: the shop's own rules, and the model Apple includes on newer iPads (M-series or A17 Pro, iPadOS 26 or later, Apple Intelligence on). There is no AI account, key or server.
 
