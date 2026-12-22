@@ -53,8 +53,10 @@ struct ShopInvite: Equatable {
     }
 }
 
-/// The shop's machine list, kept as the admin site sent it. The site sends it again only after a change.
-enum MachineList {
+/// The shop's machine list and its history of past jobs, each kept as the admin site sent it.
+/// The site sends one again only after a change.
+enum ShopList: String {
+    case machines, history
     struct Parts: Decodable { let version: String }
     private static let limit = 8_000_000
 
@@ -63,10 +65,10 @@ enum MachineList {
     }
 
     /// The new list in the site's reply, if it sent one.
-    static func inReply(_ reply: Data) -> Data? {
+    func inReply(_ reply: Data) -> Data? {
         guard let all = try? JSONSerialization.jsonObject(with: reply) as? [String: Any],
-              let part = all["machines"] as? [String: Any], part["list"] is [Any], part["version"] is String,
-              let data = try? JSONSerialization.data(withJSONObject: part), data.count <= limit else { return nil }
+              let part = all[rawValue] as? [String: Any], part["list"] is [Any], part["version"] is String,
+              let data = try? JSONSerialization.data(withJSONObject: part), data.count <= Self.limit else { return nil }
         return data
     }
 }
@@ -91,7 +93,7 @@ final class ShopAccess: ObservableObject {
     @Published private(set) var pass: ShopPass?
     @Published private(set) var gate: Gate = .open
     @Published private(set) var checking = false
-    @Published private(set) var machines: Data?
+    @Published private(set) var lists: [ShopList: Data] = [:]
     private var lastTry = Date.distantPast
 
     private init() { load() }
@@ -100,7 +102,7 @@ final class ShopAccess: ObservableObject {
         switch Self.read() {
         case .success(let saved):
             pass = saved
-            if saved != nil { machines = try? Data(contentsOf: Self.machineFile) }
+            if saved != nil { for list in [ShopList.machines, .history] { lists[list] = try? Data(contentsOf: Self.file(list)) } }
             update()
         case .failure: gate = .unreadable
         }
@@ -119,24 +121,24 @@ final class ShopAccess: ObservableObject {
     private func keep(_ next: ShopPass?) throws {
         guard Self.write(next) else { throw Problem(text: "Could not save the sign-in on this device. Try again.") }
         pass = next
-        if next == nil || next?.off == true { keepMachines(nil) }
+        if next == nil || next?.off == true { keepList(.machines, nil); keepList(.history, nil) }
         update()
     }
 
     /// A list that cannot be saved is still used now, and asked for again next time the app opens.
-    private func keepMachines(_ list: Data?) {
-        machines = list
-        let file = Self.machineFile
+    private func keepList(_ kind: ShopList, _ list: Data?) {
+        lists[kind] = list
+        let file = Self.file(kind)
         if let list {
             try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? list.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         } else { try? FileManager.default.removeItem(at: file) }
     }
 
-    private static let machineFile = URL.applicationSupportDirectory.appending(path: "shop-machines.json")
+    private static func file(_ kind: ShopList) -> URL { URL.applicationSupportDirectory.appending(path: "shop-\(kind.rawValue).json") }
 
-    /// What the inspection page needs to fill in a job from a unit number.
-    var machinesJSON: String { machines.map { String(decoding: $0, as: UTF8.self) } ?? "null" }
+    /// What the inspection page needs to fill in a job from a unit number and show what was found before.
+    func listJSON(_ kind: ShopList) -> String { lists[kind].map { String(decoding: $0, as: UTF8.self) } ?? "null" }
 
     /// Asks the admin site for the latest. No connection changes nothing until the offline limit is reached.
     func check(force: Bool = false) async {
@@ -148,7 +150,8 @@ final class ShopAccess: ObservableObject {
         lastTry = Date()
         defer { checking = false }
         struct Reply: Decodable { let state: String }
-        guard let data = try? await post("app/check", ["build": Self.build, "machines": MachineList.version(machines)], site: current.site, token: current.token),
+        guard let data = try? await post("app/check", ["build": Self.build, "machines": ShopList.version(lists[.machines]),
+                                                       "history": ShopList.version(lists[.history])], site: current.site, token: current.token),
               let reply = try? JSONDecoder().decode(Reply.self, from: data), pass?.token == current.token else { return }
         var next = current
         switch reply.state {
@@ -160,20 +163,22 @@ final class ShopAccess: ObservableObject {
             next.view = view
             next.checked = Date()
             try? keep(next)
-            if let list = MachineList.inReply(data), pass?.token == current.token { keepMachines(list) }
+            for kind in [ShopList.machines, .history] {
+                if let list = kind.inReply(data), pass?.token == current.token { keepList(kind, list) }
+            }
         default: break
         }
     }
 
     func join(_ invite: ShopInvite) async throws {
         struct Token: Decodable { let token: String }
-        let data = try await post("app/join", ["code": invite.code, "device": UIDevice.current.name, "build": Self.build, "machines": ""], site: invite.site)
+        let data = try await post("app/join", ["code": invite.code, "device": UIDevice.current.name, "build": Self.build, "machines": "", "history": ""], site: invite.site)
         guard let token = try? JSONDecoder().decode(Token.self, from: data).token,
               let view = try? JSONDecoder().decode(ShopPass.View.self, from: data) else {
             throw Problem(text: "The admin site’s answer could not be read. Update the app and ask for a new code.")
         }
         try keep(ShopPass(site: invite.site, token: token, view: view, checked: Date()))
-        keepMachines(MachineList.inReply(data))
+        for kind in [ShopList.machines, .history] { keepList(kind, kind.inReply(data)) }
     }
 
     /// What the inspection page needs, without the device token.

@@ -1,6 +1,6 @@
 # Carol Lake Inspects admin site
 
-A private site for deciding who can use the app. It holds names, roles, connected iPads, the email sender, report emails, shop limits and watch-for notes. It also holds the machine list and backup copies of shop jobs with their photos and videos, which only connected iPads and signed-in admins can reach. Practice jobs and finished PDFs are not kept here.
+A private site for deciding who can use the app. It holds names, roles, connected iPads, the email sender, report emails, shop limits and watch-for notes. It also holds the machine list and a short history of past jobs, and backup copies of shop jobs with their photos and videos, which only connected iPads and signed-in admins can reach. Practice jobs and finished PDFs are not kept here.
 
 ## Put it online (about 15 minutes, no commands)
 

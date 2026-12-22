@@ -490,15 +490,15 @@ console.log('PASS: shop assistant checks readings, limits, units and parts; draf
 const watch=JSON.parse(run(`(()=>{
  const keep={data,jobHistory,watchNotes};
  const job=(key,serial,cyl,rodNote,chosen,sample)=>historyRow({record:{values:{job:key,serial,cyl,brand:'EX 300',rodNote,findings:'F'+key},parts:chosen,photoDamage:{'5-0':[{type:'Pitting'}]},sampleData:sample}},key);
- jobHistory=[job('1','A-1','Bucket','Scoring near eye. No cracks.',{0:'1',2:'1'}),job('2','a1','Bucket cylinder','Scored again',{}),job('3','B2','Bucket','Scored',{}),job('4','C3','bucket','Clean',{}),job('5','A-1','Boom','Bent rod',{}),job('6','A-1','Bucket','Bent rod',{},true)];
+ jobHistory=[job('1','A-1001','Bucket','Scoring near eye. No cracks.',{0:'1',2:'1'}),job('2','a1001','Bucket cylinder','Scored again',{}),job('3','B2','Bucket','Scored',{}),job('4','C3','bucket','Clean',{}),job('5','A-1001','Boom','Bent rod',{}),job('6','A-1001','Bucket','Bent rod',{},true)];
  watchNotes=[{id:'n',cyl:'Bucket',brand:'ex-300',i:6,text:'Check wiper'},{id:'m',cyl:'Boom',brand:'',i:4,text:'Other'}];
- data={...blank(),localID:'now',values:{job:'9',serial:'A1',cyl:'Bucket',brand:'EX-300'}};
- const out=watchFor();const page=watchUI(4);
+ data={...blank(),localID:'now',values:{job:'9',serial:'A1001',cyl:'Bucket',brand:'EX-300'}};
+ const out=watchFor();const page=watchUI(4),card=historyUI();
  ({data,jobHistory,watchNotes}=keep);
- return JSON.stringify({items:out.items.map(x=>x.text+'|'+x.why+(x.again?'|again':'')),same:out.same.map(x=>x.job),page});
+ return JSON.stringify({items:out.items.map(x=>x.text+'|'+x.why+(x.again?'|again':'')),card,page});
 })()`));
 assert.deepEqual(watch.items.filter(x=>!/Shop history/.test(x)),['Check wiper|Shop note for ex-300 Bucket cylinders','Tube: pitting|Found on 2 of 2 past jobs for this cylinder|again','Rod: scoring|Found on 2 of 2 past jobs for this cylinder|again','Rod-eye bushing needed|Found on 1 of 2 past jobs for this cylinder','Tube: pitting|Found on 2 of 2 past jobs for similar cylinders|again']);
-assert.equal(watch.same.length,2);assert.match(watch.page,/Rod: scoring/);assert.doesNotMatch(watch.page,/pitting|wiper/);
+assert.match(watch.card,/2 past jobs<|2 past jobs for bucket/);assert.match(watch.card,/1 other past job on this machine/);assert.match(watch.card,/Rod: scoring<\/b> <span class="count">2 of 2/);assert.doesNotMatch(watch.card,/Practice/);assert.match(watch.page,/Rod: scoring/);assert.doesNotMatch(watch.page,/pitting|wiper/);
 assert.ok(run('jobHistory.length')>0); // submitting a job adds it to the history
 const lessons=JSON.parse(run(`JSON.stringify([['Bucket','CAT 6015B'],['Bucket','349F'],['bucket cylinder',''],['Stick','390F'],['Hoist','777F'],['Bucket','PC 2000'],['Boom','349'],['Boom truck','390'],['Boom lift',''],['Steering','777G'],['Steering','988K'],['Steering','938'],['Front suspension','775'],['Blade lift','D8T'],['Lift','D155'],['Ripper lift','D9'],['Forklift','D8'],['','6015']].map(([cyl,brand])=>shopLessons({cyl,brand}).map(x=>x.i+' '+x.text.slice(0,22)).join('|')))`));
 assert.deepEqual(lessons,['3 The nut often seizes o|4 Check the rod threads |6 Check the gland bushin','4 Check runout first. Ex|6 Check the gland bushin','4 Check the chrome and r|6 Check the gland bushin','3 Check the piston nut. |4 Check runout first.','4 Check the bushings or ','4 Check runout first. Ex|6 Check the gland bushin','','4 Check the bushings or ','4 Check the bushings or ','4 Check the ball studs a','3 Check that the piston ','','3 Check the charge valve|4 Check the chrome close','4 Check runout first. Ne','','','','']);

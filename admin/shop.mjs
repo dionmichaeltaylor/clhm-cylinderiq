@@ -1,5 +1,6 @@
 // People, iPads and shop settings for Carol Lake Inspects.
-// Customer machines are kept here too, so a tech can fill in a job from a unit number, and so are backup copies of shop jobs.
+// Customer machines are kept here too, so a tech can fill in a job from a unit number, and so are backup copies of shop jobs
+// and a short history of every past job.
 // `db` is synchronous SQL: all(query, ...values) and tx(fn).
 const enc=new TextEncoder(),dec=new TextDecoder();
 const MIN=60_000,HOUR=60*MIN,DAY=24*HOUR;
@@ -53,6 +54,8 @@ const SCHEMA=[
  `CREATE TABLE IF NOT EXISTS backups(id TEXT NOT NULL,device TEXT NOT NULL,person TEXT NOT NULL,job TEXT NOT NULL,about TEXT NOT NULL,state TEXT NOT NULL,at INTEGER NOT NULL,PRIMARY KEY(id,device))`,
  `CREATE TABLE IF NOT EXISTS used(hash TEXT NOT NULL,backup TEXT NOT NULL,PRIMARY KEY(hash,backup))`,
  `CREATE INDEX IF NOT EXISTS used_backup ON used(backup)`,
+ `CREATE TABLE IF NOT EXISTS history(id TEXT PRIMARY KEY,job TEXT NOT NULL,data TEXT NOT NULL)`,
+ `CREATE TABLE IF NOT EXISTS historylist(id INTEGER PRIMARY KEY CHECK(id=1),version TEXT NOT NULL)`,
  `CREATE TABLE IF NOT EXISTS stored(id INTEGER PRIMARY KEY CHECK(id=1),bytes INTEGER NOT NULL)`,
  `CREATE TABLE IF NOT EXISTS log(id INTEGER PRIMARY KEY AUTOINCREMENT,at INTEGER NOT NULL,who TEXT NOT NULL,what TEXT NOT NULL)`
 ];
@@ -88,6 +91,17 @@ function readMachine(b,old){
  const kept=new Map();for(const x of extra){const name=cell(x?.name,60),text=cell(x?.text,200);if(name&&text)kept.set(name.toLowerCase(),{name,text})}
  if(kept.size)m.extra=[...kept.values()];
  return m;
+}
+/* One short row for each past job: what came in, what was found and what it needed. No photos and no names of people. */
+const HISTORY=10_000,PAST_ID=/^(gc|job)-[\w-]{8,64}$/;
+function readPast(b){
+ need(b&&typeof b==='object',400,'Check that job.');const h={};
+ for(const [k,n] of Object.entries({job:12,date:10,ref:20,customer:60,unit:40,serial:60,brand:80,cyl:60,findings:500})){const v=cell(b[k],n);if(v)h[k]=v}
+ need(h.job,400,'A job number is missing.');if(!/^\d{4}-\d{2}-\d{2}$/.test(h.date??''))delete h.date;
+ const runout=Number(b.runout);if(b.runout!=null&&Number.isFinite(runout)&&runout>=0&&runout<10000)h.runout=runout;
+ h.issues=(Array.isArray(b.issues)?b.issues:[]).slice(0,30).map(x=>({i:Number(x?.i),label:cell(x?.label,80)})).filter(x=>x.label&&Number.isInteger(x.i)&&x.i>=0&&x.i<SECTIONS);
+ h.parts=(Array.isArray(b.parts)?b.parts:[]).slice(0,40).map(x=>cell(x,120)).filter(Boolean);
+ return h;
 }
 // The free hosting plan stops at 5 GB. Room is left for everything else kept here.
 export const BACKUP_ROOM=4_500_000_000;
@@ -142,6 +156,16 @@ export function createShop({db,setupCode='',now=Date.now,mail=null,room=BACKUP_R
  const machine=id=>{const row=one('SELECT * FROM machines WHERE id=?',String(id??''));return row&&{...row,data:JSON.parse(row.data)}};
  const machines=()=>db.all('SELECT id,data,version FROM machines ORDER BY customer COLLATE NOCASE,unit COLLATE NOCASE');
  const machineView=have=>{const version=listVersion();return typeof have!=='string'||have===version?{}:{machines:{version,list:machines().map(r=>JSON.parse(r.data))}}};
+ /* So does the history of past jobs. */
+ const pastVersion=()=>one('SELECT version FROM historylist WHERE id=1')?.version??'0';
+ const pastChanged=()=>db.all('INSERT INTO historylist VALUES(1,?) ON CONFLICT(id) DO UPDATE SET version=excluded.version',secret(9));
+ const past=()=>db.all('SELECT id,data FROM history').map(r=>({id:r.id,...JSON.parse(r.data)}));
+ const pastView=have=>{const version=pastVersion();return typeof have!=='string'||have===version?{}:{history:{version,list:past()}}};
+ // Saves one row and says whether it was added, changed or already the same.
+ function keepPast(id,h){
+  const data=JSON.stringify(h),old=one('SELECT data FROM history WHERE id=?',id);if(old?.data===data)return 'same';
+  db.all('INSERT INTO history VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET job=excluded.job,data=excluded.data',id,h.job,data);return old?'changed':'added';
+ }
  // "north pit" and "North Pit" are one customer. The spelling already on the list is kept.
  const spellings=()=>new Map(db.all('SELECT DISTINCT customer FROM machines').map(r=>[plainKey(r.customer),r.customer]));
  const machineSaved=(id,key,m,version)=>db.all('INSERT INTO machines VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET key=excluded.key,customer=excluded.customer,unit=excluded.unit,data=excluded.data,version=excluded.version',id,key,m.customer,m.unit,JSON.stringify(m),version);
@@ -231,14 +255,14 @@ export function createShop({db,setupCode='',now=Date.now,mail=null,room=BACKUP_R
     const row=db.all("DELETE FROM invites WHERE hash=? AND kind='device' AND expires>? RETURNING *",h,now())[0],p=row&&person(row.person);
     need(p?.active,403,'That code has been used or has expired. Ask for a new one.');
     db.all("INSERT INTO devices VALUES(?,?,?,?,?,'on',?,?)",id,p.id,th,short(b.device)||'iPad',short(b.build,20),now(),now());
-    note(p.name,'connected '+(short(b.device)||'iPad'));return {token,...appView(p),...machineView(b.machines)};
+    note(p.name,'connected '+(short(b.device)||'iPad'));return {token,...appView(p),...machineView(b.machines),...pastView(b.history)};
    });
   },
   async 'app/check'(b,{bearer}){
    const d=await device(bearer),p=d&&person(d.person);
    if(d?.state==='released')return {state:'released'};
    if(!d||d.state!=='on'||!p?.active)return {state:'off'};
-   db.all('UPDATE devices SET seen=?,build=? WHERE id=?',now(),short(b.build,20),d.id);return {...appView(p),...machineView(b.machines)};
+   db.all('UPDATE devices SET seen=?,build=? WHERE id=?',now(),short(b.build,20),d.id);return {...appView(p),...machineView(b.machines),...pastView(b.history)};
   },
   async 'app/backup/put'(b,{bearer}){
    await onShift(bearer);let bytes;
@@ -254,12 +278,15 @@ export function createShop({db,setupCode='',now=Date.now,mail=null,room=BACKUP_R
    const {d,p}=await onShift(bearer),id=String(b.id??''),job=String(b.job??'');need(BACKUP_ID.test(id)&&JOB.test(job),400,'That backup could not be read.');
    const state=hashList(b.state,200),pieces=new Set([...state,...hashList(b.files,3000)]);need(state.length,400,'That backup could not be read.');
    const about=Object.fromEntries(['customer','unit','serial','brand','cyl','stage'].map(k=>[k,short(b.about?.[k],140)]));
+   const done=b.history?readPast({...b.history,job}):null;
    return db.tx(()=>{
     const missing=[...pieces].filter(h=>!one('SELECT hash FROM pieces WHERE hash=?',h));if(missing.length)return {missing};
     const key=backupKey(id,d.id),before=new Set(db.all('SELECT hash FROM used WHERE backup=?',key).map(r=>r.hash)),gone=[...before].filter(h=>!pieces.has(h));
     for(const h of pieces)if(!before.has(h)){db.all('INSERT INTO used VALUES(?,?)',h,key);db.all('DELETE FROM loose WHERE hash=?',h)}
     for(const h of gone)db.all('DELETE FROM used WHERE hash=? AND backup=?',h,key);
     db.all('INSERT INTO backups VALUES(?,?,?,?,?,?,?) ON CONFLICT(id,device) DO UPDATE SET person=excluded.person,job=excluded.job,about=excluded.about,state=excluded.state,at=excluded.at',id,d.id,p.id,job,JSON.stringify(about),JSON.stringify(b.state),now());
+    // A submitted inspection joins the history. It stays there when the backup is cleared to make room.
+    if(done&&keepPast('job-'+id,done)!=='same')pastChanged();
     dropPieces(gone);sweepPieces();return {at:now()};
    });
   },
@@ -369,6 +396,21 @@ export function createShop({db,setupCode='',now=Date.now,mail=null,room=BACKUP_R
     return {added,changed,same};
    });
   },
+  async 'history/list'(){return {history:past()}},
+  /* Past jobs from the old system. Importing the same file again changes nothing. */
+  async 'history/import'(me,b){
+   need(Array.isArray(b.rows)&&b.rows.length&&b.rows.length<=HISTORY,400,'There are no jobs to add in that file.');
+   return db.tx(()=>{
+    const n={added:0,changed:0,same:0};
+    for(const row of b.rows){const id=String(row?.id??'');need(PAST_ID.test(id)&&id.startsWith('gc-'),400,'That file could not be read.');n[keepPast(id,readPast(row))]++}
+    need(one('SELECT COUNT(*) AS n FROM history').n<=HISTORY,409,'The history can hold up to 10,000 jobs.');
+    if(n.added||n.changed){pastChanged();note(me.name,'imported past jobs: '+n.added+' added, '+n.changed+' changed')}
+    return n;
+   });
+  },
+  async 'history/remove'(me,b){
+   return db.tx(()=>{const row=db.all('DELETE FROM history WHERE id=? RETURNING job',String(b.id??''))[0];need(row,404,'That job is already gone.');pastChanged();note(me.name,'removed job '+row.job+' from the history');return {saved:true}});
+  },
   async 'backups/list'(){return {backups:backupRows(),bytes:stored(),room}},
   async 'backups/remove'(me,b){
    return db.tx(()=>{
@@ -415,7 +457,7 @@ export function createShop({db,setupCode='',now=Date.now,mail=null,room=BACKUP_R
   try{
    need(request.method==='POST',405,'Not available.');need(/^application\/json\b/.test(request.headers.get('content-type')??''),415,'Not available.');
    const app=name.startsWith('app/');if(!app)need(request.headers.get('origin')===url.origin,403,'Open the admin site directly and try again.');
-   const text=await request.text();need(text.length<=(name==='machines/import'?6_000_000:name==='app/backup/put'?1_400_000:name==='app/backup/save'?400_000:200_000),413,'That is too much to save at once.');
+   const text=await request.text();need(text.length<=(['machines/import','history/import'].includes(name)?6_000_000:name==='app/backup/put'?1_400_000:name==='app/backup/save'?400_000:200_000),413,'That is too much to save at once.');
    let body;try{body=JSON.parse(text||'{}')}catch{throw fail(400,'That could not be read.')}need(body&&typeof body==='object'&&!Array.isArray(body),400,'That could not be read.');
    const token=new RegExp('(?:^|; )'+COOKIE+'=([\\w-]{20,80})').exec(request.headers.get('cookie')??'')?.[1],bearer=/^Bearer ([\w-]{20,80})$/.exec(request.headers.get('authorization')??'')?.[1];
    let result;

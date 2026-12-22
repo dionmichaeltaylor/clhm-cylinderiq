@@ -46,3 +46,4 @@ details summary{cursor:pointer;font-weight:650;color:var(--muted)}
 @media(max-width:720px){.person{grid-template-columns:1fr;gap:10px}.find{grid-template-columns:1fr}.machine{grid-template-columns:1fr 1fr}main{padding:20px 16px 60px}.log{grid-template-columns:1fr;gap:2px}.log dd{margin-bottom:10px}}
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
 meter{width:100%;height:14px}
+.pastset{padding:14px 0 6px;border-top:1px solid var(--line)}.pastset h3{margin:0;font-size:1.05rem}.pastset h3 small{color:var(--muted);font-weight:400}.pastset p{margin:2px 0 8px;overflow-wrap:anywhere}.pastjob{border-top:1px solid var(--line)}.pastjob summary{padding:10px 0;color:inherit;font-weight:400;overflow-wrap:anywhere}.pastjob>p{margin-left:16px}.pastjob small{color:var(--muted)}

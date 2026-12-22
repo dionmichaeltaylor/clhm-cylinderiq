@@ -74,3 +74,12 @@ Twelve notes by cylinder type and model, counted from the shop's 2024 to 2026 in
 The shop overview has two sides, Shop jobs and Practice. A shop job starts from its 5-digit E2 number (a second cylinder is -02) and needs a connected iPad. Numbers starting with 91 stay practice jobs. A mistyped number can be fixed until the inspection is submitted.
 
 Each shop job, with its photos and videos, is copied to the admin site while the iPad is online. A photo is stored once. Every iPad keeps its own copy of a job, so one never overwrites another. Get a job from backup brings a job onto any connected iPad, which redraws the reports without emailing them again. PDFs of older revisions are not redrawn. Practice jobs are not backed up. The free hosting plan holds 5 GB; the site's Job backups page shows the space used and removes old jobs.
+
+## Built: cylinder history
+
+Every submitted shop job adds a short row to a shared history on the admin site: what was found and what it needed, with no photos and no names. Old GoCanvas exports are imported on the site's History page; importing a file again changes nothing. Connected iPads keep a copy for offline use. The first page of a job shows past jobs for that machine (same serial, or same unit and customer), what keeps coming back and how long since the last one. Cylinder history on the shop overview finds any machine or job. A row stays when its backup is removed. Seal kits are never counted as recurring, and none of this goes on a report.
+
+## Next idea: Monday.com
+
+Start read-only: the admin site looks up a typed E2 number and fills in the job. Then write back one status and the finished PDF, on one approved board. The API token is typed on the admin site and never reaches an iPad, the code or a chat.
+

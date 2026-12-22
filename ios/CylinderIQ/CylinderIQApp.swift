@@ -379,7 +379,7 @@ private struct DivisionWorkspace: View {
             if division == .clhm {
                 CylinderWorkbench(requestedJob: $requestedJob, reopenedInspection: $reopenedInspection,
                                    selectedMondayJob: $selectedMondayJob, archiveStore: reportStore,
-                                   webProfile: webProfile, sampleOnly: isPreview, localShop: localShop, access: shop.pageJSON, machines: shop.machinesJSON, onExport: { pdf, report, submitted in
+                                   webProfile: webProfile, sampleOnly: isPreview, localShop: localShop, access: shop.pageJSON, machines: shop.listJSON(.machines), history: shop.listJSON(.history), onExport: { pdf, report, submitted in
                     // With a sender set up, Submit emails the PDF and skips the Files window.
                     if submitted, submitSender.sendSubmitted(report, store: reportStore) {
                         readyToEmail = nil
@@ -578,6 +578,7 @@ private struct CylinderWorkbench: UIViewRepresentable {
     let localShop: Bool
     let access: String
     let machines: String
+    let history: String
     let onExport: (Data, ArchivedReport, Bool) -> Void
     let onExportFailure: () -> Void
     func makeCoordinator() -> Coordinator {
@@ -600,6 +601,7 @@ private struct CylinderWorkbench: UIViewRepresentable {
         bridge.add(context.coordinator, name: "backupCylinderIQ")
         context.coordinator.access = access
         context.coordinator.machines = machines
+        context.coordinator.history = history
         if localShop {
             bridge.add(context.coordinator, name: "openShopReport")
             bridge.addUserScript(WKUserScript(source: "Object.defineProperty(window, 'localShopTest', { value: true })",
@@ -637,6 +639,10 @@ private struct CylinderWorkbench: UIViewRepresentable {
         if context.coordinator.machines != machines {
             context.coordinator.machines = machines
             context.coordinator.sendMachines(view)
+        }
+        if context.coordinator.history != history {
+            context.coordinator.history = history
+            context.coordinator.sendHistory(view)
         }
         if let snapshot = reopenedInspection {
             DispatchQueue.main.async {
@@ -687,6 +693,7 @@ private struct CylinderWorkbench: UIViewRepresentable {
         weak var reportWebView: WKWebView?
         var access = "null"
         var machines = "null"
+        var history = "null"
 
         func sendAccess(_ view: WKWebView) {
             view.callAsyncJavaScript("window.setShopAccess(JSON.parse(access))", arguments: ["access": access],
@@ -698,7 +705,12 @@ private struct CylinderWorkbench: UIViewRepresentable {
                                      in: nil, in: .page, completionHandler: nil)
         }
 
-        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { sendAccess(webView); sendMachines(webView) }
+        func sendHistory(_ view: WKWebView) {
+            view.callAsyncJavaScript("window.setShopHistory(JSON.parse(history))", arguments: ["history": history],
+                                     in: nil, in: .page, completionHandler: nil)
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { sendAccess(webView); sendMachines(webView); sendHistory(webView) }
         private let archiveStore: ReportArchiveStore
         private let sampleOnly: Bool
         private let localShop: Bool

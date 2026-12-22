@@ -11,7 +11,8 @@ header{max-width:1420px;margin:auto;color:white;padding:22px 28px;display:flex;j
 .pair .first{grid-column-start:1}.fieldTop{display:flex;align-items:center;justify-content:space-between;gap:8px}.hint{color:#4a6269;font-size:.8rem;line-height:1.3}.cant{min-height:44px;margin:-13px 0;padding:0 4px;background:none;color:var(--accent);font-size:.78rem;font-weight:650;white-space:nowrap}
 .choice{display:flex;flex-wrap:wrap;gap:8px;outline-offset:4px}.choice button{flex:1;min-height:46px;border:1px solid #a4bcc0;background:#f7fbfb}.choice button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}.choice button:disabled{opacity:1}.choice button:disabled[aria-pressed=false]{display:none}
 .choice.skipped button[aria-pressed=true]{background:#e6ebec;border-color:#a4bcc0;color:#33484e}
-.machines,.machineIs{display:grid;gap:6px;margin-top:8px}.pair.level,.pair.level .field{align-items:start;align-content:start}input[type=date]{-webkit-appearance:none;appearance:none;display:block;width:100%;min-width:0;max-width:100%;min-height:44px}input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0}#machine{border:0;margin:0;padding:0}#machine:empty{display:none}.machines{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}.machines>small{grid-column:1/-1}.machines button{display:block;width:100%;min-height:48px;text-align:left;padding:.55rem .8rem;background:#e1ebeb}.machines button span{display:block;font-weight:400;font-size:.88rem;overflow-wrap:anywhere}.machineIs{display:flex;flex-wrap:wrap;gap:4px 18px;background:#e6f4ef;border-radius:10px;padding:.65rem .8rem;font-size:.9rem;overflow-wrap:anywhere}
+.past h2,.past h3{margin-bottom:2px}.past ul{margin:.3rem 0 .8rem}.past .count{font-weight:500;color:#4a6269}.visit,.others{border-top:1px solid var(--line)}.visit summary,.others>summary{padding:12px 2px;min-height:44px;cursor:pointer;overflow-wrap:anywhere}.visit p{margin:0 0 10px 18px;overflow-wrap:anywhere}.visit small,.machinePast p>small{display:block;color:#4a6269}.others .visit{margin-left:14px}.machinePast{padding:14px 0;border-top:1px solid var(--line)}.machinePast .visit:last-child{padding-bottom:0}
+.machines,.machineIs{display:grid;gap:6px;margin-top:8px}.pair.level,.pair.level .field{align-items:start;align-content:start}input[type=date]{-webkit-appearance:none;appearance:none;display:block;width:100%;min-width:0;max-width:100%;min-height:44px}input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0}#machine{border:0;margin:0;padding:0}#machine:empty{display:none}.machines{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}#history:empty{display:none}.machines>small{grid-column:1/-1}.machines button{display:block;width:100%;min-height:48px;text-align:left;padding:.55rem .8rem;background:#e1ebeb}.machines button span{display:block;font-weight:400;font-size:.88rem;overflow-wrap:anywhere}.machineIs{display:flex;flex-wrap:wrap;gap:4px 18px;background:#e6f4ef;border-radius:10px;padding:.65rem .8rem;font-size:.9rem;overflow-wrap:anywhere}
 .quick{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}.quick button{min-height:44px;padding:.4rem .75rem;font-size:.84rem;background:#e1ebeb}.quick button[aria-pressed=true]{background:var(--accent);color:#fff}
 .gap input,.gap textarea,.gap .choice button{border-color:#d08a3c;background:#fff6ea}.gap label:after{content:' · needed';color:#8a471c;font-weight:650}.left{margin:14px 0 0;text-align:right;color:#4a6269}
 .issues .group{display:grid;gap:2px}.issues .group span{font-weight:500;font-size:.84rem}
@@ -287,9 +288,12 @@ function redrawField(id){
  if(!f||!box)return false;
  box.outerHTML=input(f);afterAnswer();return true;
 }
+// An opened past job stays open while the rest of the page is filled in.
+function showPast(){const h=$('history');if(h){const html=historyUI();if(html!==lastPast){lastPast=html;h.innerHTML=html}}}
 function afterAnswer(){
  refreshChecks();drawRail();const left=$('left');if(left)left.innerHTML=leftHere();
  const w=$('watch');if(w&&index===0)w.innerHTML=watchUI(0);
+ showPast();
  const c=$('comparison');if(c&&prior[index])c.innerHTML=comparison(index);
 }
 function answer(cmd,arg){
@@ -421,9 +425,71 @@ function historyRow(x,key){
  for(const [k,list] of Object.entries(d.photoDamage??{}))for(const m of list){const i=parseInt(k,10),at=slotName(k)&&i===8?(NDT[4].photos.includes(Number(k.slice(2)))?4:5):i;if(PLACE[i]&&m.type!=='Other')add(at,m.type.toLowerCase(),PLACE[i])}
  for(const [i,id] of [[3,'tearNote'],[4,'rodNote'],[5,'tubeNote'],[6,'headNote'],[7,'pistonNote']])for(const w of words(String(v[id]??''))){
   const name=!w.no&&NOTED.find(([test])=>test.test(w.word))?.[1];if(name)add(i,name)}
- return {key,job:v.job,date:v.received,serial:v.serial,unit:v.unit,brand:v.brand,cyl:v.cyl,sample:sampleRecord(d),issues:[...issues.values()],
-  parts:d.none?[]:Object.keys(d.parts).map(k=>Number(k)===parts.length-1?d.other:parts[k]).filter(Boolean),findings:String(v.findings??'').slice(0,300)};
+ if(rodBent(v))add(4,'bend');
+ return {key,job:v.job,date:v.received,customer:v.customer,serial:v.serial,unit:v.unit,brand:v.brand,cyl:v.cyl,sample:sampleRecord(d),issues:[...issues.values()],
+  ...(runoutThou(v)!==null&&{runout:runoutThou(v)}),parts:d.none?[]:Object.keys(d.parts).map(k=>Number(k)===parts.length-1?d.other:parts[k]).filter(Boolean),findings:String(v.findings??'').slice(0,300)};
 }
+/* Every past job the shop knows about: old reports and submitted jobs from the admin site, and this device's own. */
+let pastJobs=[],lastPast='';
+const known=x=>{const t=plainText(x);return /^(na|none|unknown|unk|notrecorded|notprovided|notspecified|x+|0+)$/.test(t)?'':t};
+const sameCustomer=(a,b)=>{const [x,y]=[known(a),known(b)].sort((p,q)=>p.length-q.length);return x.length>2?y.startsWith(x):x===y};
+const sameMachine=(a,b)=>{const s=known(a.serial),u=known(a.unit);return s.length>3&&s===known(b.serial)||!!u&&u===known(b.unit)&&sameCustomer(a.customer,b.customer)};
+window.setShopHistory=next=>{
+ const text=(x,n)=>typeof x==='string'?x.slice(0,n):'';
+ pastJobs=(Array.isArray(next?.list)?next.list:[]).slice(0,10000).filter(h=>text(h?.job,12)).map(h=>({key:text(h.id,80),old:text(h.id,80).startsWith('gc-'),...Object.fromEntries(['job','date','ref','customer','unit','serial','brand','cyl','findings'].map(k=>[k,text(h[k],500)])),
+  ...(typeof h.runout==='number'&&{runout:h.runout}),parts:(Array.isArray(h.parts)?h.parts:[]).map(x=>text(x,120)).filter(Boolean),issues:(Array.isArray(h.issues)?h.issues:[]).filter(x=>text(x?.label,80)&&steps[x.i]).map(x=>({i:x.i,label:x.label.slice(0,80)}))}));
+ if(view==='shopHistory')findPast();else if(view==='form'&&!review&&index===0)showPast()
+};
+/* Practice jobs see the real history too, but a real job never sees practice ones. */
+function allPast(sample){
+ const had=new Set(pastJobs.filter(h=>!h.old).map(h=>h.job));
+ return [...pastJobs,...jobHistory.filter(h=>!!h.sample===sample&&!had.has(h.job))];
+}
+const newestFirst=(a,b)=>String(b.date||'').localeCompare(String(a.date||''));
+const dayOf=t=>{const d=new Date(t+'T12:00:00');return t&&!isNaN(d)?d.toLocaleDateString('en-CA',{day:'numeric',month:'short',year:'numeric'}):'No date'};
+function spanText(from,to){
+ const days=Math.round((new Date(to)-new Date(from))/864e5);if(!(days>=0))return '';
+ const n=days<14?[days,'day']:days<60?[Math.round(days/7),'week']:days<730?[Math.round(days/30.4),'month']:[Math.round(days/365),'year'];return n[0]+' '+n[1]+(n[0]===1?'':'s');
+}
+const pastVisit=(h,name)=>'<details class="visit"><summary><b>'+esc(dayOf(h.date))+'</b> · '+(h.sample?'Practice ':'E2 ')+esc(h.job)+(name?' · '+esc(name):'')+'</summary>'+(h.findings?'<p>'+esc(h.findings)+'</p>':'')+
+ (h.issues.length||h.runout>=BENT_THOU?'<p><small>Found</small> '+esc([...h.issues.map(x=>x.label),...(h.runout>=BENT_THOU?['Runout '+Math.round(h.runout*10)/10+' thou']:[])].join(' · '))+'</p>':'')+
+ (h.parts.length?'<p><small>Parts and work</small> '+esc(h.parts.join(' · '))+'</p>':'')+(h.findings||h.issues.length||h.parts.length?'':'<p>Nothing was written down.</p>')+(h.ref?'<p><small>GoCanvas report '+esc(h.ref)+'</small></p>':'')+'</details>';
+/* What keeps coming back. A seal kit goes in on every repair, so it never counts. */
+function repeats(jobs){
+ const n=new Map();for(const h of jobs)for(const t of new Set([...h.issues.map(x=>x.label),...(h.old?[]:h.parts.filter(p=>!ROUTINE_PARTS.has(p)).map(p=>p+' needed'))]))n.set(t,(n.get(t)??0)+1);
+ return [...n].filter(x=>x[1]>1).sort((a,b)=>b[1]-a[1]).slice(0,5);
+}
+function historyUI(){
+ const v=data.values;if(!known(v.unit)&&!known(v.serial))return '';
+ const here=allPast(sampleRecord(data)).filter(h=>h.key!==data.localID&&h.job!==v.job&&sameMachine(v,h)).sort(newestFirst),type=plainText(cylType(v.cyl));
+ if(!here.length)return '<section class="card past"><h2>Cylinder history</h2><p class="muted">'+(pastJobs.length?'No past jobs found for this machine.':'No past jobs on this device yet.')+'</p></section>';
+ const same=type?here.filter(h=>plainText(cylType(h.cyl))===type):[],other=here.filter(h=>!same.includes(h)),again=repeats(same),gap=same[0]?.date&&v.received?spanText(same[0].date,v.received):'';
+ return '<section class="card past"><h2>Cylinder history</h2>'+
+  (same.length?'<p><b>'+(same.length===1?'One past job':same.length+' past jobs')+' for '+esc(cylType(v.cyl).toLowerCase())+' cylinders on this machine.</b>'+(gap?' The last one came in '+gap+' before this one.':'')+'</p>'+
+   (again.length?'<p>Keeps coming back:</p><ul>'+again.map(([t,n])=>'<li><b>'+esc(t)+'</b> <span class="count">'+n+' of '+same.length+' jobs</span></li>').join('')+'</ul>':'')+same.slice(0,12).map(h=>pastVisit(h)).join(''):
+   '<p class="muted">'+(type?'No past jobs for this type of cylinder on this machine.':'Enter the cylinder type to see its past jobs.')+'</p>')+
+  (other.length?'<details class="others"><summary>'+other.length+' other past '+(other.length===1?'job':'jobs')+' on this machine</summary>'+other.slice(0,30).map(h=>pastVisit(h,cylType(h.cyl)||'Cylinder type not recorded')).join('')+'</details>':'')+
+  (same.length?'<p class="muted">A machine can have more than one of the same cylinder, so check it’s the same one.</p>':'')+'</section>';
+}
+/* Looking up any machine, without opening a job. */
+let pastQuery='',pastShown=30;
+function pastGroups(){
+ const words=pastQuery.toLowerCase().split(/\s+/).filter(Boolean),flat=plainText(pastQuery);if(!words.length)return null;
+ const hit=h=>{const t=[h.job,h.customer,h.unit,h.serial,h.brand,h.cyl].join(' ').toLowerCase();return words.every(w=>t.includes(w))||flat.length>2&&[h.unit,h.serial,h.job].some(x=>plainText(x).includes(flat))};
+ const groups=[];
+ for(const h of allPast(false).filter(hit).sort(newestFirst)){const g=known(h.unit)||known(h.serial).length>3?groups.find(g=>sameMachine(g[0],h)):null;if(g)g.push(h);else groups.push([h])}
+ return groups;
+}
+function pastRows(){
+ const groups=pastGroups();
+ if(!groups)return '<p class="muted">'+(allPast(false).length?allPast(false).length.toLocaleString()+' past jobs to search.':shopAccess?'No past jobs yet. An admin can import the old reports on the admin website.':'Connect this device to the shop to see past jobs.')+'</p>';
+ if(!groups.length)return '<p class="muted">Nothing matches. Try just the unit number or the job number.</p>';
+ return groups.slice(0,pastShown).map(g=>{const h=g[0],again=g.length>1?repeats(g).slice(0,3):[];return '<div class="machinePast"><h3>'+esc(known(h.unit)?'Unit '+h.unit:h.brand||'Unit not recorded')+'</h3><p class="muted">'+esc([h.customer,known(h.unit)?h.brand:'',known(h.serial)?'Serial '+h.serial:''].filter(Boolean).join(' · '))+'</p>'+
+   (again.length?'<p><small>Seen more than once</small> '+esc(again.map(([t,n])=>t+' ('+n+' of '+g.length+')').join(' · '))+'</p>':'')+g.slice(0,30).map(x=>pastVisit(x,cylType(x.cyl)||'Cylinder type not recorded')).join('')+'</div>'}).join('')+
+  (groups.length>pastShown?btn('Show more','pastMore','link'):'');
+}
+const findPast=()=>{const box=$('past-rows');if(box)box.innerHTML=pastRows()};
+const pastPage=()=>'<h1>Cylinder history</h1><p>See what was found the last time a machine was in.</p><section class="card past"><div class="field"><label for="past-query">Find a machine or job</label><input id="past-query" type="search" maxlength="80" autocomplete="off" placeholder="Unit, job, serial, model or customer" value="'+esc(pastQuery)+'"></div><div id="past-rows">'+pastRows()+'</div><div class="actions">'+btn('Back','home','link')+'</div></section>';
 function rememberJob(x){
  const row=historyRow(x,data.localID??x.record.values.job);
  jobHistory=jobHistory.filter(h=>h.key!==row.key).concat(row).slice(-3000);keepList(HISTORY_STORE,jobHistory);
@@ -451,24 +517,25 @@ function shopLessons(v){
  return (exact.length?exact:hits).flatMap(x=>x[4].map(([i,text,why])=>({i,text,why:'Shop history: '+why})));
 }
 function watchFor(){
- const v=data.values,cyl=plainText(cylType(v.cyl)),brand=plainText(v.brand),serial=plainText(v.serial),sample=sampleRecord(data);
- const past=jobHistory.filter(h=>!!h.sample===sample&&h.key!==data.localID&&h.job!==v.job&&cyl&&plainText(cylType(h.cyl))===cyl);
- // The serial belongs to the machine, so the same cylinder means the same serial and the same position.
- const same=serial?past.filter(h=>plainText(h.serial)===serial):[],similar=brand?past.filter(h=>!same.includes(h)&&plainText(h.brand)===brand):[];
+ const v=data.values,cyl=plainText(cylType(v.cyl)),brand=plainText(v.brand),sample=sampleRecord(data);
+ const past=allPast(sample).filter(h=>h.key!==data.localID&&h.job!==v.job&&cyl&&plainText(cylType(h.cyl))===cyl);
+ // The serial belongs to the machine, so the same cylinder means the same machine and the same position.
+ // The old reports are already counted in the shop lessons, so they only speak for their own machine here.
+ const same=past.filter(h=>sameMachine(v,h)),similar=brand?past.filter(h=>!h.old&&!same.includes(h)&&plainText(h.brand)===brand):[];
  const tally=(jobs,least,who)=>{
   const seen=new Map();
-  for(const h of jobs)for(const x of [...h.issues,...h.parts.filter(name=>!ROUTINE_PARTS.has(name)).map(name=>({i:9,label:name+' needed'}))]){const t=seen.get(x.i+x.label)??{...x,count:0};t.count++;seen.set(x.i+x.label,t)}
+  for(const h of jobs)for(const x of [...h.issues,...(h.old?[]:h.parts).filter(name=>!ROUTINE_PARTS.has(name)).map(name=>({i:9,label:name+' needed'}))]){const t=seen.get(x.i+x.label)??{...x,count:0};t.count++;seen.set(x.i+x.label,t)}
   return [...seen.values()].filter(x=>x.count>=least).sort((a,b)=>b.count-a.count).slice(0,8).map(x=>({i:x.i,text:x.label,why:'Found on '+x.count+' of '+jobs.length+' past '+(jobs.length===1?'job':'jobs')+' for '+who,again:x.count>1}));
  };
  const notes=[...(shopSettings().watch??[]),...watchNotes].filter(n=>(!n.cyl||plainText(cylType(n.cyl))===cyl)&&(!n.brand||(brand&&brand.includes(plainText(n.brand))))).map(n=>({i:n.i,text:n.text,why:'Shop note for '+([n.brand,n.cyl].filter(Boolean).join(' ')||'every')+' cylinders'}));
- return {items:[...notes,...shopLessons(v),...tally(same,1,'this cylinder'),...tally(similar,2,'similar cylinders')],same:[...same].sort((a,b)=>String(b.date).localeCompare(String(a.date)))};
+ return {items:[...notes,...shopLessons(v),...tally(same,1,'this cylinder').map(x=>({...x,own:true})),...tally(similar,2,'similar cylinders')]};
 }
 function watchUI(i){
- const {items,same}=watchFor(),here=i===0?items:items.filter(x=>x.i===i);
+ // The history card on the first page already shows what this cylinder had before.
+ const {items}=watchFor(),here=i===0?items.filter(x=>!x.own):items.filter(x=>x.i===i);
  if(!here.length&&i!==0)return '';
  return '<section class="card watch"><div class="photoHead"><h2>Watch for</h2>'+(i===0?btn('Edit shop notes','watch','link'):'')+'</div>'+(here.length?'<ul>'+here.map(x=>'<li><b>'+esc(x.text)+'</b>'+(x.again?' <span class="count">Recurring</span>':'')+'<small>'+esc(x.why)+(i===0&&x.i?' · '+esc(steps[x.i][0]):'')+'</small></li>').join('')+'</ul>':
-  '<p class="muted">'+(data.values.cyl?'Nothing recorded yet for this type of cylinder.':'Enter the cylinder type, brand and serial to see what to expect.')+'</p>')+
-  (i===0&&same.length?'<details><summary>'+same.length+' past '+(same.length===1?'job':'jobs')+' for this cylinder</summary>'+same.slice(0,10).map(h=>'<p><b>E2 '+esc(h.job)+'</b> · '+esc(h.date)+'<br>'+esc(h.findings||'No findings recorded.')+'</p>').join('')+'</details>':'')+
+  '<p class="muted">'+(items.length?'What this cylinder needed before is under Cylinder history below.':data.values.cyl?'Nothing recorded yet for this type of cylinder.':'Enter the cylinder type, brand and serial to see what to expect.')+'</p>')+
   (here.length?'<p class="muted">From past records. Confirm what you actually find.</p>':'')+'</section>';
 }
 function watchEditor(){
@@ -939,7 +1006,7 @@ function reviewGaps(issues){
   issues.map((v,i)=>v.i===11?btn(esc(v.text)+' →','fix:'+i):'').join('');
 }
 function render(){
- if(['shopIntake','shopFix','shopBackup'].includes(view)){renderShop();return}
+ if(['shopIntake','shopFix','shopBackup','shopHistory'].includes(view)){renderShop();return}
  if(view==='home'){renderHome();return}
  if(['queue','designer','limits','watch','recipients'].includes(view)){renderHelpers();return}
  if(view==='prior'){renderPrior();return}
@@ -952,7 +1019,7 @@ function render(){
  const top='<div class="actions">'+(shopTest()?(locked()?btn('Return to queue','shopReturn','link'):data.editing?btn('Job queue','home','link')+btn('Cancel correction','cancelEdit','link'):btn('Save and close','shopPark','link')):btn('Job workspace','home','link')+(insideApp()?(locked()?btn('Start a different job','newJob','link'):btn('Discard draft','reset','link')):btn('Load sample inspection','sampleAll','link',locked()||data.revisions.length>0)+btn('Reset demo','reset','link')))+'</div>';
  if(!review){
  const s=steps[index];
- $('main').innerHTML=heading(esc(s[0]),esc(s[1]))+(banner?'<div class="notice" role="status">'+esc(banner)+'</div>':'')+'<div class="workspace stacked">'+(locked()?'':'<div id="watch">'+watchUI(index)+'</div>')+'<section class="card"><h2>'+(index===9?'Parts list':'Inspection details')+'</h2>'+(index===9?partsView():'<div class="pair'+(index===0?' level':'')+'">'+s[2].map(f=>(f.id===NDT[index]?.fields[0]?'<h3 class="wide">NDT results</h3>':'')+input(f)+(f.id==='unit'?'<div id="machine" class="wide">'+machineUI()+'</div>':'')).join('')+(index===3?sealsView():'')+(index===10?extraFieldUI():'')+'</div>')+(locked()?'':'<div id="checks">'+checkNotes(checksHere())+'</div>')+'</section><section class="card"><div class="photoHead"><h2>Photos & video</h2>'+photoCount(sectionPhotos(index))+'</div><small>'+(sampleRecord(data)?'Practice job. Use practice photos only. ':'')+'Photos and notes appear in the report.</small>'+'<div class="gallery">'+evidence(index)+'</div></section><aside class="card" id="comparison">'+comparison(index)+'</aside></div>'+(index===0?previousJob():'')+historyFlags(index)+'<p class="left" id="left" role="status">'+leftHere()+'</p><div class="actions">'+btn('Back','back','link',index===0)+btn(index===10?'Review inspection':'Next section','next','primary')+'</div>'+top;return
+ $('main').innerHTML=heading(esc(s[0]),esc(s[1]))+(banner?'<div class="notice" role="status">'+esc(banner)+'</div>':'')+'<div class="workspace stacked">'+(locked()?'':'<div id="watch">'+watchUI(index)+'</div>')+'<section class="card"><h2>'+(index===9?'Parts list':'Inspection details')+'</h2>'+(index===9?partsView():'<div class="pair'+(index===0?' level':'')+'">'+s[2].map(f=>(f.id===NDT[index]?.fields[0]?'<h3 class="wide">NDT results</h3>':'')+input(f)+(f.id==='unit'?'<div id="machine" class="wide">'+machineUI()+'</div>':'')).join('')+(index===3?sealsView():'')+(index===10?extraFieldUI():'')+'</div>')+(locked()?'':'<div id="checks">'+checkNotes(checksHere())+'</div>')+'</section>'+(index===0&&!locked()?'<div id="history">'+(lastPast=historyUI())+'</div>':'')+'<section class="card"><div class="photoHead"><h2>Photos & video</h2>'+photoCount(sectionPhotos(index))+'</div><small>'+(sampleRecord(data)?'Practice job. Use practice photos only. ':'')+'Photos and notes appear in the report.</small>'+'<div class="gallery">'+evidence(index)+'</div></section><aside class="card" id="comparison">'+comparison(index)+'</aside></div>'+(index===0&&!shopTest()?previousJob():'')+historyFlags(index)+'<p class="left" id="left" role="status">'+leftHere()+'</p><div class="actions">'+btn('Back','back','link',index===0)+btn(index===10?'Review inspection':'Next section','next','primary')+'</div>'+top;return
  }
  let core=locked()?'<h2>Revision '+current.rev+' recorded</h2><p>Submitted. This revision is read-only.</p>'+(insideApp()?btn('Save PDF to Files','exportDis','primary')+' '+btn('Edit & resubmit','edit','link'):btn('Edit & resubmit','edit','primary')+' '+btn('Print disassembly report','print','link'))+(canShare()?btn('Share disassembly PDF','shareDis','link'):'')+assemblyHandoffUI()+scopeView(current):('<h2>'+(issues.length?issues.length+(issues.length===1?' thing':' things')+' left to fill in':'Ready to '+(data.editing?'resubmit':'submit'))+'</h2>'+(data.editing?'<label for="reason" class="label">What changed?</label><textarea id="reason" data-reason>'+esc(data.reason)+'</textarea>':'')+(issues.length?'<div class="issues">'+reviewGaps(issues)+'</div>':'<p>All required fields and evidence are present. Technician sign-off only. This is not a QC or release check.</p>'));
  $('main').innerHTML=heading('Review & submit',esc(data.values.customer||'Demo job')+' · E2 '+esc(data.values.job||'00000')+(data.editing?' · Corrected revision '+rev:''))+(banner?'<div class="notice" role="status">'+esc(banner)+'</div>':'')+'<div class="workspace"><section class="card">'+core+(!locked()?assistantCard(shopChecks()):'')+'</section><aside class="card">'+(shopTest()?shopReportQueue():'<h2>Report filing (simulated)</h2><p>Monday.com · matching job’s Files section</p><p>Internal email on submit: <b>Not connected</b></p>'+(locked()?'<p>Monday: <b>'+esc(current.monday)+'</b></p>'+(current.monday==='Needs job match'?'<p>The report is saved in this demo. Filing waits for a verified job match.</p>'+(isDemo(current.record.values)?btn('Simulate verified match & retry','retry','link'):''):''):'<label><input type="checkbox" id="hold" '+(hold?'checked':'')+'> Simulate a missing Monday match</label>'))+'<h2>Revision history</h2><ol class="history">'+data.revisions.map(x=>'<li><strong>Rev '+x.rev+'</strong> · '+(x===current?'Latest submitted':'Superseded')+'<br><small>'+esc(x.reason)+'</small></li>').join('')+'</ol></aside></div><div class="actions">'+btn('Back to inspection','go:10','link')+(locked()?'':btn(insideApp()?(data.editing?'Resubmit & Save PDF':'Submit & Save PDF'):(data.editing?'Resubmit revision '+rev:'Submit inspection'),'submit','primary',!!issues.length))+'</div>'+top;
@@ -1575,7 +1642,7 @@ function backupSource(job){
 /* What the row says matters too: a parts hold lives there. */
 function backupNeed(row){
  const src=backupSource(row.job);if(!src)return null;
- const text='{"v":1,"row":'+JSON.stringify(row)+',"data":'+src.text+'}',mark=textMark(text);
+ const text='{"v":1,"row":'+JSON.stringify(row)+',"data":'+src.text+'}',mark=textMark(text)+'h';
  return backed.jobs[row.job]?.mark===mark?null:{text,mark};
 }
 const backupWaiting=()=>readShop().filter(v=>realJob(v.job)&&(backupNeed(v)||!backed.jobs[v.job]));
@@ -1633,8 +1700,8 @@ async function backupJob(row,{text,mark}){
   if(out.includes('"'+PHOTO_REF))throw Error('Photos for job '+row.job+' are still loading.');
   const bytes=new TextEncoder().encode(out),state=[];
   for(let i=0;i<bytes.length;i+=900000)state.push((await askBackup('put',{data:base64Of(bytes.subarray(i,i+900000))})).hash);
-  const {customer,unit,serial,brand,cyl,stage}=row;
-  const r=await askBackup('save',{id:row.backupID,job:row.job,about:{customer,unit,serial,brand,cyl,stage},state,files:[...hashes.values(),...Object.values(videos).flat()]});
+  const {customer,unit,serial,brand,cyl,stage}=row,sent=copy.data?.revisions?.at(-1),past=sent&&historyRow(sent,row.backupID);
+  const r=await askBackup('save',{id:row.backupID,job:row.job,about:{customer,unit,serial,brand,cyl,stage},...(past&&{history:past}),state,files:[...hashes.values(),...Object.values(videos).flat()]});
   if(!r.missing){
    if(!shopRow(row.job))return;
    backed.jobs[row.job]={mark,at:Date.now()};keepBacked();
@@ -1937,7 +2004,7 @@ function renderShopRows(rows=modeRows()){
 }
 function renderShop(){
  const practice=practising(),rows=modeRows(),note=banner?'<div class="notice" role="status">'+esc(banner)+'</div>':'',away=!practice&&insideApp()&&!shopAccess;
- $('rail').innerHTML='<div class="intro"><div class="overline">Carol Lake Inspects</div><small>Hydraulics &amp; Machining</small></div>'+btn('Shop overview','home',view==='home'?'active':'')+btn(practice?'New practice job':'New job','shopIntake',view==='shopIntake'?'active':'');
+ $('rail').innerHTML='<div class="intro"><div class="overline">Carol Lake Inspects</div><small>Hydraulics &amp; Machining</small></div>'+btn('Shop overview','home',view==='home'?'active':'')+btn(practice?'New practice job':'New job','shopIntake',view==='shopIntake'?'active':'')+btn('Cylinder history','shopHistory',view==='shopHistory'?'active':'');
  $('compact').innerHTML='<div class="overline">Carol Lake Inspects · CLHM</div>';
  if(view==='shopIntake'){
   const names={customer:'Customer',unit:'Unit number',serial:'Serial or PIN',brand:'Brand / model',cyl:'Cylinder type',received:'Received date',carrier:'Delivered by'},order=['unit','customer','serial','brand','cyl','received','carrier'];
@@ -1950,6 +2017,7 @@ function renderShop(){
   $('main').innerHTML=note+'<h1>Job '+esc(fixing)+'</h1><p>Everything filled in stays with the job.</p><section class="card"><div class="field"><label for="fix-job">Correct E2 job number</label><input id="fix-job" inputmode="numeric" autocomplete="off" maxlength="8" value="'+esc(fixing)+'"></div><div class="actions">'+btn('Save number','shopRenumber','primary')+btn('Cancel','home','link')+btn('Remove this job','shopRemove','link')+'</div></section>';return;
  }
  if(view==='shopBackup'){$('main').innerHTML=note+backupPage();return}
+ if(view==='shopHistory'){$('main').innerHTML=note+pastPage();return}
  const metric=(key,title,caption)=>{
   const count=rows.filter(r=>key==='all'||shopGroup(r.stage)===key).length;
   return '<button type="button" class="shopMetric" data-act="shopFilter:'+key+'" aria-pressed="'+(shopCategory===key)+'">'+
@@ -1963,7 +2031,7 @@ function renderShop(){
   '<div class="shopHeroActions">'+(practice?'<span class="shopOffline">PRACTICE</span>':'<span class="shopOffline" id="kept-all">'+esc(keptAll())+'</span>')+btn(practice?'New practice job':'New job','shopIntake','primary',away)+'</div></header>'+
   '<div class="shopModes" role="group" aria-label="Which jobs to show">'+[['shop','Shop jobs'],['practice','Practice']].map(([k,t])=>'<button type="button" data-act="shopMode:'+k+'" aria-pressed="'+((k==='practice')===practice)+'">'+t+'</button>').join('')+'</div>'+
   (away?'<div class="notice"><b>Connect this device to see shop jobs.</b> Go back one screen and tap Connect. Jobs already saved here are kept.</div></div>':
-  '<p class="shopBoundary">'+(practice?'Made-up jobs for trying things out. Submitted reports are still emailed, marked as a test.':'Each submitted stage is emailed and saved on this device. Jobs are backed up while you’re online. '+(canBackup()?btn('Get a job from backup','shopBackup','link'):''))+'</p><p class="keptProblem" id="kept-problem">'+esc(practice?'':backupProblem)+'</p>'+next+
+  '<p class="shopBoundary">'+(practice?'Made-up jobs for trying things out. Submitted reports are still emailed, marked as a test.':'Each submitted stage is emailed and saved on this device. Jobs are backed up while you’re online. '+(canBackup()?btn('Get a job from backup','shopBackup','link'):''))+' '+btn('Cylinder history','shopHistory','link')+'</p><p class="keptProblem" id="kept-problem">'+esc(practice?'':backupProblem)+'</p>'+next+
   '<section aria-label="Job counts" class="shopMetrics">'+metric('all','Total jobs','This iPhone or iPad')+
    metric('inspect','Intake & inspection','Received or in disassembly')+metric('handoff','Parts & assembly','Inspection to assembly')+
    metric('hold','QC hold','Needs correction')+metric('filed','Completed reports','Saved job records')+'</section>'+
@@ -1989,6 +2057,8 @@ function act(a){
  else if(cmd==='shopRenumber'&&shopTest()){renumberJob()}
  else if(cmd==='shopRemove'&&shopTest()){removeJob()}
  else if(cmd==='shopBackup'&&shopTest()){view='shopBackup';scrollTop();void listBackups()}
+ else if(cmd==='shopHistory'&&shopTest()){pastQuery='';pastShown=30;view='shopHistory';scrollTop()}
+ else if(cmd==='pastMore'&&shopTest()){pastShown+=60;findPast();return}
  else if(cmd==='shopBring'&&shopTest()){void bringBack(+arg);return}
  else if(cmd==='shopAdd'&&shopTest()){newShopIntake()}
  else if(cmd==='partadd'&&!locked()&&!data.none&&parts[arg]){if(!Object.hasOwn(data.parts,arg)){data.parts[arg]=QTY_ONE.has(+arg)?'1':'';partPicked(arg,true)}}
@@ -2278,10 +2348,11 @@ document.addEventListener('change',e=>{
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)askWriter()});
 document.addEventListener('input',e=>{const t=e.target,d=t.dataset;if(view==='assembly'&&pendingAssemblyDraft)return;if(d.photonote!==undefined){const slot=photoSlot(d.photonote);if(slot?.open()){slot.setNote(t.value.slice(0,140));save()}return}if(view==='assembly'&&!isAsmSaveLocked()&&assemblyMatches()){if(d.asmvalue!==undefined){data.assembly.values[d.asmvalue]=t.value;save();refreshChecks();return}if(d.asnote!==undefined){data.assembly.notes[d.asnote]=t.value;save();return}}
  if(d.intake!==undefined){intakeDraft[d.intake]=t.value;return}
+ if(t.id==='past-query'){pastQuery=t.value.slice(0,80);pastShown=30;findPast();return}
  if(d.backupQuery!==undefined){backupQuery=t.value.slice(0,120);const list=$('backup-rows');if(list)list.innerHTML=backupRows();return}
  if(d.shopQuery!==undefined&&shopTest()&&view==='home'){shopQuery=t.value.slice(0,120);const results=$('shop-results');if(results)results.innerHTML=renderShopRows();return}
  if(d.limit!==undefined){limits[d.limit]=t.value;try{localStorage.setItem(LIMIT_STORE,JSON.stringify(limits))}catch{}return}
- if(d.manual!==undefined){manualNumber=t.value;return}if(locked()||(insideApp()&&d.val==='job'&&(shopTest()||data.revisions.length)))return;if(d.val!==undefined)data.values[d.val]=t.value;else if(d.qty!==undefined)data.parts[d.qty]=t.value;else if(d.other!==undefined)data.other=t.value;else if(d.reason!==undefined)data.reason=t.value;else return;save();if(!review){refreshChecks();const left=$('left');if(left)left.innerHTML=leftHere();const box=t.closest?.('.gap');if(box&&!isGap(t.id))box.classList.remove('gap');if(index===0&&['customer','unit','serial','brand'].includes(d.val)){const m=$('machine');if(m)m.innerHTML=machineUI()}if(index===0&&['cyl','brand','serial'].includes(d.val)){const w=$('watch');if(w)w.innerHTML=watchUI(0)}}if(!review&&prior[index]&&d.val!==undefined){const a=$('comparison');if(a)a.innerHTML=comparison(index)}if(d.val==='priorJob'){const state=$('priorState');if(state)state.textContent=priorState(data.values);const open=document.querySelector('[data-act="prior"]');if(open)open.disabled=!priorMatches(data.values)}if(review){const b=document.querySelector('[data-act="submit"]');if(b)b.disabled=!!allIssues().length}});
+ if(d.manual!==undefined){manualNumber=t.value;return}if(locked()||(insideApp()&&d.val==='job'&&(shopTest()||data.revisions.length)))return;if(d.val!==undefined)data.values[d.val]=t.value;else if(d.qty!==undefined)data.parts[d.qty]=t.value;else if(d.other!==undefined)data.other=t.value;else if(d.reason!==undefined)data.reason=t.value;else return;save();if(!review){refreshChecks();showPast();const left=$('left');if(left)left.innerHTML=leftHere();const box=t.closest?.('.gap');if(box&&!isGap(t.id))box.classList.remove('gap');if(index===0&&['customer','unit','serial','brand'].includes(d.val)){const m=$('machine');if(m)m.innerHTML=machineUI()}if(index===0&&['cyl','brand','serial'].includes(d.val)){const w=$('watch');if(w)w.innerHTML=watchUI(0)}}if(!review&&prior[index]&&d.val!==undefined){const a=$('comparison');if(a)a.innerHTML=comparison(index)}if(d.val==='priorJob'){const state=$('priorState');if(state)state.textContent=priorState(data.values);const open=document.querySelector('[data-act="prior"]');if(open)open.disabled=!priorMatches(data.values)}if(review){const b=document.querySelector('[data-act="submit"]');if(b)b.disabled=!!allIssues().length}});
 function start(){
 askWriter();
 if(taggedRoute())view='scan';
