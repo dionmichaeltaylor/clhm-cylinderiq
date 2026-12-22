@@ -64,3 +64,7 @@ An owner sets the sender on the admin site under Shop settings. It is saved afte
 ## Built: smart parts list
 
 Notes and photo marks fill in the parts list, with the reason beside each part. Damage that needs a decision is only suggested. Parts removed by hand stay removed. The disassembly report shows the parts on page 1 and the full list again just before the sign-off.
+
+## Built: watch-for notes from past jobs
+
+Twelve notes by cylinder type and model, counted from the shop's 2024 to 2026 inspection reports. They show at the step where they help, stay in the app and never print on a report. The raw reports are not kept in this repository.

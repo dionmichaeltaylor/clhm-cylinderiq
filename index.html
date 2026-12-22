@@ -368,6 +368,28 @@ function rememberJob(x){
  const row=historyRow(x,data.localID??x.record.values.job);
  jobHistory=jobHistory.filter(h=>h.key!==row.key).concat(row).slice(-3000);keepList(HISTORY_STORE,jobHistory);
 }
+/* What the shop's own reports from 2024 to 2026 showed. [cylinder, model, notes as [step, text, reason]].
+   A note for one model takes the place of the general one for that cylinder. */
+const BOTH_ENDS='Check the bushings or bearings at both ends for wear and play.',GLAND='Check the gland bushing for wear or scoring.';
+const SHOP_LESSONS=[
+ ['Bucket',/\bbucket/,/\b6015/,'6015',[[3,'The nut often seizes on. Look for a set screw in the locknut before you try to remove it.','4 of 9 past jobs needed a new nut'],[4,'Check the rod threads and chrome.','All 9 past jobs needed rod work, and 5 had damaged threads'],[6,GLAND,'4 of 9 past jobs needed one']]],
+ ['Bucket',/\bbucket/,/\b349|\bpc ?-?2000/,'349 and PC2000',[[4,'Check runout first. Expect a bent rod.','20 of 30 past jobs were bent'],[6,GLAND,'19 of 30 past jobs needed one']]],
+ ['Bucket',/\bbucket/,/\b395/,'395',[[4,'Check the chrome closely.','All 6 past jobs needed rod work'],[6,GLAND,'3 of 6 past jobs needed one']]],
+ ['Bucket',/\bbucket/,null,'',[[4,'Check the chrome and runout closely.','83 of 88 past jobs needed rod work'],[6,GLAND,'43 of 88 past jobs needed one']]],
+ ['Stick',/\bstick\b/,null,'',[[3,'Check the piston nut. It may be loose, or seized on.','7 of 52 past jobs had nut trouble'],[4,'Check runout first.','23 of 52 past jobs were bent']]],
+ ['Boom truck, boom lift or Hiab',/\bboom ?(truck|lift)|\bhiab/,null,'',[[4,BOTH_ENDS,'12 of 23 past jobs had a bad one']]],
+ ['Steering',/\bsteer/,/\b(77[57]|789|793)/,'775, 777, 789 and 793',[[4,'Check the ball studs at both ends.','44 of 53 past jobs needed them']]],
+ ['Steering',/\bsteer/,/\b830/,'830',[[4,'Check the chrome, and the eye bearings at both ends.','11 of 14 past jobs needed a rechrome, and 8 had a bad bearing']]],
+ ['Steering',/\bsteer/,/\b988/,'988',[[3,'Check that the piston bolt or nut is tight.','5 of 11 past jobs had trouble with it']]],
+ ['Hoist',/\b(hoist|dump)/,/\b77[57]/,'775 and 777',[[4,BOTH_ENDS,'18 of 25 past jobs had a bad one']]],
+ ['Suspension',/\bsuspension|\bstrut/,null,'',[[3,'Check the charge valves and nitrogen fittings.','20 of 44 past jobs needed them'],[4,'Check the chrome closely.','24 of 44 past jobs needed a rechrome']]],
+ ['Lift and blade lift',/^(?!.*\b(boom|fork|ripper)).*\blift/,/\bd ?-?(8|9|10|375)(?!\d)/,'D8, D9, D10 and D375',[[4,'Check runout first. Nearly all of these needed rod work.','30 of 34 past jobs, and 16 were bent']]]
+];
+function shopLessons(v){
+ const cyl=String(v.cyl??'').toLowerCase(),model=(String(v.brand??'')+' '+cyl).toLowerCase();if(!cyl.trim())return [];
+ const hits=SHOP_LESSONS.filter(([,type,only])=>type.test(cyl)&&(!only||only.test(model))),exact=hits.filter(x=>x[2]);
+ return (exact.length?exact:hits).flatMap(x=>x[4].map(([i,text,why])=>({i,text,why:'Shop history: '+why})));
+}
 function watchFor(){
  const v=data.values,cyl=plainText(cylType(v.cyl)),brand=plainText(v.brand),serial=plainText(v.serial),sample=sampleRecord(data);
  const past=jobHistory.filter(h=>!!h.sample===sample&&h.key!==data.localID&&h.job!==v.job&&cyl&&plainText(cylType(h.cyl))===cyl);
@@ -379,7 +401,7 @@ function watchFor(){
   return [...seen.values()].filter(x=>x.count>=least).sort((a,b)=>b.count-a.count).slice(0,8).map(x=>({i:x.i,text:x.label,why:'Found on '+x.count+' of '+jobs.length+' past '+(jobs.length===1?'job':'jobs')+' for '+who,again:x.count>1}));
  };
  const notes=[...(shopSettings().watch??[]),...watchNotes].filter(n=>(!n.cyl||plainText(cylType(n.cyl))===cyl)&&(!n.brand||(brand&&brand.includes(plainText(n.brand))))).map(n=>({i:n.i,text:n.text,why:'Shop note for '+([n.brand,n.cyl].filter(Boolean).join(' ')||'every')+' cylinders'}));
- return {items:[...notes,...tally(same,1,'this cylinder'),...tally(similar,2,'similar cylinders')],same:[...same].sort((a,b)=>String(b.date).localeCompare(String(a.date)))};
+ return {items:[...notes,...shopLessons(v),...tally(same,1,'this cylinder'),...tally(similar,2,'similar cylinders')],same:[...same].sort((a,b)=>String(b.date).localeCompare(String(a.date)))};
 }
 function watchUI(i){
  const {items,same}=watchFor(),here=i===0?items:items.filter(x=>x.i===i);
@@ -393,7 +415,8 @@ function watchEditor(){
  const field=(id,label,hint)=>'<div class="field"><label for="'+id+'">'+label+'</label><input id="'+id+'" maxlength="80" placeholder="'+hint+'"></div>';
  return '<div class="overline">Watch for</div><h1>Shop notes</h1><p>Add what your techs should expect on certain cylinders. A note appears when the cylinder type and brand match. Leave either one empty to match all.</p>'+(banner?'<div class="notice" role="status">'+esc(banner)+'</div>':'')+
   '<section class="card"><h2>Add a note</h2><div class="pair limits">'+field('watch-cyl','Cylinder type','Bucket')+field('watch-brand','Brand / model','EX-300')+'<div class="field"><label for="watch-section">Show it on</label><select id="watch-section">'+steps.map((x,i)=>i===10?'':'<option value="'+i+'">'+esc(i?x[0]:'Job & equipment (start of job)')+'</option>').join('')+'</select></div></div><div class="field"><label for="watch-text">What to watch for</label><textarea id="watch-text" maxlength="200" placeholder="Check the rod near the eye for scoring"></textarea></div>'+btn('Add note','addWatch','primary')+'</section>'+
-  '<section class="card" style="margin-top:14px"><h2>Saved notes</h2>'+(watchNotes.length?watchNotes.map(n=>'<div class="part"><div><b>'+esc(n.text)+'</b><br><small>'+esc([n.brand,n.cyl].filter(Boolean).join(' · ')||'Every cylinder')+' · '+esc(steps[n.i]?.[0])+'</small></div>'+btn('Remove','dropWatch:'+n.id,'link')+'</div>').join(''):'<p class="muted">No notes yet.</p>')+'</section>';
+  '<section class="card" style="margin-top:14px"><h2>Saved notes</h2>'+(watchNotes.length?watchNotes.map(n=>'<div class="part"><div><b>'+esc(n.text)+'</b><br><small>'+esc([n.brand,n.cyl].filter(Boolean).join(' · ')||'Every cylinder')+' · '+esc(steps[n.i]?.[0])+'</small></div>'+btn('Remove','dropWatch:'+n.id,'link')+'</div>').join(''):'<p class="muted">No notes yet.</p>')+'</section>'+
+  '<section class="card" style="margin-top:14px"><h2>Built in from past jobs</h2><p class="muted">These come from the shop’s 2024 to 2026 reports and show up on their own.</p>'+SHOP_LESSONS.map(([name,,,model,list])=>'<div class="part"><div><b>'+esc([model,name.toLowerCase()].filter(Boolean).join(' ').replace(/^./,c=>c.toUpperCase()))+'</b>'+list.map(([i,text])=>'<br><small>'+esc(steps[i][0])+': '+esc(text)+'</small>').join('')+'</div></div>').join('')+'</section>';
 }
 function previousJob(){
  const v=data.values,linked=priorMatches(v), entered=String(v.priorJob??'').trim();
@@ -463,7 +486,7 @@ const partCalls=[
 /* ---- Smart parts list. Notes, readings and photo marks fill in the parts list. A clear statement adds the part;
    damage that needs a decision only suggests it. The technician can remove anything, and it stays removed. ---- */
 const ROD_LIKE='(?![- ]?(eye|end|side|seal|wiper|bear|bush|clevis|nut|ring|bolt|groove|thread|weld|gland|bore|chrome|surface|wear))';
-const SWAP='(replac(e|ed|ement|ing)|changed|swapped)',NEED='(needs?|must|should|has|have|requires?|will)( (to|be|a|full|have))* ';
+const SWAP='(replac(e|ed|ement|ing)|changed|swapped)',NEED='(needs?|must|should|has|have|requires?|will)( (to|be|a|full|have|also|require|need))* ';
 /* Big items need the words right beside them: “new rod” counts, “new bushing in rod eye” does not. */
 const bigItem=name=>new RegExp('\\b(new|replacement) (hydraulic )?('+name+')'+ROD_LIKE+'|\\b(replace|change|swap)( out)?( the| this)? ('+name+')'+ROD_LIKE+'|\\b('+name+') (is )?'+NEED+SWAP+'|\\b('+name+') replacement\\b','i');
 const EYE=/\b(rod[- ]?eye|clevis)\b/i,TUBE_EYE=/\b(tube|base|cap|barrel)[- ]?(end )?(eye|clevis)\b/i;
@@ -473,15 +496,15 @@ const WEAR_PARTS=[
  [4,/\bdust (seal|wiper)s?\b|\bpin seals?\b/i],[5,/\b(gland|head) (wear|guide) (ring|band)s?\b/i,6,/\b(wear|guide) (ring|band)s?\b/i],
  [14,/\bspherical bear|\b(rod|tube|base|cap)[- ]?(eye |end )?bearings?\b/i,4,/\bbearings?\b/i],[14,/\bspherical bear/i,5,/\bbearings?\b/i],
  [4,/\beye (dust |pin )?(wiper|seal)s?\b/i,4,/\bwipers?\b/i],[4,/\beye (dust |pin )?(wiper|seal)s?\b/i,5,/\bwipers?\b/i],
- [15,/\b(grease|zerk) (fitting|nipple)s?\b|\bzerks?\b/i],[16,/\b(retaining|snap) rings?\b|\bcirclips?\b/i],[17,/\b(piston|lock)[- ]?nuts?\b|\bretaining bolts?\b/i],
- [18,/\b(gland|head) bolts?\b|\btie rods?\b/i],[19,/\bport fittings?\b|\badapters?\b/i],[20,/\bport plugs?\b/i],[21,/\bcushions?\b/i]
+ [15,/\b(grease|zerk) (fitting|nipple)s?\b|\bzerks?\b/i],[16,/\b(retaining|snap) rings?\b(?! ?groove)|\bcirclips?\b/i],[17,/(?<!\b(eye|gland|flare|hose|port|fitting) )\b(lock)?nuts?\b|\b(retaining|piston) bolts?\b/i],
+ [18,/\b(gland|head) bolts?\b(?! ?(hole|face))|\btie rods?\b/i],[19,/\bport fittings?\b|\badapters?\b/i],[20,/\bport plugs?\b/i],[21,/\bcushions?\b/i]
 ];
 const BIG_PARTS=[[7,bigItem('rod')],[8,bigItem('rod[- ]?eye|clevis')],[9,bigItem('piston')],[10,bigItem('gland|head|gland assembly|head gland')],[11,bigItem('tube|barrel')],[12,bigItem('(tube|base|barrel)[- ]?(end )?(eye|clevis)')],[13,bigItem('(end|base) cap')]];
 const NO_PART=/\b(no|not|cannot|none|never|without|re[- ]?us(e|ed|able)|retain|kept?|good|great|excellent|ok|okay|fine|intact|undamaged|minimal|like[- ]new|new[- ]like|new condition)\b|n['’]t\b/i,PAST=/\b(was|were|been|previous(ly)?|last|recently|already|newly|earlier|before)\b/i;
-const MAYBE=/\b(may|might|maybe|possibl[ey]|could|if|or|consider|check|inspect|monitor|optional|unsure)\b|\?/i,MINOR=/\b(light|lightly|minor|slight|slightly|little|some|normal)\b/i,FIRM=/\b(will|needs?|requires?|recommend(ed)?|must|should)\b/i;
-const ROD_SCRAP=/\brecommend (that )?the rod (is|be) replaced\b|\brod (is |has ).*\brecommend(ed)? (a )?replace(ment)?\b|\brod (is|will be) scrap\b/i;
+const MAYBE=/\b(may|might|maybe|possibl[ey]|could|if|or|consider|check|inspect|monitor|optional|unsure|eventually|next (visit|time))\b|\?/i,MINOR=/\b(light|lightly|minor|slight|slightly|little|some|normal)\b/i,FIRM=/\b(will|needs?|requires?|recommend(ed)?|must|should)\b/i;
+const ROD_SCRAP=/\brecommend (that )?the rod (is|be) replaced\b|\brod (is |has ).*\brecommend(ed)? (a )?replace(ment)?\b|\brod (is|will be) scrap\b|\brod\b.*\bwill (require|need) (a )?replacement\b/i;
 const WANTED=/\b(replac|new|needs?|requires?|recommend|order|change|swap|install)/i,WORN=/\b(worn|wear|damag|crack|broken|seiz|scor|loose|sloppy|missing|bad|shot|gone|bent|strip|corrod|rust|pitted)/i;
-const RECHROME=/\bre-?chrom(e|ing)\b|\b(need|needs|must|should|to) (to )?(be )?re-?chromed\b/i;
+const RECHROME=/\bre[- ]?chrom(e|ing)\b|\b(need|needs|must|should|to) (to )?(be )?re[- ]?chromed\b/i;
 const QTY_ONE=new Set([1,6,7,8,9,10,11,12,13,17]);
 function partIdeas(d=data){
  const v=d.values,add={},maybe={},quote=x=>'“'+(x.length>70?x.slice(0,67).trimEnd()+'…':x)+'”';
@@ -493,14 +516,14 @@ function partIdeas(d=data){
   let carried='';
   // “Bearing worn, bushing good” is two statements. “Replace bushing, wear rings and bearing” is one.
   const states=x=>WANTED.test(x)||WORN.test(x.replace(/\bwear (ring|band)/gi,'band'))||NO_PART.test(x)||RECHROME.test(x);
-  const bits=sentence.split(/,\s+|\s+but\s+/i).flatMap(x=>{const halves=x.split(/\s+and\s+/i);return halves.length>1&&halves.every(states)?halves:[x]}).flatMap(x=>x.split(/\s+(?=(?:will )?(?:also )?(?:requires?|needs?) (?:a |\d+ )?new\b)/i));
-  for(const bit of bits.map(x=>x.trim()).filter(Boolean)){
+  const bits=sentence.split(/,\s+|\s+but\s+/i).flatMap(x=>{const halves=x.split(/\s+and\s+/i);return halves.length>1&&halves.every(states)?halves:[x]}).flatMap(x=>x.split(/\s+(?=(?:will )?(?:also )?(?:requires?|needs?) (?:a |\d+ )?(?:new|dust|wiper)\b)/i));
+  for(const bit of bits.map(x=>x.replace(/\b(due to|because of|caused by)\b.*/i,'').replace(/\b(bush\w*|bearing|seal|ring|nut) removal\b/gi,'').trim()).filter(Boolean)){
    if(NO_PART.test(bit)){carried='';continue}
    const past=PAST.test(bit)&&!FIRM.test(bit),wanted=WANTED.test(bit)&&!past,worn=WORN.test(bit.replace(/\bwear (ring|band)/gi,'band'))&&!/\brepaired\b/i.test(bit);
    const inherits=!!carried&&!wanted&&!worn&&!past&&!/\b(is|are|has|have|had|shows?|found|will)\b/i.test(bit),sure=!MAYBE.test(bit)&&(FIRM.test(bit)||!MINOR.test(bit))&&!(inherits&&carried==='maybe'),why=name+': '+quote(sentence.trim());
    if(wanted)carried=sure?'yes':'maybe';else if(!inherits)carried='';
    if(RECHROME.test(bit)&&!past)put(6,sure,why);
-   if(i===4&&ROD_SCRAP.test(bit)&&!/\b(bear|bush|seal|wiper|nut)/i.test(bit))put(7,sure,why);
+   if(i===4&&ROD_SCRAP.test(bit)&&!/\b(bear|bush|seal|wiper|nut|eye|thread|stud|sensor|clevis|valve)/i.test(bit))put(7,sure,why);
    if(wanted||inherits)for(const [k,test] of BIG_PARTS)if(test.test(inherits?'replace '+bit.replace(/^(and|the)\s+/i,''):bit))put(k,sure,why);
    if(wanted||worn||inherits){
     const named=WEAR_PARTS.filter(([,full])=>full.test(bit)).map(x=>x[0]);
@@ -518,6 +541,7 @@ function partIdeas(d=data){
  if(chrome||markedOn(4,['Chrome damage','Scoring','Pitting']))put(6,false,chrome?'Rod note: '+quote(chrome):'Rod surface damage is marked on a photo');
  const bent=bad('rodNote',x=>/\b(bent|bend|bow(ed)?)\b/i.test(x));
  if(bent||rodBent(v))put(7,false,rodBent(v)?'Runout is 15 thou or more, so the rod is bent':'Rod note: '+quote(bent));
+ const loose=clauses([v.pistonNote,v.tearNote,v.rodNote,v.findings].filter(Boolean).join('. ')).find(x=>/\bpiston\b(?! ?(nut|bolt|seal|ring)).*\b(unscrew|loose|came off|detached)/i.test(x)&&!/\b(no|not)\b/i.test(x));if(loose)put(17,false,'Notes: '+quote(loose));
  if(markedOn(4,['Crack']))put(7,false,'A crack is marked on the rod');
  const bulged=clauses(v.tubeNote).find(x=>/\b(bulg|balloon)/i.test(x)&&!/\b(no|not|without)\b/i.test(x));if(bulged)put(11,false,'Tube note: '+quote(bulged));
  if(markedOn(5,['Crack']))put(11,false,'A crack is marked on the tube');if(markedOn(6,['Crack']))put(10,false,'A crack is marked on the gland');if(markedOn(7,['Crack']))put(9,false,'A crack is marked on the piston');
